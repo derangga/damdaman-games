@@ -609,14 +609,14 @@ The renderer sits behind one interface. Canvas 2D implements it in Phase 1, and 
 
 ## Open questions
 
-These choices are hard to change later.
+These choices are hard to change later. A question that starts with "Decided:" is settled. The others are open.
 
 1. How does a player find a friend to invite? The invite flow needs the friend's `UserId`, but nothing yet says how the sender gets it. There are three options: search by display name, a friend list, or an invite link (`/i/:code`) shared with Web Share. A link also works for friends who are not online yet. But it changes the invite flow: the invite waits for someone to open the link, instead of going to a known user. Recommended: an invite link, because it needs no friend list and no search.
-2. Who moves first in a rematch? Recommended: the player who moved second in the last match.
-3. One Matchmaker per mode and preset. The research has one per mode. This doc uses one per mode and preset, six in total, because the queue only pairs players with the same preset.
-4. Reconnect sends a snapshot only. The research describes both a replay of missed messages and a snapshot. This doc keeps only the snapshot.
-5. Players stay locked for the 15-second rematch window. They cannot get invites or queue until it closes, unless one of them presses Back to lobby.
-6. A 30-second start window. A room that does not see both players connect within 30 seconds of `init` ends as aborted. Nobody wins or loses.
-7. React for the screens. The board and the renderers stay framework-free either way. [The UI framework choice](tech-stack.md#use-react-for-the-screens-and-keep-the-board-framework-free) compares React, no framework, Vue and Solid.
-8. An engine without Effect. The backend uses Effect everywhere except the rules engine. [The engine choice](tech-stack.md#use-effect-for-the-backend-and-keep-the-engine-plain) explains why.
+2. Decided: the player who moved second in the last match moves first in the rematch.
+3. Decided: one Matchmaker per mode and preset, six in total, because the queue only pairs players with the same preset.
+4. Decided: reconnect sends a snapshot only, with no replay of missed messages.
+5. Decided: players stay locked for the 15-second rematch window, so they cannot get invites or queue until it closes, unless one of them presses Back to lobby.
+6. Decided: a room that does not see both players connect within 30 seconds of `init` ends as aborted, and nobody wins or loses.
+7. Decided: React builds the screens, and the board and the renderers stay framework-free. [The UI framework choice](tech-stack.md#use-react-for-the-screens-and-keep-the-board-framework-free) compares React, no framework, Vue and Solid.
+8. Decided: the backend uses Effect everywhere except the rules engine, which stays plain TypeScript. [The engine choice](tech-stack.md#use-effect-for-the-backend-and-keep-the-engine-plain) explains why.
 9. How the Bend 2 proofs connect to the engine: a Bend 2 model next to a TypeScript engine, or the engine itself written in Bend 2 and compiled to JavaScript. [Proofs with Bend 2](tech-stack.md#proofs-with-bend-2) compares the two.
