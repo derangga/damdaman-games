@@ -9,6 +9,7 @@ import { Database } from "./database.ts"
 import { makeRoutes } from "./http/routes.ts"
 import RoomLive, { Room } from "./objects/room.ts"
 import { layerD1 } from "./services/db-d1.ts"
+import { RoomNs, RpcFailed } from "./services/room-ns.ts"
 
 export default class Worker extends Cloudflare.Worker<Worker>()(
 	"Worker",
@@ -20,17 +21,34 @@ export default class Worker extends Cloudflare.Worker<Worker>()(
 	Effect.gen(function* () {
 		const config = yield* AppConfig
 		const d1 = yield* Cloudflare.D1.QueryDatabase(yield* Database)
-		yield* Room
+		const rooms = yield* Room
 		const routes = makeRoutes(config).pipe(
 			HttpRouter.provideRequest(
 				Layer.mergeAll(
 					// `raw` only reads the Worker env. Its RuntimeContext requirement is a type artifact, so the cast is safe.
 					layerD1(d1.raw as Effect.Effect<D1Database>),
+					// The Room is addressed by name, and the name is the room id.
+					Layer.succeed(RoomNs, {
+						fetch: (roomId, request) =>
+							rooms
+								.getByName(roomId)
+								.fetch(request)
+								.pipe(
+									Effect.mapError((error) => new RpcFailed({ roomId, message: String(error) })),
+								),
+					}),
 					SecureRandom.layerWebCrypto,
 					Digest.layerWebCrypto,
 				),
 			),
 		)
 		return { fetch: yield* HttpRouter.toHttpEffect(routes) }
-	}).pipe(Effect.provide(Layer.mergeAll(RoomLive, Cloudflare.D1.QueryDatabaseBinding))),
+	}).pipe(
+		Effect.provide(
+			Layer.mergeAll(
+				RoomLive.pipe(Layer.provide(Cloudflare.D1.QueryDatabaseBinding)),
+				Cloudflare.D1.QueryDatabaseBinding,
+			),
+		),
+	),
 ) {}

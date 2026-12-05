@@ -2,6 +2,7 @@ import * as HttpRouter from "effect/http/HttpRouter"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Layer from "effect/Layer"
 import { devSignIn, me, sessionCookie } from "./auth.ts"
+import { roomSocket } from "./socket.ts"
 
 /**
  * Every route the Worker serves. `.env` loads for every stage, so `DEV_AUTH` alone must not open
@@ -12,11 +13,13 @@ export const makeRoutes = (options: {
 	devAuth: boolean
 	localDev: boolean
 	sessionCookieSecure: boolean
+	appOrigin: string
 }) => {
 	const cookie = sessionCookie(options.sessionCookieSecure)
 	return Layer.mergeAll(
 		HttpRouter.add("GET", "/api/health", HttpServerResponse.jsonUnsafe({ ok: true })),
 		HttpRouter.add("GET", "/api/me", me(cookie)()),
+		HttpRouter.add("GET", "/ws/room", roomSocket(cookie, options.appOrigin)()),
 		...(options.devAuth && options.localDev
 			? [HttpRouter.add("POST", "/auth/dev", devSignIn(cookie)())]
 			: []),

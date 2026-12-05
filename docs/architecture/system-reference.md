@@ -63,7 +63,7 @@ type MatchView = {
 	seats: { A: PlayerCard; B: PlayerCard }
 	you: Seat
 	game: GameState
-	turnDeadline: number // epoch ms, server time
+	turnDeadline: number // epoch ms, server time. 0 while no turn clock runs
 	serverNow: number // lets the client work out its clock offset
 	drawOffer: Seat | null
 	status: RoomStatus
@@ -111,6 +111,7 @@ Domain errors are expected. The user sees a message.
 | `IllegalDam`     | Engine, through the Room | `reason`: `no_pending_dam`, `wrong_count`, `not_opponent_stone`                                                                   |
 | `StaleSeq`       | Room                     | `expected`, `got`                                                                                                                 |
 | `NotPlaying`     | Room                     | `status`                                                                                                                          |
+| `InitConflict`   | Room                     | `message`. `init` was called again with another setup, seats or first seat.                                                       |
 | `RematchClosed`  | Room                     |                                                                                                                                   |
 | `StatusConflict` | User object              | `current: UserStatus`, `wanted`                                                                                                   |
 | `InviteClosed`   | User object              | `inviteId`, `reason: InviteClosedReason`                                                                                          |
@@ -123,12 +124,12 @@ Domain errors are expected. The user sees a message.
 
 Platform errors are usually short-lived:
 
-| Error                 | Raised by                        |
-| --------------------- | -------------------------------- |
-| `RpcFailed`           | A call to another Durable Object |
-| `StorageFailed`       | Durable Object storage           |
-| `D1Failed`            | D1                               |
-| `ProviderUnavailable` | Google or GitHub                 |
+| Error                 | Raised by                                                                                                     |
+| --------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `RpcFailed`           | A call to another Durable Object. Fields: `roomId`, `message`. The Worker raises it when the Room stub fails. |
+| `StorageFailed`       | Durable Object storage                                                                                        |
+| `D1Failed`            | D1                                                                                                            |
+| `ProviderUnavailable` | Google or GitHub                                                                                              |
 
 [Error policy](system-design.md#error-policy) gives the action for each error.
 
@@ -232,22 +233,23 @@ These laws hold for every input. Bend 2 proves them (see [Proofs with Bend 2](te
 | Code | Meaning                                                         |
 | ---- | --------------------------------------------------------------- |
 | 1008 | Too many bad messages: 10 in one minute                         |
+| 1011 | The Room could not read a player's profile, after one retry     |
 | 4001 | The same seat opened a newer socket, for example in another tab |
 | 4003 | The user holds no seat in this room                             |
 
 ### Calls between objects
 
-| Object     | Method                           | Called by                     | Safe to repeat                                    |
-| ---------- | -------------------------------- | ----------------------------- | ------------------------------------------------- |
-| User       | `claim(roomId)`                  | Matchmaker                    | Yes, for the same `roomId`                        |
-| User       | `notifyMatch(roomId)`            | Room                          | Yes                                               |
-| User       | `deliverInvite(invite)`          | Inviter's User object         | Yes, for the same `inviteId`                      |
-| User       | `acceptInvite(inviteId, userId)` | Invitee's User object         | Yes, returns the same `roomId`                    |
-| User       | `moveRoom(oldId, newId)`         | Room                          | Yes                                               |
-| User       | `release(roomId)`                | Room                          | Yes. Does nothing if the user is in another room. |
-| Matchmaker | `join(userId)`                   | User object                   | Yes                                               |
-| Matchmaker | `leave(userId)`                  | User object                   | Yes                                               |
-| Room       | `init(setup, seats, firstSeat)`  | Matchmaker, User object, Room | Yes, for the same setup                           |
+| Object     | Method                           | Called by                     | Safe to repeat                                                  |
+| ---------- | -------------------------------- | ----------------------------- | --------------------------------------------------------------- |
+| User       | `claim(roomId)`                  | Matchmaker                    | Yes, for the same `roomId`                                      |
+| User       | `notifyMatch(roomId)`            | Room                          | Yes                                                             |
+| User       | `deliverInvite(invite)`          | Inviter's User object         | Yes, for the same `inviteId`                                    |
+| User       | `acceptInvite(inviteId, userId)` | Invitee's User object         | Yes, returns the same `roomId`                                  |
+| User       | `moveRoom(oldId, newId)`         | Room                          | Yes                                                             |
+| User       | `release(roomId)`                | Room                          | Yes. Does nothing if the user is in another room.               |
+| Matchmaker | `join(userId)`                   | User object                   | Yes                                                             |
+| Matchmaker | `leave(userId)`                  | User object                   | Yes                                                             |
+| Room       | `init(setup, seats, firstSeat)`  | Matchmaker, User object, Room | Yes, for the same setup. Another one fails with `InitConflict`. |
 
 ## Storage
 
@@ -271,37 +273,38 @@ Each object sets its one alarm to its earliest deadline.
 
 Outside data is decoded with `Schema` where it enters. Inside the system, the types are trusted.
 
-| Where data enters                     | Schema                                                    | When decoding fails                                                              |
-| ------------------------------------- | --------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| WebSocket message from a client       | `ClientMsg`                                               | `game:rejected` or `error`. Close with 1008 after 10 bad messages in one minute. |
-| OAuth callback query and state cookie | `CallbackQuery`, `StateCookie`                            | Back to the landing page with an error                                           |
-| Provider token and profile responses  | `GoogleToken`, `GoogleUser`, `GitHubUser`, `GitHubEmails` | `OAuthFailed` with step `profile`                                                |
-| HTTP query parameters                 | `RoomId`, `HistoryCursor`                                 | 400                                                                              |
-| Dev sign-in body (local only)         | `DevSignInBody`                                           | 400                                                                              |
-| Session cookie on a request           | `SessionToken`                                            | `NotSignedIn`, 401                                                               |
-| D1 rows                               | One row schema for each query                             | Die                                                                              |
-| Durable Object storage JSON           | `GameState`, `MatchSetup`                                 | Die                                                                              |
-| Server message on the client          | `ServerMsg`                                               | Log it, then send `room:sync`                                                    |
-| `localStorage` settings on the client | `Settings`                                                | Use the default settings                                                         |
+| Where data enters                     | Schema                                                    | When decoding fails                                                                                                                       |
+| ------------------------------------- | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| WebSocket message from a client       | `ClientMsg`                                               | The sender gets `error` with `tag: "ParseError"` (`game:rejected` cannot carry one). Close with 1008 after 10 bad messages in one minute. |
+| OAuth callback query and state cookie | `CallbackQuery`, `StateCookie`                            | Back to the landing page with an error                                                                                                    |
+| Provider token and profile responses  | `GoogleToken`, `GoogleUser`, `GitHubUser`, `GitHubEmails` | `OAuthFailed` with step `profile`                                                                                                         |
+| HTTP query parameters                 | `RoomId`, `HistoryCursor`                                 | 400                                                                                                                                       |
+| Dev sign-in body (local only)         | `DevSignInBody`                                           | 400                                                                                                                                       |
+| Session cookie on a request           | `SessionToken`                                            | `NotSignedIn`, 401                                                                                                                        |
+| D1 rows                               | One row schema for each query                             | Die                                                                                                                                       |
+| Durable Object storage JSON           | `GameState`, `MatchSetup`                                 | Die                                                                                                                                       |
+| Server message on the client          | `ServerMsg`                                               | Log it, then send `room:sync`                                                                                                             |
+| `localStorage` settings on the client | `Settings`                                                | Use the default settings                                                                                                                  |
 
 Calls between objects are not decoded again. Both sides ship in the same deployment, and TypeScript checks the call.
 
 ## Services
 
-| Service                            | Used by                        | Production                     | Test                                   |
-| ---------------------------------- | ------------------------------ | ------------------------------ | -------------------------------------- |
-| `Clock`                            | All                            | Effect `Clock`                 | `TestClock`                            |
-| `Random`                           | Worker, User, Matchmaker, Room | Web Crypto                     | Seeded random                          |
-| `Db`                               | Worker                         | D1 binding                     | SQLite in memory                       |
-| `History`                          | Room                           | D1 binding                     | In-memory list                         |
-| `RoomStorage`                      | Room                           | `ctx.storage.sql`              | SQLite in memory                       |
-| `UserStorage`                      | User                           | `ctx.storage`                  | In-memory map                          |
-| `QueueStorage`                     | Matchmaker                     | `ctx.storage`                  | In-memory map                          |
-| `Sockets`                          | User, Room                     | `ctx.getWebSockets(tag)`       | A fake that records sent messages      |
-| `Alarm`                            | User, Room                     | `ctx.storage.setAlarm`         | Records the time. The test fires it.   |
-| `UserNs`, `RoomNs`, `MatchmakerNs` | Callers of other objects       | Durable Object namespace stubs | In-process objects wired to each other |
-| `HttpClient`                       | Worker                         | `fetch`                        | Canned provider responses              |
-| `OAuthConfig`                      | Worker                         | `Config` from Alchemy secrets  | Fixed values                           |
+| Service                            | Used by                           | Production                     | Test                                   |
+| ---------------------------------- | --------------------------------- | ------------------------------ | -------------------------------------- |
+| `Clock`                            | All                               | Effect `Clock`                 | `TestClock`                            |
+| `Random`                           | Worker, User, Matchmaker, Room    | Web Crypto                     | Seeded random                          |
+| `Db`                               | Worker, Room (through `Profiles`) | D1 binding                     | SQLite in memory                       |
+| `Profiles`                         | Room                              | `Db`: "Load a profile"         | In-memory map                          |
+| `History`                          | Room                              | D1 binding                     | In-memory list                         |
+| `RoomStorage`                      | Room                              | `ctx.storage.sql`              | SQLite in memory                       |
+| `UserStorage`                      | User                              | `ctx.storage`                  | In-memory map                          |
+| `QueueStorage`                     | Matchmaker                        | `ctx.storage`                  | In-memory map                          |
+| `Sockets`                          | User, Room                        | `ctx.getWebSockets(tag)`       | A fake that records sent messages      |
+| `Alarm`                            | User, Room                        | `ctx.storage.setAlarm`         | Records the time. The test fires it.   |
+| `UserNs`, `RoomNs`, `MatchmakerNs` | Callers of other objects          | Durable Object namespace stubs | In-process objects wired to each other |
+| `HttpClient`                       | Worker                            | `fetch`                        | Canned provider responses              |
+| `OAuthConfig`                      | Worker                            | `Config` from Alchemy secrets  | Fixed values                           |
 
 ## Client
 

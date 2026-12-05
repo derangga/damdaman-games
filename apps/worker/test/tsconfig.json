@@ -8,5 +8,9 @@
 		"types": ["bun"]
 	},
 	"include": ["."],
-	"references": [{ "path": ".." }, { "path": "../../../packages/protocol" }]
+	"references": [
+		{ "path": ".." },
+		{ "path": "../../../packages/engine" },
+		{ "path": "../../../packages/protocol" }
+	]
 }

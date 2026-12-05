@@ -8,5 +8,5 @@
 		"types": ["@cloudflare/workers-types"]
 	},
 	"include": ["src"],
-	"references": [{ "path": "../../packages/protocol" }]
+	"references": [{ "path": "../../packages/engine" }, { "path": "../../packages/protocol" }]
 }

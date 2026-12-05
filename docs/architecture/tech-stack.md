@@ -71,9 +71,9 @@ damdaman-games/
 │       │   ├── index.ts      Worker entry: routes to auth, api and sockets
 │       │   ├── http/         routes.ts, auth.ts, history.ts, socket.ts
 │       │   ├── objects/      user.ts, matchmaker.ts, room.ts
-│       │   ├── services/     db.ts and db-d1.ts (Db), History, RoomStorage, Sockets, Alarm, OAuthConfig
-│       │   └── domain/       auth.ts, ids.ts, errors and the Effect wrapper around the engine
-│       └── test/             service fakes (db-sqlite.ts) and handler checks, run by bun test
+│       │   ├── services/     db.ts and db-d1.ts (Db), profiles.ts (Profiles), room-storage.ts (RoomStorage), sockets.ts and sockets-do.ts (Sockets), room-ns.ts (RoomNs), History, Alarm, OAuthConfig
+│       │   └── domain/       auth.ts, ids.ts, room.ts, view.ts, errors and the Effect wrapper around the engine
+│       └── test/             service fakes (db-sqlite.ts, room-fakes.ts) and handler checks, run by bun test
 ├── packages/
 │   ├── engine/               the rules, pure functions
 │   │   ├── src/              board.ts, setup.ts, turns.ts, dam.ts, outcome.ts, index.ts
@@ -127,7 +127,9 @@ Each package exports TypeScript source through `exports` in its `package.json`. 
 | History API                                                        | `apps/worker/src/http/history.ts`              |
 | User object                                                        | `apps/worker/src/objects/user.ts`              |
 | Matchmaker object                                                  | `apps/worker/src/objects/matchmaker.ts`        |
-| Room object                                                        | `apps/worker/src/objects/room.ts`              |
+| Room object: its class, bindings and production services           | `apps/worker/src/objects/room.ts`              |
+| Room object: `init`, connect, socket messages, the snapshot        | `apps/worker/src/domain/room.ts`               |
+| `MatchView` for one player                                         | `apps/worker/src/domain/view.ts`               |
 | Services from [the system reference](system-reference.md#services) | `apps/worker/src/services`                     |
 | D1 tables                                                          | `apps/worker/migrations`                       |
 | Match store and hints                                              | `apps/web/src/match`                           |

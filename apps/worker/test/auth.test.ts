@@ -7,6 +7,7 @@ import { SESSION_MS } from "../src/domain/auth.ts"
 import { base32, hashToken, newSessionToken, newUserId } from "../src/domain/ids.ts"
 import { makeRoutes } from "../src/http/routes.ts"
 import { memoryDb } from "./db-sqlite.ts"
+import { fakeRoomNs } from "./room-fakes.ts"
 
 const setup = (options: {
 	devAuth: boolean
@@ -19,9 +20,15 @@ const setup = (options: {
 		devAuth: options.devAuth,
 		localDev: options.localDev ?? true,
 		sessionCookieSecure: options.secure ?? false,
+		appOrigin: "http://localhost:5173",
 	}).pipe(
 		HttpRouter.provideRequest(
-			Layer.mergeAll(db.layer, SecureRandom.layerWebCrypto, Digest.layerWebCrypto),
+			Layer.mergeAll(
+				db.layer,
+				fakeRoomNs().layer,
+				SecureRandom.layerWebCrypto,
+				Digest.layerWebCrypto,
+			),
 		),
 	)
 	const { handler } = HttpRouter.toWebHandler(routes, { disableLogger: true })

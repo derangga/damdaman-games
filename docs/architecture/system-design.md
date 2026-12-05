@@ -500,19 +500,20 @@ An empty result shows the history screen's empty state.
 
 The flows above each say how a step fails. This table collects the decisions in one place.
 
-| Error                                   | Where       | What happens                                                                                                                   |
-| --------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `IllegalTurn`, `IllegalDam`, `StaleSeq` | Room        | Escape. Only the sender gets `game:rejected`, and nothing changes. The client plays the invalid-move sound and keeps the path. |
-| `StatusConflict`, `InviteClosed`        | User object | Escape. The sender gets `error` or `invite:closed`.                                                                            |
-| `ParseError` on a client message        | Any socket  | Escape. The message is rejected. After 10 bad messages in one minute, the socket closes with code 1008.                        |
-| `OAuthFailed`                           | Worker      | Escape to the landing page with a plain message                                                                                |
-| `ProviderUnavailable`                   | Worker      | Retry twice with 200 ms between tries, then escape with "Try again"                                                            |
-| `RpcFailed`                             | Any object  | Retry twice with 100 ms between tries, then the escape that the flow names                                                     |
-| `D1Failed` during a request             | Worker      | Retry once, then escape 503                                                                                                    |
-| `D1Failed` in the history write         | Room        | Escape to the outbox. The alarm retries with a backoff of up to 1 hour.                                                        |
-| `StorageFailed`                         | Any object  | Die. Cloudflare restarts the object. Clients reconnect and get a snapshot.                                                     |
-| The engine throws                       | Room        | Die. The engine returns rule errors as values, so a throw is a bug.                                                            |
-| `ParseError` on our own stored data     | Any         | Die                                                                                                                            |
+| Error                                   | Where       | What happens                                                                                                                                                             |
+| --------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `IllegalTurn`, `IllegalDam`, `StaleSeq` | Room        | Escape. Only the sender gets `game:rejected`, and nothing changes. The client plays the invalid-move sound and keeps the path.                                           |
+| `StatusConflict`, `InviteClosed`        | User object | Escape. The sender gets `error` or `invite:closed`.                                                                                                                      |
+| `ParseError` on a client message        | Any socket  | Escape. The message is rejected, and the sender gets an `error` message with `tag: "ParseError"`. After 10 bad messages in one minute, the socket closes with code 1008. |
+| `OAuthFailed`                           | Worker      | Escape to the landing page with a plain message                                                                                                                          |
+| `ProviderUnavailable`                   | Worker      | Retry twice with 200 ms between tries, then escape with "Try again"                                                                                                      |
+| `RpcFailed`                             | Any object  | Retry twice with 100 ms between tries, then the escape that the flow names                                                                                               |
+| `D1Failed` during a request             | Worker      | Retry once, then escape 503                                                                                                                                              |
+| `D1Failed` in the history write         | Room        | Escape to the outbox. The alarm retries with a backoff of up to 1 hour.                                                                                                  |
+| `D1Failed` loading a profile            | Room        | Retry once, then close that socket with code 1011. The client reconnects and gets a snapshot.                                                                            |
+| `StorageFailed`                         | Any object  | Die. Cloudflare restarts the object. Clients reconnect and get a snapshot.                                                                                               |
+| The engine throws                       | Room        | Die. The engine returns rule errors as values, so a throw is a bug.                                                                                                      |
+| `ParseError` on our own stored data     | Any         | Die                                                                                                                                                                      |
 
 Every call that is retried must be safe to receive twice. `claim`, `init`, `release`, `moveRoom`, `deliverInvite` and `acceptInvite` all check the ids they get, and they give the same answer to a repeat.
 

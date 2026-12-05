@@ -168,19 +168,19 @@ CREATE INDEX match_players_by_user ON match_players(user_id, ended_at DESC);
 
 Every query the app runs is listed here, with the index it uses. A new query needs a row in this table and, if no index fits, a new migration.
 
-| Query                     | When                             | SQL shape                                                                                           | Index                   |
-| ------------------------- | -------------------------------- | --------------------------------------------------------------------------------------------------- | ----------------------- |
-| Find a session            | Every request and socket upgrade | `SELECT user_id, expires_at FROM sessions WHERE token_hash = ?`                                     | Primary key             |
-| Extend a session          | When fewer than 7 days are left  | `UPDATE sessions SET expires_at = ? WHERE token_hash = ?`                                           | Primary key             |
-| Find an account           | Sign-in                          | `SELECT user_id FROM accounts WHERE provider = ? AND provider_user_id = ?`                          | Primary key             |
-| Create a user and account | First sign-in                    | Two `INSERT`s in one `batch`                                                                        |                         |
-| Create a dev user         | Dev sign-in, local only          | `INSERT INTO users ...`, with no `accounts` row                                                     |                         |
-| Create a session          | Sign-in                          | `INSERT INTO sessions ...`                                                                          |                         |
-| Delete a session          | Sign-out                         | `DELETE FROM sessions WHERE token_hash = ?`                                                         | Primary key             |
-| Delete expired sessions   | Once a day                       | `DELETE FROM sessions WHERE expires_at < ?`                                                         | `sessions_by_expiry`    |
-| Load a profile            | User object wakes, lobby list    | `SELECT display_name, avatar_url FROM users WHERE id = ?`                                           | Primary key             |
-| Save a finished match     | Match ends                       | `INSERT OR IGNORE` into `matches`, then two `INSERT OR IGNORE` into `match_players`, in one `batch` |                         |
-| Load history              | History page                     | See below                                                                                           | `match_players_by_user` |
+| Query                     | When                                                  | SQL shape                                                                                           | Index                   |
+| ------------------------- | ----------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ----------------------- |
+| Find a session            | Every request and socket upgrade                      | `SELECT user_id, expires_at FROM sessions WHERE token_hash = ?`                                     | Primary key             |
+| Extend a session          | When fewer than 7 days are left                       | `UPDATE sessions SET expires_at = ? WHERE token_hash = ?`                                           | Primary key             |
+| Find an account           | Sign-in                                               | `SELECT user_id FROM accounts WHERE provider = ? AND provider_user_id = ?`                          | Primary key             |
+| Create a user and account | First sign-in                                         | Two `INSERT`s in one `batch`                                                                        |                         |
+| Create a dev user         | Dev sign-in, local only                               | `INSERT INTO users ...`, with no `accounts` row                                                     |                         |
+| Create a session          | Sign-in                                               | `INSERT INTO sessions ...`                                                                          |                         |
+| Delete a session          | Sign-out                                              | `DELETE FROM sessions WHERE token_hash = ?`                                                         | Primary key             |
+| Delete expired sessions   | Once a day                                            | `DELETE FROM sessions WHERE expires_at < ?`                                                         | `sessions_by_expiry`    |
+| Load a profile            | User object wakes, lobby list, Room builds a snapshot | `SELECT display_name, avatar_url FROM users WHERE id = ?`                                           | Primary key             |
+| Save a finished match     | Match ends                                            | `INSERT OR IGNORE` into `matches`, then two `INSERT OR IGNORE` into `match_players`, in one `batch` |                         |
+| Load history              | History page                                          | See below                                                                                           | `match_players_by_user` |
 
 The history query pages by `ended_at` and `room_id`, not by offset. An offset page shifts when a new match ends while the player scrolls. The cursor is the last row's `ended_at` and `room_id`:
 
@@ -245,7 +245,8 @@ CREATE TABLE IF NOT EXISTS state (
 	game TEXT NOT NULL,             -- GameState as JSON
 	turn_deadline INTEGER,
 	draw_offer TEXT,
-	rematch_ready TEXT NOT NULL     -- JSON array of seats
+	rematch_ready TEXT NOT NULL,    -- JSON array of seats
+	seats_seen TEXT NOT NULL DEFAULT '[]'   -- JSON array of seats that have connected at least once
 );
 
 CREATE TABLE IF NOT EXISTS moves (
@@ -270,6 +271,8 @@ CREATE TABLE IF NOT EXISTS outbox (
 	attempts INTEGER NOT NULL DEFAULT 0
 );
 ```
+
+`init` writes `meta` and `state` in one transaction, with status `waiting`, `seq` 0 and `turn_deadline` empty. When the second seat connects for the first time, `seats_seen`, `meta.status = 'playing'` and `turn_deadline` change in one transaction. `turn_deadline` is empty while the match waits.
 
 A turn writes `state` and adds one `moves` row in the same transaction. The Room never writes one without the other.
 

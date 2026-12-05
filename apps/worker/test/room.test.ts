@@ -1,0 +1,369 @@
+import { describe, expect, test } from "bun:test"
+import { initialState, presetRules } from "@damdaman/engine"
+import { Schema } from "effect"
+import { GameState } from "@damdaman/protocol"
+import { BAD_MESSAGE_WINDOW_MS, CLOSE, InitConflict, MAX_BAD_MESSAGES } from "../src/domain/room.ts"
+import { alice, budi, carol, messages, roomHarness, roomId, seats, setup } from "./room-fakes.ts"
+import type { FakeSocket } from "./room-fakes.ts"
+
+const snapshots = (socket: FakeSocket) =>
+	messages(socket).flatMap((msg) => (msg._tag === "room:snapshot" ? [msg.view] : []))
+
+const errors = (socket: FakeSocket) => messages(socket).filter((msg) => msg._tag === "error")
+
+/** The snapshot a socket got last, without `serverNow`, which differs by the clock. */
+const lastView = (socket: FakeSocket) => {
+	const { serverNow: _, ...view } = snapshots(socket).at(-1)!
+	return view
+}
+
+const started = async () => {
+	const h = roomHarness()
+	const room = await h.build()
+	await room.init()
+	return { h, room }
+}
+
+describe("a player connects", () => {
+	test("gets a room:snapshot with `you` set to their seat", async () => {
+		const { h, room } = await started()
+		const a = await room.connect(alice)
+		const b = await room.connect(budi)
+
+		expect(a.ws.closed).toBeNull()
+		const [viewA] = snapshots(a)
+		expect(snapshots(a)).toHaveLength(1)
+		expect(viewA).toMatchObject({
+			you: "A",
+			roomId,
+			seq: 0,
+			status: "waiting",
+			drawOffer: null,
+			serverNow: h.clock.now,
+			turnDeadline: 0,
+			setup,
+			seats: {
+				A: { userId: alice, name: "Alice", avatarUrl: null, connected: true },
+				B: { userId: budi, name: "Budi", connected: false },
+			},
+		})
+		expect(snapshots(b)[0]).toMatchObject({ you: "B" })
+		// The board crosses the socket as entries and decodes back to the engine's state.
+		expect(viewA!.game).toEqual(initialState(presetRules("klasik", 16), "A"))
+	})
+
+	test("the snapshot says who has a socket open", async () => {
+		const { room } = await started()
+		await room.connect(alice)
+		const b = await room.connect(budi)
+		expect(snapshots(b)[0]!.seats).toMatchObject({ A: { connected: true }, B: { connected: true } })
+	})
+
+	test("the first seat is the one init was given", async () => {
+		const h = roomHarness()
+		const room = await h.build()
+		await room.init(setup, seats, "B")
+		expect(snapshots(await room.connect(alice))[0]!.game.turn).toBe("B")
+	})
+})
+
+describe("the match starts", () => {
+	test("when both seats have connected: playing, with the turn clock saved", async () => {
+		const { h, room } = await started()
+		const a = await room.connect(alice)
+		expect(snapshots(a)[0]!.status).toBe("waiting")
+		expect(h.sqlite.query("SELECT status FROM meta").get()).toEqual({ status: "waiting" })
+
+		h.clock.advance(5_000)
+		const b = await room.connect(budi)
+		expect(snapshots(b)[0]).toMatchObject({
+			status: "playing",
+			turnDeadline: h.clock.now + 30_000,
+		})
+		expect(h.sqlite.query("SELECT status FROM meta").get()).toEqual({ status: "playing" })
+		expect(h.sqlite.query("SELECT turn_deadline FROM state").get()).toEqual({
+			turn_deadline: h.clock.now + 30_000,
+		})
+	})
+
+	test("both seats count even when the first player left before the second came", async () => {
+		const { room } = await started()
+		const a = await room.connect(alice)
+		a.ws.closed = { code: 1001, reason: "gone" }
+		const b = await room.connect(budi)
+		expect(snapshots(b)[0]!.status).toBe("playing")
+	})
+
+	test("a reconnect does not move the turn clock", async () => {
+		const { h, room } = await started()
+		await room.connect(alice)
+		await room.connect(budi)
+		const deadline = h.sqlite.query("SELECT turn_deadline FROM state").get()
+		h.clock.advance(10_000)
+		await room.connect(alice)
+		expect(h.sqlite.query("SELECT turn_deadline FROM state").get()).toEqual(deadline)
+	})
+})
+
+describe("close codes", () => {
+	test("4001: a second socket for a seat replaces the first", async () => {
+		const { room } = await started()
+		const first = await room.connect(alice)
+		const second = await room.connect(alice)
+		expect(first.ws.closed).toEqual({ code: CLOSE.replaced, reason: "opened in another tab" })
+		expect(second.ws.closed).toBeNull()
+		expect(snapshots(second)).toHaveLength(1)
+		// The other seat is not touched.
+		const b = await room.connect(budi)
+		expect(second.ws.closed).toBeNull()
+		expect(b.ws.closed).toBeNull()
+	})
+
+	test("4003: a user with no seat", async () => {
+		const { room } = await started()
+		const a = await room.connect(alice)
+		const stranger = await room.connect(carol)
+		expect(stranger.ws.closed?.code).toBe(4003)
+		expect(stranger.ws.sent).toEqual([])
+		expect(a.ws.closed).toBeNull()
+		// A stranger does not count as a seat, and does not start the match.
+		expect(snapshots(await room.connect(alice))[0]!.status).toBe("waiting")
+	})
+
+	test("4003: a Room that was never set up has no seats", async () => {
+		const room = await roomHarness().build()
+		expect((await room.connect(alice)).ws.closed?.code).toBe(4003)
+	})
+
+	test("1008: the 10th bad message in one minute", async () => {
+		const { h, room } = await started()
+		const a = await room.connect(alice)
+		for (let i = 1; i < MAX_BAD_MESSAGES; i++) {
+			await room.send(a, i % 2 ? "not json" : { _tag: "nope" })
+			h.clock.advance(1_000)
+		}
+		expect(a.ws.closed).toBeNull()
+		// Each of the 9 got the `error` reply, after the one snapshot.
+		expect(errors(a)).toHaveLength(MAX_BAD_MESSAGES - 1)
+		await room.send(a, "{")
+		expect(a.ws.closed).toEqual({ code: 1008, reason: "too many bad messages" })
+		expect(CLOSE.badMessages).toBe(1008)
+		// The 10th is answered too, and then the socket closes.
+		expect(errors(a)).toHaveLength(MAX_BAD_MESSAGES)
+	})
+
+	test("a bad message is answered with an error message to the sender only", async () => {
+		const { room } = await started()
+		const a = await room.connect(alice)
+		const b = await room.connect(budi)
+		await room.send(a, "not json")
+		await room.send(a, { _tag: "nope" })
+		await room.send(a, { _tag: "game:turn", seq: -1, path: [] })
+		expect(errors(a)).toEqual(
+			Array(3).fill({ _tag: "error", tag: "ParseError", message: "Not a valid room message" }),
+		)
+		expect(snapshots(a)).toHaveLength(1)
+		expect(messages(b).map((m) => m._tag)).toEqual(["room:snapshot"])
+		expect(a.ws.closed).toBeNull()
+	})
+
+	test("1008 counts a rolling minute: slow bad messages never add up", async () => {
+		const { h, room } = await started()
+		const a = await room.connect(alice)
+		for (let i = 0; i < MAX_BAD_MESSAGES * 3; i++) {
+			await room.send(a, "nope")
+			h.clock.advance(BAD_MESSAGE_WINDOW_MS / 5)
+		}
+		expect(a.ws.closed).toBeNull()
+	})
+
+	test("1008: the count is for each socket", async () => {
+		const { room } = await started()
+		const a = await room.connect(alice)
+		const b = await room.connect(budi)
+		for (let i = 0; i < MAX_BAD_MESSAGES; i++) await room.send(a, "nope")
+		expect(a.ws.closed?.code).toBe(1008)
+		expect(b.ws.closed).toBeNull()
+	})
+
+	test("1011: a profile that fails twice closes the socket and sends nothing", async () => {
+		const h = roomHarness({ failProfiles: 2 })
+		const room = await h.build()
+		await room.init()
+		const a = await room.connect(alice)
+		expect(a.ws.closed?.code).toBe(1011)
+		expect(a.ws.sent).toEqual([])
+		expect(h.profiles.loads).toHaveLength(2)
+	})
+
+	test("a profile that fails once is retried", async () => {
+		const h = roomHarness({ failProfiles: 1 })
+		const room = await h.build()
+		await room.init()
+		const a = await room.connect(alice)
+		expect(a.ws.closed).toBeNull()
+		expect(snapshots(a)).toHaveLength(1)
+	})
+})
+
+describe("messages", () => {
+	test("room:sync sends a fresh snapshot to that socket only", async () => {
+		const { h, room } = await started()
+		const a = await room.connect(alice)
+		const b = await room.connect(budi)
+		h.clock.advance(2_000)
+		await room.send(a, { _tag: "room:sync" })
+		expect(snapshots(a)).toHaveLength(2)
+		expect(snapshots(b)).toHaveLength(1)
+		expect(snapshots(a)[1]).toMatchObject({ you: "A", status: "playing", serverNow: h.clock.now })
+		expect(a.ws.closed).toBeNull()
+	})
+
+	test("a binary frame decodes like a text one", async () => {
+		const { room } = await started()
+		const a = await room.connect(alice)
+		await room.send(a, new TextEncoder().encode(JSON.stringify({ _tag: "room:sync" })).buffer)
+		expect(snapshots(a)).toHaveLength(2)
+	})
+
+	test("game and room actions are left for later: they do nothing, and are not bad messages", async () => {
+		const { room } = await started()
+		const a = await room.connect(alice)
+		const actions = [
+			{ _tag: "game:turn", seq: 0, path: ["2,3", "2,4"] },
+			{ _tag: "game:claim_dam", seq: 0, points: [] },
+			{ _tag: "game:resign", seq: 0 },
+			{ _tag: "game:offer_draw", seq: 0 },
+			{ _tag: "game:answer_draw", seq: 0, accept: true },
+			{ _tag: "room:rematch" },
+			{ _tag: "room:leave" },
+		]
+		for (let i = 0; i < 3; i++) for (const action of actions) await room.send(a, action)
+		expect(a.ws.sent).toHaveLength(1)
+		expect(a.ws.closed).toBeNull()
+	})
+})
+
+describe("hibernation", () => {
+	test("a Room built again over the same storage serves the same snapshot", async () => {
+		const { h, room } = await started()
+		await room.connect(alice)
+		const b = await room.connect(budi)
+		const before = lastView(b)
+
+		h.clock.advance(7_000)
+		const woken = await h.build()
+		const again = await woken.connect(budi)
+
+		expect(again).not.toBe(b)
+		expect(lastView(again)).toEqual(before)
+		expect(snapshots(again)[0]!.serverNow).toBe(h.clock.now)
+	})
+
+	test("a Room that woke before the second player came still starts the match", async () => {
+		const { h, room } = await started()
+		await room.connect(alice)
+		const woken = await h.build()
+		const b = await woken.connect(budi)
+		expect(snapshots(b)[0]!.status).toBe("playing")
+	})
+
+	test("the new Room serves sync, and its profiles are read again", async () => {
+		const { h, room } = await started()
+		await room.connect(alice)
+		const loads = h.profiles.loads.length
+		await room.send(await room.connect(alice), { _tag: "room:sync" })
+		// Cached while the object stays awake.
+		expect(h.profiles.loads).toHaveLength(loads)
+		const woken = await h.build()
+		await woken.connect(alice)
+		expect(h.profiles.loads.length).toBeGreaterThan(loads)
+	})
+
+	test("building the Room again does not touch what init saved", async () => {
+		const { h } = await started()
+		const rows = () => h.sqlite.query("SELECT * FROM meta, state").all()
+		const before = rows()
+		await h.build()
+		await h.build()
+		expect(rows()).toEqual(before)
+	})
+
+	test("storage that fails to decode dies", async () => {
+		const { h, room } = await started()
+		h.sqlite.run("UPDATE state SET game = 'oops'")
+		await expect(room.connect(alice)).rejects.toThrow()
+	})
+})
+
+describe("storage tables", () => {
+	test("the constructor creates all five tables, and schema_version is 1", async () => {
+		const { h } = await started()
+		const tables = h.sqlite
+			.query("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
+			.all()
+		expect(tables).toEqual([
+			{ name: "deadlines" },
+			{ name: "meta" },
+			{ name: "moves" },
+			{ name: "outbox" },
+			{ name: "state" },
+		])
+		expect(h.sqlite.query("SELECT schema_version FROM meta").get()).toEqual({ schema_version: 1 })
+	})
+
+	test("init saves the start position as the protocol's JSON", async () => {
+		const { h } = await started()
+		const row = h.sqlite.query("SELECT seq, game, rematch_ready FROM state").get() as {
+			seq: number
+			game: string
+			rematch_ready: string
+		}
+		expect(row.seq).toBe(0)
+		expect(row.rematch_ready).toBe("[]")
+		expect(Array.isArray(JSON.parse(row.game).board)).toBe(true)
+		expect(Schema.decodeUnknownSync(Schema.fromJsonString(GameState))(row.game)).toEqual(
+			initialState(setup.rules, "A"),
+		)
+	})
+
+	test("a Room with an older schema_version ends its match as aborted", async () => {
+		const { h, room } = await started()
+		await room.connect(alice)
+		h.sqlite.run("UPDATE meta SET schema_version = 0")
+		const woken = await h.build()
+		const a = await woken.connect(alice)
+		expect(snapshots(a)[0]!.status).toBe("ended")
+		// Both seats connecting does not bring it back.
+		expect(snapshots(await woken.connect(budi))[0]!.status).toBe("ended")
+	})
+})
+
+describe("init", () => {
+	test("twice with the same match is a no-op", async () => {
+		const { h, room } = await started()
+		await room.connect(alice)
+		await room.connect(budi)
+		const rows = () => h.sqlite.query("SELECT * FROM meta, state").all()
+		const before = rows()
+		h.clock.advance(60_000)
+		await room.init()
+		await room.init(structuredClone(setup), { ...seats })
+		expect(rows()).toEqual(before)
+	})
+
+	test("another setup, seats or first seat fails with InitConflict and changes nothing", async () => {
+		const { h, room } = await started()
+		const rows = () => h.sqlite.query("SELECT * FROM meta, state").all()
+		const before = rows()
+		const other = { rules: presetRules("wajib-makan", 16), preset: "wajib-makan" as const }
+		for (const attempt of [
+			() => room.init(other),
+			() => room.init(setup, { A: budi, B: alice }),
+			() => room.init(setup, { A: alice, B: carol }),
+			() => room.init(setup, seats, "B"),
+		])
+			await expect(attempt()).rejects.toBeInstanceOf(InitConflict)
+		expect(rows()).toEqual(before)
+	})
+})
