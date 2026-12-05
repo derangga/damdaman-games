@@ -1,4 +1,14 @@
-import { GameState, MatchSetup, RoomId, RoomStatus, Seat, Seq, UserId } from "@damdaman/protocol"
+import {
+	GameState,
+	MatchSetup,
+	MatchSummary,
+	RoomId,
+	RoomStatus,
+	Seat,
+	Seq,
+	UserId,
+	type PointId,
+} from "@damdaman/protocol"
 import { Context, Effect, Layer, Option, Schema } from "effect"
 
 /** Bumped when the tables below change. A Room that wakes with an older version ends as aborted. */
@@ -15,6 +25,7 @@ const SetupJson = Schema.fromJsonString(MatchSetup)
 const SeatsJson = Schema.fromJsonString(Seats)
 const GameJson = Schema.fromJsonString(GameState)
 const SeatList = Schema.fromJsonString(Schema.Array(Seat))
+const SummaryJson = Schema.fromJsonString(MatchSummary)
 
 /** One joined row of `meta` and `state`. The JSON columns decode with their protocol schemas. */
 const RoomRow = Schema.Struct({
@@ -74,6 +85,31 @@ export class RoomStorage extends Context.Service<
 		 * `turn_deadline` saved, all in one transaction.
 		 */
 		readonly markSeen: (seat: Seat, turnDeadline: number) => Effect.Effect<void, StorageFailed>
+		/**
+		 * One transaction: the new `game`, `seq`, `turn_deadline`, and a `moves` row (kind turn). It drops a pending draw
+		 * offer unless `seat` made it.
+		 */
+		readonly commitTurn: (turn: {
+			readonly seq: number
+			readonly seat: Seat
+			readonly game: GameState
+			readonly path: ReadonlyArray<PointId>
+			readonly captured: ReadonlyArray<PointId>
+			readonly turnDeadline: number
+			readonly at: number
+		}) => Effect.Effect<void, StorageFailed>
+		/** One transaction: the new `game`, `seq` (the turn deadline stays), and a `moves` row (kind dam). */
+		readonly commitDam: (claim: {
+			readonly seq: number
+			readonly seat: Seat
+			readonly game: GameState
+			readonly points: ReadonlyArray<PointId>
+			readonly at: number
+		}) => Effect.Effect<void, StorageFailed>
+		readonly setDrawOffer: (seq: number, by: Seat) => Effect.Effect<void, StorageFailed>
+		readonly clearDrawOffer: (seq: number) => Effect.Effect<void, StorageFailed>
+		/** One transaction: status `ended`, `seq`, no turn deadline or draw offer, and the summary in the `outbox`. */
+		readonly endMatch: (seq: number, summary: MatchSummary) => Effect.Effect<void, StorageFailed>
 	}
 >()("RoomStorage") {}
 
@@ -214,6 +250,55 @@ export const layerSql = (sql: SqlRunner) => {
 						sql.exec("UPDATE meta SET status = 'playing'")
 						sql.exec("UPDATE state SET turn_deadline = ? WHERE id = 1", [turnDeadline])
 					}
+				}),
+			),
+		commitTurn: ({ seq, seat, game, path, captured, turnDeadline, at }) =>
+			attempt(() =>
+				sql.transaction(() => {
+					sql.exec(
+						`UPDATE state SET seq = ?, game = ?, turn_deadline = ?,
+							draw_offer = CASE WHEN draw_offer = ? THEN draw_offer ELSE NULL END WHERE id = 1`,
+						[seq, Schema.encodeSync(GameJson)(game), turnDeadline, seat],
+					)
+					sql.exec(
+						"INSERT INTO moves (seq, seat, kind, points, captured, at) VALUES (?, ?, 'turn', ?, ?, ?)",
+						[seq, seat, JSON.stringify(path), JSON.stringify(captured), at],
+					)
+				}),
+			),
+		commitDam: ({ seq, seat, game, points, at }) =>
+			attempt(() =>
+				sql.transaction(() => {
+					sql.exec("UPDATE state SET seq = ?, game = ? WHERE id = 1", [
+						seq,
+						Schema.encodeSync(GameJson)(game),
+					])
+					sql.exec(
+						"INSERT INTO moves (seq, seat, kind, points, captured, at) VALUES (?, ?, 'dam', ?, ?, ?)",
+						[seq, seat, JSON.stringify(points), JSON.stringify(points), at],
+					)
+				}),
+			),
+		setDrawOffer: (seq, by) =>
+			attempt(() =>
+				sql.exec("UPDATE state SET seq = ?, draw_offer = ? WHERE id = 1", [seq, by]),
+			).pipe(Effect.asVoid),
+		clearDrawOffer: (seq) =>
+			attempt(() =>
+				sql.exec("UPDATE state SET seq = ?, draw_offer = NULL WHERE id = 1", [seq]),
+			).pipe(Effect.asVoid),
+		endMatch: (seq, summary) =>
+			attempt(() =>
+				sql.transaction(() => {
+					sql.exec("UPDATE meta SET status = 'ended'")
+					sql.exec(
+						"UPDATE state SET seq = ?, turn_deadline = NULL, draw_offer = NULL WHERE id = 1",
+						[seq],
+					)
+					sql.exec("INSERT INTO outbox (room_id, summary) VALUES (?, ?)", [
+						summary.roomId,
+						Schema.encodeSync(SummaryJson)(summary),
+					])
 				}),
 			),
 	})

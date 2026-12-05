@@ -226,18 +226,10 @@ describe("messages", () => {
 		expect(snapshots(a)).toHaveLength(2)
 	})
 
-	test("game and room actions are left for later: they do nothing, and are not bad messages", async () => {
+	test("room:rematch and room:leave are left for Phase 5: they do nothing, and are not bad messages", async () => {
 		const { room } = await started()
 		const a = await room.connect(alice)
-		const actions = [
-			{ _tag: "game:turn", seq: 0, path: ["2,3", "2,4"] },
-			{ _tag: "game:claim_dam", seq: 0, points: [] },
-			{ _tag: "game:resign", seq: 0 },
-			{ _tag: "game:offer_draw", seq: 0 },
-			{ _tag: "game:answer_draw", seq: 0, accept: true },
-			{ _tag: "room:rematch" },
-			{ _tag: "room:leave" },
-		]
+		const actions = [{ _tag: "room:rematch" }, { _tag: "room:leave" }]
 		for (let i = 0; i < 3; i++) for (const action of actions) await room.send(a, action)
 		expect(a.ws.sent).toHaveLength(1)
 		expect(a.ws.closed).toBeNull()

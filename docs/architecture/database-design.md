@@ -274,7 +274,9 @@ CREATE TABLE IF NOT EXISTS outbox (
 
 `init` writes `meta` and `state` in one transaction, with status `waiting`, `seq` 0 and `turn_deadline` empty. When the second seat connects for the first time, `seats_seen`, `meta.status = 'playing'` and `turn_deadline` change in one transaction. `turn_deadline` is empty while the match waits.
 
-A turn writes `state` and adds one `moves` row in the same transaction. The Room never writes one without the other.
+A turn writes `state` and adds one `moves` row (`kind` turn, `points` the path) in the same transaction. A DAM claim does the same with `kind` dam, and `points` and `captured` both hold the claimed points. The Room never writes one without the other. Every accepted action bumps `seq`, so a draw offer or the end of the match leaves a gap in `moves.seq`. A turn also clears `draw_offer` when the mover is the seat that did not make the offer.
+
+`endMatch` sets `meta.status = 'ended'`, bumps `seq`, empties `turn_deadline` and `draw_offer`, and inserts the `outbox` row, all in one transaction.
 
 The `game` column stores the whole `GameState` as JSON, so the Room reads one row to rebuild the match after hibernation. The board has at most 37 points, so the JSON stays well under 2 KB.
 

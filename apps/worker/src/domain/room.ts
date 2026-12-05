@@ -1,8 +1,13 @@
-import { initialState } from "@damdaman/engine"
+import { initialState, outcome, type GameState } from "@damdaman/engine"
 import {
 	ClientMsg,
+	IllegalDam,
+	IllegalTurn,
 	MatchSetup,
+	NotPlaying,
+	StaleSeq,
 	UserId,
+	type MatchSummary,
 	type RoomId,
 	type Seat,
 	type ServerMsg,
@@ -12,6 +17,7 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import { Profiles, type Profile } from "../services/profiles.ts"
 import { RoomStorage, type Seats } from "../services/room-storage.ts"
 import { Sockets, type Socket } from "../services/sockets.ts"
+import { applyTurnE, claimDamE } from "./engine.ts"
 import { toMatchView } from "./view.ts"
 
 /** `init` was called again with a different setup, seats or first seat. The Room keeps its first match. */
@@ -188,8 +194,187 @@ const rejectBadMessage = Effect.fn("room.rejectBadMessage")(function* (
 		yield* sockets.close(socket, CLOSE.badMessages, "too many bad messages")
 })
 
-/** `game:*`, `room:rematch` and `room:leave` come with the game actions (#33) and later issues. */
-const routeToGame = (_seat: Seat, _msg: Exclude<ClientMsg, { _tag: "room:sync" }>) => Effect.void
+const other = (seat: Seat): Seat => (seat === "A" ? "B" : "A")
+
+/** Sends to every open socket of both seats. */
+const broadcast = Effect.fn("room.broadcast")(function* (msg: ServerMsg) {
+	const sockets = yield* Sockets
+	for (const seat of ["A", "B"] as const)
+		yield* Effect.forEach(yield* sockets.bySeat(seat), (socket) => sockets.send(socket, msg))
+})
+
+/** The match as stored, once its status is `playing` and the action's `seq` is the stored one. */
+const requireTurnable = Effect.fn("room.requireTurnable")(function* (seq: number) {
+	const room = yield* requireRoom
+	if (room.meta.status !== "playing") return yield* new NotPlaying({ status: room.meta.status })
+	if (room.state.seq !== seq) return yield* new StaleSeq({ expected: room.state.seq, got: seq })
+	return room
+})
+
+/**
+ * Ends the match in one storage transaction, then tells both seats with `room:ended`.
+ * Seam for Phase 5: the rematch deadline, the alarm and the D1 history write from the outbox hook in here.
+ */
+const endMatch = Effect.fn("room.endMatch")(function* (result: MatchSummary["result"]) {
+	const storage = yield* RoomStorage
+	const { meta, state } = yield* requireRoom
+	const seq = state.seq + 1
+	const summary: MatchSummary = {
+		roomId: meta.roomId,
+		setup: meta.setup,
+		seats: meta.seats,
+		firstSeat: meta.firstSeat,
+		result,
+		turns: state.game.ply,
+		// shortcut: no `playing` timestamp is stored, so the start is the room's creation, up to 30 s early (the start deadline); add a column if the history screen needs it exact.
+		startedAt: meta.createdAt,
+		endedAt: yield* Clock.currentTimeMillis,
+	}
+	yield* storage.endMatch(seq, summary)
+	yield* broadcast({ _tag: "room:ended", seq, summary })
+})
+
+/** After a turn or a DAM claim: the engine's verdict ends the match, or nothing happens. */
+const endIfOver = (game: GameState) => {
+	const verdict = outcome(game)
+	return verdict.kind === "ongoing" ? Effect.void : endMatch(verdict)
+}
+
+const playTurn = Effect.fn("room.playTurn")(function* (
+	memory: RoomMemory,
+	seat: Seat,
+	msg: Extract<ClientMsg, { _tag: "game:turn" }>,
+) {
+	const storage = yield* RoomStorage
+	const { state } = yield* requireTurnable(msg.seq)
+	const played = yield* applyTurnE(state.game, { seat, path: msg.path })
+	const now = yield* Clock.currentTimeMillis
+	const seq = state.seq + 1
+	const turnDeadline = now + memory.turnSeconds * 1000
+	yield* storage.commitTurn({
+		seq,
+		seat,
+		game: played.state,
+		path: msg.path,
+		captured: played.captured,
+		turnDeadline,
+		at: now,
+	})
+	yield* broadcast({
+		_tag: "game:turn_played",
+		seq,
+		seat,
+		path: msg.path,
+		captured: played.captured,
+		promoted: played.promoted,
+		pendingDam: played.state.pendingDam,
+		turnDeadline,
+	})
+	yield* endIfOver(played.state)
+})
+
+const claimDam = Effect.fn("room.claimDam")(function* (
+	seat: Seat,
+	msg: Extract<ClientMsg, { _tag: "game:claim_dam" }>,
+) {
+	const storage = yield* RoomStorage
+	const { state } = yield* requireTurnable(msg.seq)
+	const game = yield* claimDamE(state.game, seat, msg.points)
+	const seq = state.seq + 1
+	yield* storage.commitDam({
+		seq,
+		seat,
+		game,
+		points: msg.points,
+		at: yield* Clock.currentTimeMillis,
+	})
+	yield* broadcast({ _tag: "game:dam_claimed", seq, seat, points: msg.points })
+	yield* endIfOver(game)
+})
+
+const resign = Effect.fn("room.resign")(function* (
+	seat: Seat,
+	msg: Extract<ClientMsg, { _tag: "game:resign" }>,
+) {
+	yield* requireTurnable(msg.seq)
+	yield* endMatch({ kind: "win", winner: other(seat), reason: "resign" })
+})
+
+/** An offer while one is pending changes nothing and gets no reply. */
+const offerDraw = Effect.fn("room.offerDraw")(function* (
+	seat: Seat,
+	msg: Extract<ClientMsg, { _tag: "game:offer_draw" }>,
+) {
+	const storage = yield* RoomStorage
+	const { state } = yield* requireTurnable(msg.seq)
+	if (state.drawOffer !== null) return
+	const seq = state.seq + 1
+	yield* storage.setDrawOffer(seq, seat)
+	yield* broadcast({ _tag: "game:draw_offered", seq, by: seat })
+})
+
+/**
+ * Only the seat that did not offer can answer, and only while an offer is pending. Anything else changes nothing and
+ * gets no reply. Accepting ends the match. Declining sends a fresh snapshot to both seats: the protocol has no decline message.
+ */
+const answerDraw = Effect.fn("room.answerDraw")(function* (
+	memory: RoomMemory,
+	seat: Seat,
+	msg: Extract<ClientMsg, { _tag: "game:answer_draw" }>,
+) {
+	const storage = yield* RoomStorage
+	const sockets = yield* Sockets
+	const { state } = yield* requireTurnable(msg.seq)
+	if (state.drawOffer === null || state.drawOffer === seat) return
+	if (msg.accept) return yield* endMatch({ kind: "draw", reason: "agreed" })
+	yield* storage.clearDrawOffer(state.seq + 1)
+	for (const to of ["A", "B"] as const)
+		yield* Effect.forEach(yield* sockets.bySeat(to), (socket) => sendSnapshot(memory, socket, to))
+})
+
+/** Only the sender hears a rejection, with the seq the Room holds now. */
+const reject = Effect.fn("room.reject")(function* (
+	socket: Socket,
+	error: NotPlaying | StaleSeq | IllegalTurn | IllegalDam,
+) {
+	const { state } = yield* requireRoom
+	yield* Sockets.use((sockets) =>
+		sockets.send(socket, { _tag: "game:rejected", seq: state.seq, error } satisfies ServerMsg),
+	)
+})
+
+/** `game:*` actions. `room:rematch` and `room:leave` come with Phase 5. */
+const routeToGame = Effect.fn("room.routeToGame")(
+	function* (
+		memory: RoomMemory,
+		_socket: Socket,
+		seat: Seat,
+		msg: Exclude<ClientMsg, { _tag: "room:sync" }>,
+	) {
+		switch (msg._tag) {
+			case "game:turn":
+				return yield* playTurn(memory, seat, msg)
+			case "game:claim_dam":
+				return yield* claimDam(seat, msg)
+			case "game:resign":
+				return yield* resign(seat, msg)
+			case "game:offer_draw":
+				return yield* offerDraw(seat, msg)
+			case "game:answer_draw":
+				return yield* answerDraw(memory, seat, msg)
+		}
+	},
+	(effect, _memory, socket) =>
+		effect.pipe(
+			Effect.catchTags({
+				NotPlaying: (e) => reject(socket, e),
+				StaleSeq: (e) => reject(socket, e),
+				IllegalTurn: (e) => reject(socket, e),
+				IllegalDam: (e) => reject(socket, e),
+				StorageFailed: (e) => Effect.die(e),
+			}),
+		),
+)
 
 const webSocketMessage = Effect.fn("room.webSocketMessage")(
 	function* (memory: RoomMemory, socket: Socket, data: string | ArrayBuffer) {
@@ -200,7 +385,7 @@ const webSocketMessage = Effect.fn("room.webSocketMessage")(
 		// A socket with no seat is already closed with 4003, so there is nobody to answer.
 		if (Option.isNone(seat)) return
 		if (msg._tag === "room:sync") return yield* sendSnapshot(memory, socket, seat.value)
-		yield* routeToGame(seat.value, msg)
+		yield* routeToGame(memory, socket, seat.value, msg)
 	},
 	(effect, memory, socket) =>
 		effect.pipe(Effect.catchTag("SchemaError", () => rejectBadMessage(memory, socket))),

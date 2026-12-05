@@ -378,6 +378,27 @@ Every game action carries the `seq` the client last saw. The Room rejects an act
 
 When a player receives a draw offer and plays a turn, the offer is dropped.
 
+The turn alarm (`Alarm`, `Deadlines.reschedule` in the sketch below) comes with the Phase 5 timers. Until then the Room saves the new `turn_deadline` and sends it, and nothing fires it.
+
+### Resign and draw offers
+
+Each of these checks the seat, the status `playing` and the `seq` first, like a turn, and rejects the same way. Each accepted action bumps `seq` by 1 and tells both seats.
+
+```
+-> game:resign { seq }                          (Room)
+  -> end the match: the other seat wins, reason resign
+
+-> game:offer_draw { seq }
+  -> if an offer is pending, do nothing and send nothing
+  -> save draw_offer = this seat, seq + 1       R: RoomStorage   E: StorageFailed -> die
+  -> send game:draw_offered to both seats
+
+-> game:answer_draw { seq, accept }
+  -> if no offer is pending, or this seat made it, do nothing and send nothing
+  -> accept: end the match as a draw, reason agreed
+  -> decline: clear draw_offer, seq + 1, send a room:snapshot to both seats (the protocol has no decline message)
+```
+
 ### Claim DAM
 
 ```
@@ -462,7 +483,7 @@ Failure handling:
 ```
 -> endMatch(result)                             (Room)
   -> in one storage transaction                 R: RoomStorage   E: StorageFailed -> die
-    -> status ended, summary, outbox row, rematch deadline = now + 15 s
+    -> status ended, seq + 1, no turn deadline or draw offer, summary, outbox row, rematch deadline = now + 15 s
   -> send room:ended to both seats
   -> write the summary to D1                    R: History       E: D1Failed -> escape, the outbox retries from the alarm
 
@@ -479,6 +500,8 @@ Failure handling:
   -> User.release(roomId) for each              R: UserNs        E: RpcFailed -> retry from the alarm
   -> set the cleanup deadline to now + 3 days
 ```
+
+The rematch deadline and the D1 write come with the Phase 5 timers. Until then `endMatch` writes everything else, and `summary.startedAt` is `meta.created_at`, up to 30 seconds before play started, because the Room stores no start time.
 
 The players stay `in_match` until the rematch window closes. During those 15 seconds, nobody can invite them and they cannot queue, so a rematch never clashes with another match. A player who presses Back to lobby ends the window for both players.
 
