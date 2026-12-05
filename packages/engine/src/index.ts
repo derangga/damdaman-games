@@ -1,4 +1,7 @@
-export { board, pointId } from "./board"
+export { board, pointId, yOf } from "./board"
 export type { Board, Mode, PointId, Seat } from "./board"
 export { customRules, initialState, presetRules } from "./setup"
 export type { GameState, PresetName, RulesConfig, Stone } from "./setup"
+export type { Result } from "./result"
+export { applyTurn, legalTurns } from "./turns"
+export type { IllegalTurn, Turn, TurnOutcome } from "./turns"

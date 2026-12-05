@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { customRules, initialState, presetRules } from "../src/index"
+import { customRules, initialState, presetRules, yOf } from "../src/index"
 import type { Mode, PresetName, RulesConfig } from "../src/index"
 
 const base = (mode: Mode): RulesConfig => ({
@@ -57,7 +57,7 @@ describe("initialState", () => {
 		for (const mode of [16, 10] as const) {
 			const state = initialState(customRules({ mode }), "A")
 			for (const [id, stone] of state.board) {
-				const y = Number(id.split(",")[1])
+				const y = yOf(id)
 				expect(y).not.toBe(4)
 				expect(stone).toEqual({ seat: y < 4 ? "A" : "B", king: false })
 			}

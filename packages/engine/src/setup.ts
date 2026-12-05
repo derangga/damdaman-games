@@ -1,4 +1,4 @@
-import { board } from "./board"
+import { board, yOf } from "./board"
 import type { Mode, PointId, Seat } from "./board"
 
 export type PresetName = "klasik" | "wajib-makan" | "raja-terbang"
@@ -57,7 +57,7 @@ export const presetRules = (name: PresetName, mode: Mode): RulesConfig =>
 export const initialState = (rules: RulesConfig, first: Seat): GameState => {
 	const stones = new Map<PointId, Stone>()
 	for (const id of board(rules.mode).points) {
-		const y = Number(id.split(",")[1])
+		const y = yOf(id)
 		if (y !== 4) stones.set(id, { seat: y < 4 ? "A" : "B", king: false })
 	}
 	return {

@@ -3,6 +3,7 @@ export type Seat = "A" | "B"
 export type PointId = string & { readonly __brand: "PointId" }
 
 export const pointId = (x: number, y: number) => `${x},${y}` as PointId
+export const yOf = (id: PointId) => Number(id.split(",")[1])
 
 export type Board = {
 	mode: Mode
@@ -39,7 +40,7 @@ export const LINES_16: ReadonlyArray<ReadonlyArray<PointId>> = [
 ]
 
 const inSquare = (id: PointId) => {
-	const y = Number(id.split(",")[1])
+	const y = yOf(id)
 	return y >= 2 && y <= 6
 }
 
@@ -48,9 +49,7 @@ const build = (mode: Mode): Board => {
 		mode === 16
 			? LINES_16
 			: LINES_16.map((line) => line.filter(inSquare)).filter((line) => line.length >= 2)
-	const points = [...new Set(lines.flat())].sort(
-		(a, b) => Number(a.split(",")[1]) - Number(b.split(",")[1]) || a.localeCompare(b),
-	)
+	const points = [...new Set(lines.flat())].sort((a, b) => yOf(a) - yOf(b) || a.localeCompare(b))
 	const neighbours = new Map<PointId, Map<PointId, PointId | null>>(
 		points.map((id) => [id, new Map()]),
 	)
