@@ -1,0 +1,320 @@
+# Database design: Dam-daman
+
+Dam-daman keeps data in two kinds of store:
+
+- D1 holds data that lives longer than one match: users, sign-in accounts, sessions and finished matches.
+- Each Durable Object holds its own live state in its own SQLite storage. The Room holds the match, the User object holds status and invites, and the Matchmaker holds the waiting list.
+
+This doc gives every table, the queries that use it, how the data changes over time, and how migrations run. [The system design](system-design.md) explains which object owns which state.
+
+## Where data lives
+
+```mermaid
+flowchart LR
+  subgraph D1["D1: lasting data"]
+    users
+    accounts
+    sessions
+    matches
+    match_players
+  end
+  subgraph Room["Room object: one match"]
+    meta
+    state
+    moves
+    deadlines
+    outbox
+  end
+  subgraph User["User object: one user"]
+    status
+    invitesOut
+    invitesIn
+    profile
+  end
+  subgraph MM["Matchmaker object: one queue"]
+    waiting
+  end
+  outbox -- "match summary when the match ends" --> matches
+  users -. "name and avatar, copied at sign-in" .-> profile
+```
+
+The rule for picking a store: data that must outlive a match, or that other users query, goes to D1. Data that only one object reads and writes stays in that object's storage. A move never touches D1.
+
+## D1
+
+### Tables
+
+```mermaid
+erDiagram
+  users ||--o{ accounts : "signs in with"
+  users ||--o{ sessions : has
+  users ||--o{ match_players : plays
+  matches ||--|{ match_players : has
+  users {
+    TEXT id PK
+    TEXT display_name
+    TEXT avatar_url
+    INTEGER created_at
+  }
+  accounts {
+    TEXT provider PK
+    TEXT provider_user_id PK
+    TEXT user_id FK
+    TEXT email
+    INTEGER created_at
+  }
+  sessions {
+    TEXT token_hash PK
+    TEXT user_id FK
+    INTEGER expires_at
+    INTEGER created_at
+  }
+  matches {
+    TEXT room_id PK
+    INTEGER mode
+    TEXT preset
+    TEXT rules
+    TEXT first_seat
+    TEXT result
+    TEXT winner_seat
+    TEXT reason
+    INTEGER turns
+    INTEGER started_at
+    INTEGER ended_at
+  }
+  match_players {
+    TEXT room_id PK
+    TEXT user_id PK
+    TEXT seat
+    TEXT outcome
+    INTEGER ended_at
+  }
+```
+
+| Table | One row is | Written by | Read by |
+|---|---|---|---|
+| `users` | A player | Worker, at the first sign-in | Worker, for the lobby and the User object's profile |
+| `accounts` | One sign-in method for a user, such as GitHub | Worker, at sign-in | Worker, at sign-in |
+| `sessions` | One signed-in browser | Worker, at sign-in and sign-out | Worker, on every request and socket upgrade |
+| `matches` | One finished match | Room, when the match ends | Worker, for history |
+| `match_players` | One player's part in one finished match | Room, when the match ends | Worker, for history |
+
+One user can link both Google and GitHub, so `accounts` is a separate table. The schema allows it from the start, even though linking a second provider comes later.
+
+`match_players` exists so that history can find a user's matches with one index, whichever seat they played.
+
+### Migration `0001_init.sql`
+
+All times are epoch milliseconds in `INTEGER` columns. All IDs are `TEXT`.
+
+```sql
+CREATE TABLE users (
+	id TEXT PRIMARY KEY,
+	display_name TEXT NOT NULL,
+	avatar_url TEXT,
+	created_at INTEGER NOT NULL
+);
+
+CREATE TABLE accounts (
+	provider TEXT NOT NULL CHECK (provider IN ('google', 'github')),
+	provider_user_id TEXT NOT NULL,
+	user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	email TEXT NOT NULL,
+	created_at INTEGER NOT NULL,
+	PRIMARY KEY (provider, provider_user_id)
+);
+
+CREATE INDEX accounts_by_user ON accounts(user_id);
+
+CREATE TABLE sessions (
+	token_hash TEXT PRIMARY KEY,
+	user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	expires_at INTEGER NOT NULL,
+	created_at INTEGER NOT NULL
+);
+
+CREATE INDEX sessions_by_user ON sessions(user_id);
+CREATE INDEX sessions_by_expiry ON sessions(expires_at);
+
+CREATE TABLE matches (
+	room_id TEXT PRIMARY KEY,
+	mode INTEGER NOT NULL CHECK (mode IN (10, 16)),
+	preset TEXT NOT NULL CHECK (preset IN ('klasik', 'wajib-makan', 'raja-terbang', 'custom')),
+	rules TEXT NOT NULL,                 -- RulesConfig as JSON
+	first_seat TEXT NOT NULL CHECK (first_seat IN ('A', 'B')),
+	result TEXT NOT NULL CHECK (result IN ('win', 'draw', 'aborted')),
+	winner_seat TEXT CHECK (winner_seat IN ('A', 'B')),
+	reason TEXT,                         -- WinReason or DrawReason
+	turns INTEGER NOT NULL,
+	started_at INTEGER NOT NULL,
+	ended_at INTEGER NOT NULL
+);
+
+CREATE TABLE match_players (
+	room_id TEXT NOT NULL REFERENCES matches(room_id) ON DELETE CASCADE,
+	user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	seat TEXT NOT NULL CHECK (seat IN ('A', 'B')),
+	outcome TEXT NOT NULL CHECK (outcome IN ('win', 'loss', 'draw', 'aborted')),
+	ended_at INTEGER NOT NULL,
+	PRIMARY KEY (room_id, user_id)
+);
+
+CREATE INDEX match_players_by_user ON match_players(user_id, ended_at DESC);
+```
+
+`match_players.ended_at` copies `matches.ended_at`. The copy lets the history query sort with the index alone, without reading `matches` first.
+
+### Queries
+
+Every query the app runs is listed here, with the index it uses. A new query needs a row in this table and, if no index fits, a new migration.
+
+| Query | When | SQL shape | Index |
+|---|---|---|---|
+| Find a session | Every request and socket upgrade | `SELECT user_id, expires_at FROM sessions WHERE token_hash = ?` | Primary key |
+| Extend a session | When fewer than 7 days are left | `UPDATE sessions SET expires_at = ? WHERE token_hash = ?` | Primary key |
+| Find an account | Sign-in | `SELECT user_id FROM accounts WHERE provider = ? AND provider_user_id = ?` | Primary key |
+| Create a user and account | First sign-in | Two `INSERT`s in one `batch` | |
+| Create a session | Sign-in | `INSERT INTO sessions ...` | |
+| Delete a session | Sign-out | `DELETE FROM sessions WHERE token_hash = ?` | Primary key |
+| Delete expired sessions | Once a day | `DELETE FROM sessions WHERE expires_at < ?` | `sessions_by_expiry` |
+| Load a profile | User object wakes, lobby list | `SELECT display_name, avatar_url FROM users WHERE id = ?` | Primary key |
+| Save a finished match | Match ends | `INSERT OR IGNORE` into `matches`, then two `INSERT OR IGNORE` into `match_players`, in one `batch` | |
+| Load history | History page | See below | `match_players_by_user` |
+
+The history query pages by `ended_at` and `room_id`, not by offset. An offset page shifts when a new match ends while the player scrolls. The cursor is the last row's `ended_at` and `room_id`:
+
+```sql
+SELECT m.*, mp.seat, mp.outcome
+FROM match_players mp
+JOIN matches m ON m.room_id = mp.room_id
+WHERE mp.user_id = ?1
+	AND (mp.ended_at < ?2 OR (mp.ended_at = ?2 AND mp.room_id < ?3))
+ORDER BY mp.ended_at DESC, mp.room_id DESC
+LIMIT 20;
+```
+
+To show the opponent's name, the Worker runs one more query for the opponents on the page: `SELECT ... FROM match_players JOIN users ... WHERE room_id IN (...) AND user_id != ?`.
+
+### Rules for writes
+
+- Writes that belong together go in one `D1Client.batch`, which D1 runs as one transaction. Creating a user with its account, and saving a match with its players, are both batches.
+- The match save uses `INSERT OR IGNORE`, so a retry from the Room's outbox never adds a duplicate.
+- The Worker stores only the SHA-256 hash of a session token. A leaked database does not leak working sessions.
+- The provider's access token is never stored.
+
+### Session lifetime
+
+| Setting | Value |
+|---|---|
+| Session length | 30 days |
+| Extended when | A request arrives with fewer than 7 days left |
+| Expired sessions deleted | Once a day, by a Worker cron trigger |
+
+A lookup also checks `expires_at`. An expired row that the cron job has not deleted yet still fails the check.
+
+### Data kept about a user
+
+| Data | Why it is kept | Where |
+|---|---|---|
+| Display name and avatar URL | Shown to opponents and in history | `users` |
+| Email | Account recovery and linking a second provider | `accounts` |
+| Provider user id | To find the account at sign-in | `accounts` |
+| Match results | History | `matches`, `match_players` |
+
+Deleting a user deletes their accounts, sessions and `match_players` rows through `ON DELETE CASCADE`. Their opponents' history keeps the `matches` row and shows the deleted player as "Deleted player".
+
+## Room storage
+
+Each Room has its own SQLite database. The Room creates the tables in its constructor if they do not exist yet. A Room lives for at most a few days, so its schema needs no migration files: `meta.schema_version` records the version, and a Room that finds an old version ends its match as aborted.
+
+```sql
+CREATE TABLE IF NOT EXISTS meta (
+	room_id TEXT PRIMARY KEY,
+	schema_version INTEGER NOT NULL,
+	setup TEXT NOT NULL,            -- MatchSetup as JSON
+	seats TEXT NOT NULL,            -- { A: UserId, B: UserId } as JSON
+	first_seat TEXT NOT NULL,
+	status TEXT NOT NULL,           -- waiting, playing, ended, closed
+	created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS state (
+	id INTEGER PRIMARY KEY CHECK (id = 1),   -- one row only
+	seq INTEGER NOT NULL,
+	game TEXT NOT NULL,             -- GameState as JSON
+	turn_deadline INTEGER,
+	draw_offer TEXT,
+	rematch_ready TEXT NOT NULL     -- JSON array of seats
+);
+
+CREATE TABLE IF NOT EXISTS moves (
+	seq INTEGER PRIMARY KEY,
+	seat TEXT NOT NULL,
+	kind TEXT NOT NULL,             -- turn or dam
+	points TEXT NOT NULL,           -- JSON array of PointId
+	captured TEXT NOT NULL,         -- JSON array of PointId
+	at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS deadlines (
+	kind TEXT NOT NULL,             -- start, turn, reconnect, rematch, outbox, cleanup
+	seat TEXT NOT NULL DEFAULT '',  -- set for reconnect, empty otherwise
+	at INTEGER NOT NULL,
+	PRIMARY KEY (kind, seat)
+);
+
+CREATE TABLE IF NOT EXISTS outbox (
+	room_id TEXT PRIMARY KEY,
+	summary TEXT NOT NULL,          -- MatchSummary as JSON
+	attempts INTEGER NOT NULL DEFAULT 0
+);
+```
+
+A turn writes `state` and adds one `moves` row in the same transaction. The Room never writes one without the other.
+
+The `game` column stores the whole `GameState` as JSON, so the Room reads one row to rebuild the match after hibernation. The board has at most 37 points, so the JSON stays well under 2 KB.
+
+The Room reads the alarm time with `SELECT MIN(at) FROM deadlines`. When the match closes, the cleanup alarm calls `deleteAll()` and the object's storage is gone.
+
+## User storage
+
+The User object stores a few keys in its key-value storage. No query needs more than one key.
+
+| Key | Value |
+|---|---|
+| `status` | `{ status: UserStatus, roomId?: RoomId, inviteId?: InviteId }` |
+| `invitesOut` | A list of `{ inviteId, to, setup, status, expiresAt }` |
+| `invitesIn` | A list of `{ inviteId, from, expiresAt }` |
+| `profile` | `{ name, avatarUrl }`, copied from D1 and refreshed at each sign-in |
+| `deadlines` | A list of `{ inviteId, at }` for invite expiry |
+
+Closed invites are removed from `invitesOut` and `invitesIn` after 1 hour. A User object never grows past a few kilobytes.
+
+## Matchmaker storage
+
+| Key | Value |
+|---|---|
+| `waiting` | An ordered list of `{ userId, joinedAt }` |
+
+A user appears in the list at most once. `join` does nothing for a user who is already in it.
+
+## Decoding stored data
+
+Every read from D1 or from object storage goes through a Schema for that row or key. The data is our own, so a decode failure means our code wrote something wrong. The object dies, and the error shows in the logs. See [Trust boundaries](system-reference.md#trust-boundaries).
+
+## Migrations for D1
+
+- Migration files live in `apps/worker/migrations`, named `NNNN_description.sql`.
+- Alchemy applies them to the local D1 at `alchemy dev` and to each stage at deploy.
+- A migration only adds. To drop or rename a column, add the new column first, deploy code that writes both, then remove the old column in a later migration.
+- Never edit a migration after it is merged. Write a new one.
+
+## Later tables
+
+These come with later features. They are listed so that today's tables leave room for them.
+
+| Table | Feature |
+|---|---|
+| `ratings(user_id, mode, rating, games, updated_at)` | Ratings, one row for each user and mode |
+| `invite_links(code, user_id, setup, expires_at)` | Invite links, if that option is chosen in [the open questions](system-design.md#open-questions) |
+| Replays in R2 | Full move lists as JSON, keyed by `room_id` |

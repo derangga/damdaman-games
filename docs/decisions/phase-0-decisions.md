@@ -4,11 +4,11 @@ Phase 0 (design) is complete. Phase 1 builds on these decisions.
 
 ## Deliverables
 
-- Rules sheet: [rules.md](rules.md), from the [Claude Doc](https://claude.ai/artifact/WMjBJQfvAWmYZR6jua4ebE) (agreed)
+- Rules sheet: [rules.md](../game/rules.md), from the [Claude Doc](https://claude.ai/artifact/WMjBJQfvAWmYZR6jua4ebE) (agreed)
 - User flow and states (Claude Whiteboard): https://claude.ai/artifact/TScqDeT99xB2Za2C3cEZKx (agreed)
-- Screens, phone and desktop (Claude Design): https://claude.ai/artifact/9BjJXvm4D8jS23t5WenzgY (agreed). Source files: [design/screens](design/screens)
-- Visual direction: themes, stones, tokens (Claude Design): https://claude.ai/artifact/DjRZvbGnpEZLTZtDDcfnLJ (agreed). Source files: [design/visual-direction](design/visual-direction)
-- Motion and sound notes: [motion-and-sound.md](motion-and-sound.md), from the [Claude Doc](https://claude.ai/artifact/LiGVu3rbsqUAHbJTZeM1Ek)
+- Screens, phone and desktop (Claude Design): https://claude.ai/artifact/9BjJXvm4D8jS23t5WenzgY (agreed). Source files: [design/screens](../design/screens)
+- Visual direction: themes, stones, tokens (Claude Design): https://claude.ai/artifact/DjRZvbGnpEZLTZtDDcfnLJ (agreed). Source files: [design/visual-direction](../design/visual-direction)
+- Motion and sound notes: [motion-and-sound.md](../game/motion-and-sound.md), from the [Claude Doc](https://claude.ai/artifact/LiGVu3rbsqUAHbJTZeM1Ek)
 - Design tokens: `tokens.css`, for `apps/web/tokens.css`
 
 ## Rules
