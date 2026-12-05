@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Match, desktop</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#1E66E0}
+html{-webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;overscroll-behavior:none}
+a{color:#FFD60A}a:hover{color:#FFD26A}
+:root{--ease-out:cubic-bezier(0.23,1,0.32,1)}
+button{font-family:inherit;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;transition:transform 160ms var(--ease-out),background-color 160ms ease,border-color 160ms ease}
+button:active:not(:disabled){transform:scale(0.97)}
+button:focus-visible{outline:3px solid #FFD60A;outline-offset:3px}
+@media (hover:hover) and (pointer:fine){.ghost:hover{background:#11449E;border-color:#46625A}.gb-c:hover{filter:brightness(1.06)}.gb-k:hover{filter:brightness(1.06)}.gb-s:hover{filter:brightness(1.1)}}
+.gb{border:0;border-radius:18px;margin-bottom:5px;display:flex;align-items:center;justify-content:center;gap:6px;transition:transform 120ms var(--ease-out),box-shadow 120ms var(--ease-out),background-color 160ms ease,opacity 250ms var(--ease-out)}
+.gb:active:not(:disabled){transform:translateY(4px)}
+.gb-k{background:#FF5A36;color:#2A0800;box-shadow:inset 0 2px 0 rgba(255,255,255,.45),0 5px 0 #B5321A,0 14px 28px -10px rgba(255,90,54,.65)}
+.gb-k:active{box-shadow:inset 0 2px 0 rgba(255,255,255,.45),0 1px 0 #B5321A,0 6px 16px -10px rgba(255,90,54,.65)}
+.gb-c{background:#FFFFFF;color:#14110B;box-shadow:inset 0 2px 0 rgba(255,255,255,.6),0 5px 0 #9DBBE6}
+.gb-c:active{box-shadow:inset 0 2px 0 rgba(255,255,255,.6),0 1px 0 #9DBBE6}
+.gb-s{background:#174FA0;color:#FFFFFF;box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 5px 0 #0B2E66}
+.gb-s:active{box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 1px 0 #0B2E66}
+@starting-style{.gb-k{opacity:0;transform:scale(0.95)}}
+.badge{display:inline-flex;align-items:center;gap:4px;padding:3px 8px 3px 4px;border-radius:999px;background:rgba(27,20,4,.88);color:#FFFFFF;font-size:13px;font-weight:800}
+.path{animation:flow 900ms linear infinite}
+@keyframes flow{to{stroke-dashoffset:-22}}
+@media (prefers-reduced-motion:reduce){.path{animation:none}}
+.num{font-variant-numeric:tabular-nums}
+</style>
+</helmet>
+<div style="width: 100%; min-height: 900px; background: #1E66E0; font-family: 'Fredoka', system-ui, sans-serif; color: #FFFFFF; display: flex; flex-direction: column">
+<header style="height: 64px; box-sizing: border-box; padding: 0 32px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #A8CBFB">
+<div style="font-weight: 700; font-size: 20px; letter-spacing: -0.01em">Dam-daman</div>
+<div style="font-size: 14px; color: #E6F0FF"><strong style="color: #FFFFFF">Klasik · 16 stones</strong> · rules locked · 30 s a turn</div>
+<div style="display: flex; gap: 8px"><button type="button" class="ghost" aria-label="Sound on" style="width: 44px; height: 44px; border-radius: 12px; border: 1px solid #A8CBFB; background: #1652B8; color: #FFFFFF; display: flex; align-items: center; justify-content: center; padding: 0"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"></path><path d="M16.5 8.5a5 5 0 0 1 0 7"></path><path d="M19 6a8.5 8.5 0 0 1 0 12"></path></svg></button><button type="button" class="ghost" aria-label="Match menu" style="width: 44px; height: 44px; border-radius: 12px; border: 1px solid #A8CBFB; background: #1652B8; color: #FFFFFF; display: flex; align-items: center; justify-content: center; padding: 0"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="7" x2="20" y2="7"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="17" x2="14" y2="17"></line></svg></button></div>
+</header>
+<div style="flex: 1; width: 100%; max-width: 1440px; margin: 0 auto; box-sizing: border-box; padding: 24px 32px; display: grid; grid-template-columns: 320px minmax(0, 1fr) 340px; gap: 32px">
+<aside style="display: flex; flex-direction: column; justify-content: space-between; gap: 16px">
+<div style="background: #1652B8; border: 1px solid #A8CBFB; border-radius: 18px; padding: 10px 12px; display: flex; align-items: center; gap: 12px">
+<div aria-hidden="true" style="width: 40px; height: 40px; box-sizing: border-box; border-radius: 50%; background: #E8432C; color: #FFFFFF; border: 2px solid #9E2414; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px; flex: none">SW</div>
+<div style="flex: 1; min-width: 0">
+<div style="font-weight: 700; font-size: 15px; color: #FFFFFF">Sekar W.</div>
+<div class="num" style="display: flex; align-items: center; gap: 6px; font-size: 13px; color: #E6F0FF"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="6" fill="#E8432C" stroke="#9E2414" stroke-width="1"></circle></svg>14 stones</div>
+</div>
+<span style="flex: none; padding: 6px 12px; border-radius: 999px; border: 1px solid #A8CBFB; color: #E6F0FF; font-size: 13px; font-weight: 600">Waiting</span>
+</div>
+<p style="margin: 0; font-size: 13px; color: #E6F0FF; line-height: 1.6">You play the ring stones from the bottom. A stone that reaches the far tip of Sekar&#39;s triangle, point 2,0, becomes a king.</p>
+<div style="background: #11449E; border: 1px solid rgba(255,255,255,.0); box-shadow: 0 0 0 2px #FFD60A; border-radius: 18px; padding: 10px 12px; display: flex; align-items: center; gap: 12px">
+<div aria-hidden="true" style="width: 40px; height: 40px; box-sizing: border-box; border-radius: 50%; background: #FFFFFF; color: #231A00; border: 3px solid #1D3E8A; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px; flex: none">DI</div>
+<div style="flex: 1; min-width: 0">
+<div style="font-weight: 700; font-size: 15px; color: #FFFFFF">You</div>
+<div class="num" style="display: flex; align-items: center; gap: 6px; font-size: 13px; color: #E6F0FF"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="5.5" fill="#FFFFFF" stroke="#1D3E8A" stroke-width="2"></circle><circle cx="7" cy="7" r="1.6" fill="#1D3E8A"></circle></svg>14 stones</div>
+</div>
+<div role="img" aria-label="18 seconds left" style="position: relative; width: 64px; height: 64px; flex: none"><svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true" style="transform: rotate(-90deg)"><circle cx="32.0" cy="32.0" r="28.0" fill="none" stroke="#A8CBFB" stroke-width="5"></circle><circle cx="32.0" cy="32.0" r="28.0" fill="none" stroke="#FFD60A" stroke-width="5" stroke-linecap="round" stroke-dasharray="105.6 175.9"></circle></svg><span class="num" aria-hidden="true" style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 22px; color: #FFFFFF">18</span></div>
+</div>
+</aside>
+<main style="display: flex; justify-content: center; align-items: center">
+<div style="height: 776px; aspect-ratio: 408 / 736">
+<sc-if value="{{ toy }}" hint-placeholder-val="{{ true }}"><svg viewBox="0 0 408 736" style="width: 100%; height: 100%; display: block" role="img" aria-label="Board. Your stone on 2,6 is lifted. Jump path 2,6 to 2,4 to 0,2, capturing 2,5 and 1,3.">
+<defs><filter id="grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" stitchTiles="stitch"></feTurbulence><feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.35 0"></feColorMatrix><feComposite in2="SourceGraphic" operator="in"></feComposite></filter></defs>
+<rect x="14" y="24" width="380" height="708" rx="37" fill="#C9861F"></rect>
+<rect x="14" y="14" width="380" height="708" rx="37" fill="#FFE2A8"></rect>
+<polygon points="40,40 368,40 204,204" fill="#FFD27A" stroke="#FFD27A" stroke-width="41" stroke-linejoin="round"></polygon><polygon points="40,696 368,696 204,532" fill="#FFD27A" stroke="#FFD27A" stroke-width="41" stroke-linejoin="round"></polygon>
+<g stroke="#E39A2C" stroke-width="9.1" stroke-linecap="round" fill="none">
+<line x1="40" y1="204" x2="368" y2="204"></line>
+<line x1="40" y1="286" x2="368" y2="286"></line>
+<line x1="40" y1="368" x2="368" y2="368"></line>
+<line x1="40" y1="450" x2="368" y2="450"></line>
+<line x1="40" y1="532" x2="368" y2="532"></line>
+<line x1="40" y1="204" x2="40" y2="532"></line>
+<line x1="122" y1="204" x2="122" y2="532"></line>
+<line x1="286" y1="204" x2="286" y2="532"></line>
+<line x1="368" y1="204" x2="368" y2="532"></line>
+<line x1="204" y1="40" x2="204" y2="696"></line>
+<line x1="122" y1="122" x2="286" y2="122"></line>
+<line x1="40" y1="40" x2="368" y2="40"></line>
+<line x1="122" y1="614" x2="286" y2="614"></line>
+<line x1="40" y1="696" x2="368" y2="696"></line>
+<line x1="40" y1="40" x2="368" y2="368"></line>
+<line x1="368" y1="40" x2="40" y2="368"></line>
+<line x1="40" y1="696" x2="368" y2="368"></line>
+<line x1="368" y1="696" x2="40" y2="368"></line>
+<line x1="40" y1="204" x2="368" y2="532"></line>
+<line x1="368" y1="204" x2="40" y2="532"></line>
+</g>
+<circle cx="40" cy="40" r="9.1" fill="#B8700E"></circle>
+<circle cx="204" cy="40" r="9.1" fill="#B8700E"></circle>
+<circle cx="368" cy="40" r="9.1" fill="#B8700E"></circle>
+<circle cx="122" cy="122" r="9.1" fill="#B8700E"></circle>
+<circle cx="204" cy="122" r="9.1" fill="#B8700E"></circle>
+<circle cx="286" cy="122" r="9.1" fill="#B8700E"></circle>
+<circle cx="40" cy="204" r="9.1" fill="#B8700E"></circle>
+<circle cx="122" cy="204" r="9.1" fill="#B8700E"></circle>
+<circle cx="204" cy="204" r="9.1" fill="#B8700E"></circle>
+<circle cx="286" cy="204" r="9.1" fill="#B8700E"></circle>
+<circle cx="368" cy="204" r="9.1" fill="#B8700E"></circle>
+<circle cx="40" cy="286" r="9.1" fill="#B8700E"></circle>
+<circle cx="122" cy="286" r="9.1" fill="#B8700E"></circle>
+<circle cx="204" cy="286" r="9.1" fill="#B8700E"></circle>
+<circle cx="286" cy="286" r="9.1" fill="#B8700E"></circle>
+<circle cx="368" cy="286" r="9.1" fill="#B8700E"></circle>
+<circle cx="40" cy="368" r="9.1" fill="#B8700E"></circle>
+<circle cx="122" cy="368" r="9.1" fill="#B8700E"></circle>
+<circle cx="204" cy="368" r="9.1" fill="#B8700E"></circle>
+<circle cx="286" cy="368" r="9.1" fill="#B8700E"></circle>
+<circle cx="368" cy="368" r="9.1" fill="#B8700E"></circle>
+<circle cx="40" cy="450" r="9.1" fill="#B8700E"></circle>
+<circle cx="122" cy="450" r="9.1" fill="#B8700E"></circle>
+<circle cx="204" cy="450" r="9.1" fill="#B8700E"></circle>
+<circle cx="286" cy="450" r="9.1" fill="#B8700E"></circle>
+<circle cx="368" cy="450" r="9.1" fill="#B8700E"></circle>
+<circle cx="40" cy="532" r="9.1" fill="#B8700E"></circle>
+<circle cx="122" cy="532" r="9.1" fill="#B8700E"></circle>
+<circle cx="204" cy="532" r="9.1" fill="#B8700E"></circle>
+<circle cx="286" cy="532" r="9.1" fill="#B8700E"></circle>
+<circle cx="368" cy="532" r="9.1" fill="#B8700E"></circle>
+<circle cx="122" cy="614" r="9.1" fill="#B8700E"></circle>
+<circle cx="204" cy="614" r="9.1" fill="#B8700E"></circle>
+<circle cx="286" cy="614" r="9.1" fill="#B8700E"></circle>
+<circle cx="40" cy="696" r="9.1" fill="#B8700E"></circle>
+<circle cx="204" cy="696" r="9.1" fill="#B8700E"></circle>
+<circle cx="368" cy="696" r="9.1" fill="#B8700E"></circle>
+<g opacity="1"><circle cx="40" cy="45" r="27" fill="#9E2414"></circle><circle cx="40" cy="40" r="27" fill="#E8432C"></circle><ellipse cx="33" cy="29" rx="12.2" ry="6.8" fill="#fff" opacity="0.45"></ellipse></g>
+<g opacity="1"><circle cx="204" cy="45" r="27" fill="#9E2414"></circle><circle cx="204" cy="40" r="27" fill="#E8432C"></circle><ellipse cx="197" cy="29" rx="12.2" ry="6.8" fill="#fff" opacity="0.45"></ellipse></g>
+<g opacity="1"><circle cx="368" cy="45" r="27" fill="#9E2414"></circle><circle cx="368" cy="40" r="27" fill="#E8432C"></circle><ellipse cx="361" cy="29" rx="12.2" ry="6.8" fill="#fff" opacity="0.45"></ellipse></g>
+<g opacity="1"><circle cx="122" cy="127" r="27" fill="#9E2414"></circle><circle cx="122" cy="122" r="27" fill="#E8432C"></circle><ellipse cx="115" cy="111" rx="12.2" ry="6.8" fill="#fff" opacity="0.45"></ellipse></g>
+<g opacity="1"><circle cx="286" cy="127" r="27" fill="#9E2414"></circle><circle cx="286" cy="122" r="27" fill="#E8432C"></circle><ellipse cx="279" cy="111" rx="12.2" ry="6.8" fill="#fff" opacity="0.45"></ellipse></g>
+<g opacity="1"><circle cx="122" cy="209" r="27" fill="#9E2414"></circle><circle cx="122" cy="204" r="27" fill="#E8432C"></circle><ellipse cx="115" cy="193" rx="12.2" ry="6.8" fill="#fff" opacity="0.45"></ellipse></g>
+<g opacity="1"><circle cx="204" cy="209" r="27" fill="#9E2414"></circle><circle cx="204" cy="204" r="27" fill="#E8432C"></circle><ellipse cx="197" cy="193" rx="12.2" ry="6.8" fill="#fff" opacity="0.45"></ellipse></g>
+<g opacity="1"><circle cx="286" cy="209" r="27" fill="#9E2414"></circle><circle cx="286" cy="204" r="27" fill="#E8432C"></circle><ellipse cx="279" cy="193" rx="12.2" ry="6.8" fill="#fff" opacity="0.45"></ellipse></g>
+<g opacity="1"><circle cx="368" cy="209" r="27" fill="#9E2414"></circle><circle cx="368" cy="204" r="27" fill="#E8432C"></circle><ellipse cx="361" cy="193" rx="12.2" ry="6.8" fill="#fff" opacity="0.45"></ellipse></g>
+<g opacity="1"><circle cx="40" cy="291" r="27" fill="#9E2414"></circle><circle cx="40" cy="286" r="27" fill="#E8432C"></circle><ellipse cx="33" cy="275" rx="12.2" ry="6.8" fill="#fff" opacity="0.45"></ellipse></g>
+<g opacity="0.4"><circle cx="122" cy="291" r="27" fill="#9E2414"></circle><circle cx="122" cy="286" r="27" fill="#E8432C"></circle><ellipse cx="115" cy="275" rx="12.2" ry="6.8" fill="#fff" opacity="0.45"></ellipse></g>
+<g stroke="#14110B" stroke-width="9.7" stroke-linecap="round"><line x1="107" y1="271" x2="137" y2="301"></line><line x1="137" y1="271" x2="107" y2="301"></line></g><g stroke="#FFD60A" stroke-width="5.4" stroke-linecap="round"><line x1="107" y1="271" x2="137" y2="301"></line><line x1="137" y1="271" x2="107" y2="301"></line></g>
+<g opacity="1"><circle cx="286" cy="291" r="27" fill="#9E2414"></circle><circle cx="286" cy="286" r="27" fill="#E8432C"></circle><ellipse cx="279" cy="275" rx="12.2" ry="6.8" fill="#fff" opacity="0.45"></ellipse></g>
+<g opacity="1"><circle cx="286" cy="373" r="27" fill="#9E2414"></circle><circle cx="286" cy="368" r="27" fill="#E8432C"></circle><ellipse cx="279" cy="357" rx="12.2" ry="6.8" fill="#fff" opacity="0.45"></ellipse></g>
+<g opacity="0.4"><circle cx="204" cy="455" r="27" fill="#9E2414"></circle><circle cx="204" cy="450" r="27" fill="#E8432C"></circle><ellipse cx="197" cy="439" rx="12.2" ry="6.8" fill="#fff" opacity="0.45"></ellipse></g>
+<g stroke="#14110B" stroke-width="9.7" stroke-linecap="round"><line x1="189" y1="435" x2="219" y2="465"></line><line x1="219" y1="435" x2="189" y2="465"></line></g><g stroke="#FFD60A" stroke-width="5.4" stroke-linecap="round"><line x1="189" y1="435" x2="219" y2="465"></line><line x1="219" y1="435" x2="189" y2="465"></line></g>
+<g opacity="1"><circle cx="40" cy="455" r="27" fill="#B9C6DC"></circle><circle cx="40" cy="450" r="23.8" fill="#fff" stroke="#1D3E8A" stroke-width="6.5"></circle><circle cx="40" cy="450" r="6.5" fill="#1D3E8A"></circle></g>
+<g opacity="1"><circle cx="122" cy="455" r="27" fill="#B9C6DC"></circle><circle cx="122" cy="450" r="23.8" fill="#fff" stroke="#1D3E8A" stroke-width="6.5"></circle><circle cx="122" cy="450" r="6.5" fill="#1D3E8A"></circle></g>
+<g opacity="1"><circle cx="286" cy="455" r="27" fill="#B9C6DC"></circle><circle cx="286" cy="450" r="23.8" fill="#fff" stroke="#1D3E8A" stroke-width="6.5"></circle><circle cx="286" cy="450" r="6.5" fill="#1D3E8A"></circle></g>
+<g opacity="1"><circle cx="368" cy="455" r="27" fill="#B9C6DC"></circle><circle cx="368" cy="450" r="23.8" fill="#fff" stroke="#1D3E8A" stroke-width="6.5"></circle><circle cx="368" cy="450" r="6.5" fill="#1D3E8A"></circle></g>
+<g opacity="1"><circle cx="40" cy="537" r="27" fill="#B9C6DC"></circle><circle cx="40" cy="532" r="23.8" fill="#fff" stroke="#1D3E8A" stroke-width="6.5"></circle><circle cx="40" cy="532" r="6.5" fill="#1D3E8A"></circle></g>
+<g opacity="1"><circle cx="122" cy="537" r="27" fill="#B9C6DC"></circle><circle cx="122" cy="532" r="23.8" fill="#fff" stroke="#1D3E8A" stroke-width="6.5"></circle><circle cx="122" cy="532" r="6.5" fill="#1D3E8A"></circle></g>
+<g opacity="1"><circle cx="286" cy="537" r="27" fill="#B9C6DC"></circle><circle cx="286" cy="532" r="23.8" fill="#fff" stroke="#1D3E8A" stroke-width="6.5"></circle><circle cx="286" cy="532" r="6.5" fill="#1D3E8A"></circle></g>
+<g opacity="1"><circle cx="368" cy="537" r="27" fill="#B9C6DC"></circle><circle cx="368" cy="532" r="23.8" fill="#fff" stroke="#1D3E8A" stroke-width="6.5"></circle><circle cx="368" cy="532" r="6.5" fill="#1D3E8A"></circle></g>
+<g opacity="1"><circle cx="122" cy="619" r="27" fill="#B9C6DC"></circle><circle cx="122" cy="614" r="23.8" fill="#fff" stroke="#1D3E8A" stroke-width="6.5"></circle><circle cx="122" cy="614" r="6.5" fill="#1D3E8A"></circle></g>
+<g opacity="1"><circle cx="286" cy="619" r="27" fill="#B9C6DC"></circle><circle cx="286" cy="614" r="23.8" fill="#fff" stroke="#1D3E8A" stroke-width="6.5"></circle><circle cx="286" cy="614" r="6.5" fill="#1D3E8A"></circle></g>
+<g opacity="1"><circle cx="40" cy="701" r="27" fill="#B9C6DC"></circle><circle cx="40" cy="696" r="23.8" fill="#fff" stroke="#1D3E8A" stroke-width="6.5"></circle><circle cx="40" cy="696" r="6.5" fill="#1D3E8A"></circle></g>
+<g opacity="1"><circle cx="204" cy="701" r="27" fill="#B9C6DC"></circle><circle cx="204" cy="696" r="23.8" fill="#fff" stroke="#1D3E8A" stroke-width="6.5"></circle><circle cx="204" cy="696" r="6.5" fill="#1D3E8A"></circle></g>
+<g opacity="1"><circle cx="368" cy="701" r="27" fill="#B9C6DC"></circle><circle cx="368" cy="696" r="23.8" fill="#fff" stroke="#1D3E8A" stroke-width="6.5"></circle><circle cx="368" cy="696" r="6.5" fill="#1D3E8A"></circle></g>
+<polyline points="204,532 204,368 40,204" fill="none" stroke="#14110B" stroke-opacity="0.6" stroke-width="11.7" stroke-linecap="round" stroke-linejoin="round"></polyline>
+<polyline class="path" points="204,532 204,368 40,204" fill="none" stroke="#FFD60A" stroke-width="5.9" stroke-dasharray="10 8" stroke-linecap="round" stroke-linejoin="round"></polyline>
+<circle cx="204" cy="368" r="27" fill="#FFD60A" fill-opacity="0.25" stroke="#14110B" stroke-width="5.9"></circle>
+<circle cx="204" cy="368" r="27" fill="none" stroke="#FFD60A" stroke-width="3.2" stroke-dasharray="9 6"></circle>
+<circle cx="224" cy="348" r="14" fill="#FFD60A" stroke="#14110B" stroke-width="1.5"></circle>
+<text x="224" y="353" text-anchor="middle" font-size="17" font-weight="700" fill="#14110B">1</text>
+<circle cx="40" cy="204" r="27" fill="#FFD60A" fill-opacity="0.25" stroke="#14110B" stroke-width="5.9"></circle>
+<circle cx="40" cy="204" r="27" fill="none" stroke="#FFD60A" stroke-width="3.2" stroke-dasharray="9 6"></circle>
+<circle cx="60" cy="184" r="14" fill="#FFD60A" stroke="#14110B" stroke-width="1.5"></circle>
+<text x="60" y="189" text-anchor="middle" font-size="17" font-weight="700" fill="#14110B">2</text>
+<ellipse cx="204" cy="548" rx="30" ry="20" fill="#000" opacity="0.28"></ellipse>
+<g transform="translate(0 -11)"><g opacity="1"><circle cx="204" cy="538" r="30" fill="#B9C6DC"></circle><circle cx="204" cy="532" r="26.6" fill="#fff" stroke="#1D3E8A" stroke-width="7.3"></circle><circle cx="204" cy="532" r="7.3" fill="#1D3E8A"></circle></g></g>
+<circle cx="204" cy="521" r="39" fill="none" stroke="#14110B" stroke-width="6.5"></circle>
+<circle cx="204" cy="521" r="39" fill="none" stroke="#FFD60A" stroke-width="3.5"></circle>
+</svg></sc-if><sc-if value="{{ kite }}" hint-placeholder-val="{{ false }}"><svg viewBox="0 0 408 736" style="width: 100%; height: 100%; display: block" role="img" aria-label="Board. Your stone on 2,6 is lifted. Jump path 2,6 to 2,4 to 0,2, capturing 2,5 and 1,3.">
+<defs><filter id="grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" stitchTiles="stitch"></feTurbulence><feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.35 0"></feColorMatrix><feComposite in2="SourceGraphic" operator="in"></feComposite></filter></defs>
+<rect x="20" y="20" width="380" height="708" rx="6" fill="#0B2E66" opacity="0.45"></rect>
+<rect x="14" y="14" width="380" height="708" rx="6" fill="#FFF3DC"></rect>
+<polygon points="40,40 368,40 204,204" fill="#FFD60A"></polygon><polygon points="40,696 368,696 204,532" fill="#2BB673"></polygon>
+<rect x="40" y="204" width="328" height="328" fill="#FFE9C2"></rect>
+<rect x="14" y="14" width="380" height="708" rx="6" fill="#fff" filter="url(#grain)" opacity="0.5"></rect>
+<g stroke="#0B2E66" stroke-width="4.1" stroke-linecap="round" fill="none">
+<line x1="40" y1="204" x2="368" y2="204"></line>
+<line x1="40" y1="286" x2="368" y2="286"></line>
+<line x1="40" y1="368" x2="368" y2="368"></line>
+<line x1="40" y1="450" x2="368" y2="450"></line>
+<line x1="40" y1="532" x2="368" y2="532"></line>
+<line x1="40" y1="204" x2="40" y2="532"></line>
+<line x1="122" y1="204" x2="122" y2="532"></line>
+<line x1="286" y1="204" x2="286" y2="532"></line>
+<line x1="368" y1="204" x2="368" y2="532"></line>
+<line x1="204" y1="40" x2="204" y2="696"></line>
+<line x1="122" y1="122" x2="286" y2="122"></line>
+<line x1="40" y1="40" x2="368" y2="40"></line>
+<line x1="122" y1="614" x2="286" y2="614"></line>
+<line x1="40" y1="696" x2="368" y2="696"></line>
+<line x1="40" y1="40" x2="368" y2="368"></line>
+<line x1="368" y1="40" x2="40" y2="368"></line>
+<line x1="40" y1="696" x2="368" y2="368"></line>
+<line x1="368" y1="696" x2="40" y2="368"></line>
+<line x1="40" y1="204" x2="368" y2="532"></line>
+<line x1="368" y1="204" x2="40" y2="532"></line>
+</g>
+<circle cx="40" cy="40" r="5.1" fill="#0B2E66"></circle>
+<circle cx="204" cy="40" r="5.1" fill="#0B2E66"></circle>
+<circle cx="368" cy="40" r="5.1" fill="#0B2E66"></circle>
+<circle cx="122" cy="122" r="5.1" fill="#0B2E66"></circle>
+<circle cx="204" cy="122" r="5.1" fill="#0B2E66"></circle>
+<circle cx="286" cy="122" r="5.1" fill="#0B2E66"></circle>
+<circle cx="40" cy="204" r="5.1" fill="#0B2E66"></circle>
+<circle cx="122" cy="204" r="5.1" fill="#0B2E66"></circle>
+<circle cx="204" cy="204" r="5.1" fill="#0B2E66"></circle>
+<circle cx="286" cy="204" r="5.1" fill="#0B2E66"></circle>
+<circle cx="368" cy="204" r="5.1" fill="#0B2E66"></circle>
+<circle cx="40" cy="286" r="5.1" fill="#0B2E66"></circle>
+<circle cx="122" cy="286" r="5.1" fill="#0B2E66"></circle>
+<circle cx="204" cy="286" r="5.1" fill="#0B2E66"></circle>
+<circle cx="286" cy="286" r="5.1" fill="#0B2E66"></circle>
+<circle cx="368" cy="286" r="5.1" fill="#0B2E66"></circle>
+<circle cx="40" cy="368" r="5.1" fill="#0B2E66"></circle>
+<circle cx="122" cy="368" r="5.1" fill="#0B2E66"></circle>
+<circle cx="204" cy="368" r="5.1" fill="#0B2E66"></circle>
+<circle cx="286" cy="368" r="5.1" fill="#0B2E66"></circle>
+<circle cx="368" cy="368" r="5.1" fill="#0B2E66"></circle>
+<circle cx="40" cy="450" r="5.1" fill="#0B2E66"></circle>
+<circle cx="122" cy="450" r="5.1" fill="#0B2E66"></circle>
+<circle cx="204" cy="450" r="5.1" fill="#0B2E66"></circle>
+<circle cx="286" cy="450" r="5.1" fill="#0B2E66"></circle>
+<circle cx="368" cy="450" r="5.1" fill="#0B2E66"></circle>
+<circle cx="40" cy="532" r="5.1" fill="#0B2E66"></circle>
+<circle cx="122" cy="532" r="5.1" fill="#0B2E66"></circle>
+<circle cx="204" cy="532" r="5.1" fill="#0B2E66"></circle>
+<circle cx="286" cy="532" r="5.1" fill="#0B2E66"></circle>
+<circle cx="368" cy="532" r="5.1" fill="#0B2E66"></circle>
+<circle cx="122" cy="614" r="5.1" fill="#0B2E66"></circle>
+<circle cx="204" cy="614" r="5.1" fill="#0B2E66"></circle>
+<circle cx="286" cy="614" r="5.1" fill="#0B2E66"></circle>
+<circle cx="40" cy="696" r="5.1" fill="#0B2E66"></circle>
+<circle cx="204" cy="696" r="5.1" fill="#0B2E66"></circle>
+<circle cx="368" cy="696" r="5.1" fill="#0B2E66"></circle>
+<g opacity="1"><circle cx="45" cy="45" r="27" fill="#0B2E66"></circle><circle cx="40" cy="40" r="27" fill="#E8432C"></circle><path d="M13 40h54" stroke="#fff" stroke-opacity="0.35" stroke-width="3.2"></path></g>
+<g opacity="1"><circle cx="209" cy="45" r="27" fill="#0B2E66"></circle><circle cx="204" cy="40" r="27" fill="#E8432C"></circle><path d="M177 40h54" stroke="#fff" stroke-opacity="0.35" stroke-width="3.2"></path></g>
+<g opacity="1"><circle cx="373" cy="45" r="27" fill="#0B2E66"></circle><circle cx="368" cy="40" r="27" fill="#E8432C"></circle><path d="M341 40h54" stroke="#fff" stroke-opacity="0.35" stroke-width="3.2"></path></g>
+<g opacity="1"><circle cx="127" cy="127" r="27" fill="#0B2E66"></circle><circle cx="122" cy="122" r="27" fill="#E8432C"></circle><path d="M95 122h54" stroke="#fff" stroke-opacity="0.35" stroke-width="3.2"></path></g>
+<g opacity="1"><circle cx="291" cy="127" r="27" fill="#0B2E66"></circle><circle cx="286" cy="122" r="27" fill="#E8432C"></circle><path d="M259 122h54" stroke="#fff" stroke-opacity="0.35" stroke-width="3.2"></path></g>
+<g opacity="1"><circle cx="127" cy="209" r="27" fill="#0B2E66"></circle><circle cx="122" cy="204" r="27" fill="#E8432C"></circle><path d="M95 204h54" stroke="#fff" stroke-opacity="0.35" stroke-width="3.2"></path></g>
+<g opacity="1"><circle cx="209" cy="209" r="27" fill="#0B2E66"></circle><circle cx="204" cy="204" r="27" fill="#E8432C"></circle><path d="M177 204h54" stroke="#fff" stroke-opacity="0.35" stroke-width="3.2"></path></g>
+<g opacity="1"><circle cx="291" cy="209" r="27" fill="#0B2E66"></circle><circle cx="286" cy="204" r="27" fill="#E8432C"></circle><path d="M259 204h54" stroke="#fff" stroke-opacity="0.35" stroke-width="3.2"></path></g>
+<g opacity="1"><circle cx="373" cy="209" r="27" fill="#0B2E66"></circle><circle cx="368" cy="204" r="27" fill="#E8432C"></circle><path d="M341 204h54" stroke="#fff" stroke-opacity="0.35" stroke-width="3.2"></path></g>
+<g opacity="1"><circle cx="45" cy="291" r="27" fill="#0B2E66"></circle><circle cx="40" cy="286" r="27" fill="#E8432C"></circle><path d="M13 286h54" stroke="#fff" stroke-opacity="0.35" stroke-width="3.2"></path></g>
+<g opacity="0.4"><circle cx="127" cy="291" r="27" fill="#0B2E66"></circle><circle cx="122" cy="286" r="27" fill="#E8432C"></circle><path d="M95 286h54" stroke="#fff" stroke-opacity="0.35" stroke-width="3.2"></path></g>
+<g stroke="#14110B" stroke-width="9.7" stroke-linecap="round"><line x1="107" y1="271" x2="137" y2="301"></line><line x1="137" y1="271" x2="107" y2="301"></line></g><g stroke="#FFD60A" stroke-width="5.4" stroke-linecap="round"><line x1="107" y1="271" x2="137" y2="301"></line><line x1="137" y1="271" x2="107" y2="301"></line></g>
+<g opacity="1"><circle cx="291" cy="291" r="27" fill="#0B2E66"></circle><circle cx="286" cy="286" r="27" fill="#E8432C"></circle><path d="M259 286h54" stroke="#fff" stroke-opacity="0.35" stroke-width="3.2"></path></g>
+<g opacity="1"><circle cx="291" cy="373" r="27" fill="#0B2E66"></circle><circle cx="286" cy="368" r="27" fill="#E8432C"></circle><path d="M259 368h54" stroke="#fff" stroke-opacity="0.35" stroke-width="3.2"></path></g>
+<g opacity="0.4"><circle cx="209" cy="455" r="27" fill="#0B2E66"></circle><circle cx="204" cy="450" r="27" fill="#E8432C"></circle><path d="M177 450h54" stroke="#fff" stroke-opacity="0.35" stroke-width="3.2"></path></g>
+<g stroke="#14110B" stroke-width="9.7" stroke-linecap="round"><line x1="189" y1="435" x2="219" y2="465"></line><line x1="219" y1="435" x2="189" y2="465"></line></g><g stroke="#FFD60A" stroke-width="5.4" stroke-linecap="round"><line x1="189" y1="435" x2="219" y2="465"></line><line x1="219" y1="435" x2="189" y2="465"></line></g>
+<g opacity="1"><circle cx="45" cy="455" r="27" fill="#0B2E66"></circle><circle cx="40" cy="450" r="24.3" fill="#fff" stroke="#0B2E66" stroke-width="5.4"></circle><circle cx="40" cy="450" r="6.5" fill="#0B2E66"></circle></g>
+<g opacity="1"><circle cx="127" cy="455" r="27" fill="#0B2E66"></circle><circle cx="122" cy="450" r="24.3" fill="#fff" stroke="#0B2E66" stroke-width="5.4"></circle><circle cx="122" cy="450" r="6.5" fill="#0B2E66"></circle></g>
+<g opacity="1"><circle cx="291" cy="455" r="27" fill="#0B2E66"></circle><circle cx="286" cy="450" r="24.3" fill="#fff" stroke="#0B2E66" stroke-width="5.4"></circle><circle cx="286" cy="450" r="6.5" fill="#0B2E66"></circle></g>
+<g opacity="1"><circle cx="373" cy="455" r="27" fill="#0B2E66"></circle><circle cx="368" cy="450" r="24.3" fill="#fff" stroke="#0B2E66" stroke-width="5.4"></circle><circle cx="368" cy="450" r="6.5" fill="#0B2E66"></circle></g>
+<g opacity="1"><circle cx="45" cy="537" r="27" fill="#0B2E66"></circle><circle cx="40" cy="532" r="24.3" fill="#fff" stroke="#0B2E66" stroke-width="5.4"></circle><circle cx="40" cy="532" r="6.5" fill="#0B2E66"></circle></g>
+<g opacity="1"><circle cx="127" cy="537" r="27" fill="#0B2E66"></circle><circle cx="122" cy="532" r="24.3" fill="#fff" stroke="#0B2E66" stroke-width="5.4"></circle><circle cx="122" cy="532" r="6.5" fill="#0B2E66"></circle></g>
+<g opacity="1"><circle cx="291" cy="537" r="27" fill="#0B2E66"></circle><circle cx="286" cy="532" r="24.3" fill="#fff" stroke="#0B2E66" stroke-width="5.4"></circle><circle cx="286" cy="532" r="6.5" fill="#0B2E66"></circle></g>
+<g opacity="1"><circle cx="373" cy="537" r="27" fill="#0B2E66"></circle><circle cx="368" cy="532" r="24.3" fill="#fff" stroke="#0B2E66" stroke-width="5.4"></circle><circle cx="368" cy="532" r="6.5" fill="#0B2E66"></circle></g>
+<g opacity="1"><circle cx="127" cy="619" r="27" fill="#0B2E66"></circle><circle cx="122" cy="614" r="24.3" fill="#fff" stroke="#0B2E66" stroke-width="5.4"></circle><circle cx="122" cy="614" r="6.5" fill="#0B2E66"></circle></g>
+<g opacity="1"><circle cx="291" cy="619" r="27" fill="#0B2E66"></circle><circle cx="286" cy="614" r="24.3" fill="#fff" stroke="#0B2E66" stroke-width="5.4"></circle><circle cx="286" cy="614" r="6.5" fill="#0B2E66"></circle></g>
+<g opacity="1"><circle cx="45" cy="701" r="27" fill="#0B2E66"></circle><circle cx="40" cy="696" r="24.3" fill="#fff" stroke="#0B2E66" stroke-width="5.4"></circle><circle cx="40" cy="696" r="6.5" fill="#0B2E66"></circle></g>
+<g opacity="1"><circle cx="209" cy="701" r="27" fill="#0B2E66"></circle><circle cx="204" cy="696" r="24.3" fill="#fff" stroke="#0B2E66" stroke-width="5.4"></circle><circle cx="204" cy="696" r="6.5" fill="#0B2E66"></circle></g>
+<g opacity="1"><circle cx="373" cy="701" r="27" fill="#0B2E66"></circle><circle cx="368" cy="696" r="24.3" fill="#fff" stroke="#0B2E66" stroke-width="5.4"></circle><circle cx="368" cy="696" r="6.5" fill="#0B2E66"></circle></g>
+<polyline points="204,532 204,368 40,204" fill="none" stroke="#14110B" stroke-opacity="0.6" stroke-width="11.7" stroke-linecap="round" stroke-linejoin="round"></polyline>
+<polyline class="path" points="204,532 204,368 40,204" fill="none" stroke="#FFD60A" stroke-width="5.9" stroke-dasharray="10 8" stroke-linecap="round" stroke-linejoin="round"></polyline>
+<circle cx="204" cy="368" r="27" fill="#FFD60A" fill-opacity="0.25" stroke="#14110B" stroke-width="5.9"></circle>
+<circle cx="204" cy="368" r="27" fill="none" stroke="#FFD60A" stroke-width="3.2" stroke-dasharray="9 6"></circle>
+<circle cx="224" cy="348" r="14" fill="#FFD60A" stroke="#14110B" stroke-width="1.5"></circle>
+<text x="224" y="353" text-anchor="middle" font-size="17" font-weight="700" fill="#14110B">1</text>
+<circle cx="40" cy="204" r="27" fill="#FFD60A" fill-opacity="0.25" stroke="#14110B" stroke-width="5.9"></circle>
+<circle cx="40" cy="204" r="27" fill="none" stroke="#FFD60A" stroke-width="3.2" stroke-dasharray="9 6"></circle>
+<circle cx="60" cy="184" r="14" fill="#FFD60A" stroke="#14110B" stroke-width="1.5"></circle>
+<text x="60" y="189" text-anchor="middle" font-size="17" font-weight="700" fill="#14110B">2</text>
+<ellipse cx="204" cy="548" rx="30" ry="20" fill="#000" opacity="0.28"></ellipse>
+<g transform="translate(0 -11)"><g opacity="1"><circle cx="209" cy="537" r="30" fill="#0B2E66"></circle><circle cx="204" cy="532" r="27.2" fill="#fff" stroke="#0B2E66" stroke-width="6.0"></circle><circle cx="204" cy="532" r="7.3" fill="#0B2E66"></circle></g></g>
+<circle cx="204" cy="521" r="39" fill="none" stroke="#14110B" stroke-width="6.5"></circle>
+<circle cx="204" cy="521" r="39" fill="none" stroke="#FFD60A" stroke-width="3.5"></circle>
+</svg></sc-if>
+</div>
+</main>
+<aside style="display: flex; flex-direction: column; gap: 16px">
+<section style="background: #1652B8; border: 1px solid #A8CBFB; border-radius: 18px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+<sc-if value="{{ dam }}" hint-placeholder-val="{{ true }}">
+<div role="status" style="display: flex; align-items: center; gap: 8px; justify-content: center; font-size: 15px; font-weight: 700; color: #FFFFFF"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: #FFD60A; flex: none"></span>Sekar missed a capture!</div>
+<div style="display: flex"><button type="button" class="gb gb-k" aria-label="Call DAM: remove 3 of Sekar&#39;s stones" style="flex: 1; height: 64px; padding: 0 8px"><span style="font-weight: 700; font-size: 20px; letter-spacing: 0.1em">DAM</span><span class="badge num"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="#E8432C" stroke="#9E2414" stroke-width="1"></circle></svg>×3</span></button></div>
+</sc-if>
+<sc-if value="{{ noDam }}" hint-placeholder-val="{{ false }}">
+<div role="status" style="display: flex; align-items: center; gap: 8px; justify-content: center; font-size: 15px; font-weight: 700; color: #FFFFFF"><span aria-hidden="true" style="width: 8px; height: 8px; border-radius: 50%; background: #E6F0FF; flex: none"></span>Your turn</div>
+<div style="display: flex"><button type="button" disabled aria-label="DAM is not available" style="flex: 1; height: 64px; margin-bottom: 5px; border-radius: 18px; border: 2px dashed #A8CBFB; background: transparent; color: #E6F0FF; font-weight: 700; font-size: 20px; letter-spacing: 0.14em; cursor: default">DAM</button></div>
+</sc-if>
+<div style="display: flex; gap: 10px"><button type="button" class="gb gb-s" aria-label="Undo last step" style="flex: none; width: 60px; height: 60px; padding: 0"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"></path><path d="M4 9h11a5 5 0 0 1 0 10h-3"></path></svg></button><button type="button" class="gb gb-c" aria-label="Play move: 2 jumps" style="flex: 1.1; height: 60px; padding: 0 8px; font-weight: 700; font-size: 17px"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5 10 17.5 19 7"></path></svg>Play<span class="badge num"><svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="#E8432C" stroke="#9E2414" stroke-width="1"></circle></svg>×2</span></button></div>
+</section>
+<section style="background: #1652B8; border: 1px solid #A8CBFB; border-radius: 18px; padding: 16px; flex: 1">
+<h2 style="margin: 0 0 8px; font-size: 16px; font-weight: 700">Moves</h2>
+<ol style="list-style: none; margin: 0; padding: 0"><li style="display: grid; grid-template-columns: 28px 52px 1fr; gap: 8px; align-items: center; padding: 10px 0; border-top: 1px solid #A8CBFB; font-size: 14px"><span class="num" style="color: #E6F0FF">13</span><span style="font-weight: 700">Sekar</span><span class="num">3,3 → 3,4<span style="display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: rgba(240,180,41,.14); color: #FFD60A; font-size: 12px; font-weight: 700">missed a capture</span></span></li><li style="display: grid; grid-template-columns: 28px 52px 1fr; gap: 8px; align-items: center; padding: 10px 0; border-top: 1px solid #A8CBFB; font-size: 14px"><span class="num" style="color: #E6F0FF">12</span><span style="font-weight: 700">You</span><span class="num">2,7 → 2,6</span></li><li style="display: grid; grid-template-columns: 28px 52px 1fr; gap: 8px; align-items: center; padding: 10px 0; border-top: 1px solid #A8CBFB; font-size: 14px"><span class="num" style="color: #E6F0FF">11</span><span style="font-weight: 700">Sekar</span><span class="num">2,4 → 2,5</span></li></ol>
+</section>
+<div style="display: flex; gap: 8px"><button type="button" class="ghost" style="flex: 1; height: 44px; border-radius: 12px; border: 1px solid #A8CBFB; background: #1652B8; color: #FFFFFF; font-weight: 600; font-size: 14px">Offer draw</button><button type="button" class="ghost" style="flex: 1; height: 44px; border-radius: 12px; border: 1px solid #A8CBFB; background: #1652B8; color: #FFFFFF; font-weight: 600; font-size: 14px">Resign</button></div>
+</aside>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"boardStyle": {"editor": "enum", "options": ["Toy board", "Kite paper"], "default": "Toy board"}, "damAvailable": {"editor": "boolean", "default": true}, "$preview": {"width": 1440, "height": 900}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const dam = this.props.damAvailable ?? true;
+    const kite = (this.props.boardStyle ?? 'Toy board') === 'Kite paper';
+    return { dam: dam, noDam: !dam, kite: kite, toy: !kite };
+  }
+}
+</script>
+</body>
+</html>
