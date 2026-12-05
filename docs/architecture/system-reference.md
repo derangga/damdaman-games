@@ -8,9 +8,9 @@ IDs are branded strings, so a function that takes a `RoomId` rejects a `UserId` 
 
 | ID             | Format                                                                                               | Made by                                  |
 | -------------- | ---------------------------------------------------------------------------------------------------- | ---------------------------------------- |
-| `UserId`       | `us_` and 16 random bytes in base32                                                                  | Worker, at the first sign-in             |
-| `RoomId`       | `rm_` and 16 random bytes in base32                                                                  | Matchmaker, or the inviter's User object |
-| `InviteId`     | `iv_` and 16 random bytes in base32                                                                  | The inviter's User object                |
+| `UserId`       | `us_` and 16 random bytes in lowercase base32 (`a-z`, `2-7`, no padding: 26 characters)              | Worker, at the first sign-in             |
+| `RoomId`       | `rm_` and 16 random bytes in lowercase base32 (`a-z`, `2-7`, no padding: 26 characters)              | Matchmaker, or the inviter's User object |
+| `InviteId`     | `iv_` and 16 random bytes in lowercase base32 (`a-z`, `2-7`, no padding: 26 characters)              | The inviter's User object                |
 | `SessionToken` | 32 random bytes in base64url. D1 stores only its SHA-256 hash.                                       | Worker                                   |
 | `PointId`      | `"x,y"`, with x from 0 to 4 and y from 0 to 8. The point must exist on the board for the match mode. | Engine                                   |
 | `Seat`         | `"A"` or `"B"`. Seat A starts at the top of the board.                                               | Room                                     |

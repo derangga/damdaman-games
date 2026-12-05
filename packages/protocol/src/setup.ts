@@ -1,0 +1,120 @@
+import { Schema } from "effect"
+import { PointId, RoomId, Seat, Seq, UserId } from "./ids"
+
+// A Map has no JSON form. `toCodecJson` encodes it as an array of `[key, value]` entries.
+const JsonMap = <K extends Schema.Constraint, V extends Schema.Constraint>(key: K, value: V) =>
+	Schema.toCodecJson(Schema.ReadonlyMap(key, value))
+
+/** Epoch milliseconds. */
+const Millis = Schema.Int
+
+export const Mode = Schema.Literals([10, 16])
+export type Mode = typeof Mode.Type
+
+export const PresetName = Schema.Literals(["klasik", "wajib-makan", "raja-terbang"])
+export type PresetName = typeof PresetName.Type
+
+export const RulesConfig = Schema.Struct({
+	mode: Mode,
+	backwardMove: Schema.Boolean,
+	mustCapture: Schema.Boolean,
+	damPenalty: Schema.Literals([0, 1, 2, 3]),
+	mustContinueJump: Schema.Boolean,
+	king: Schema.Literals(["oddSteps", "flying", "none"]),
+	promotionTarget: Schema.Literals(["apex", "farRow"]),
+	drawAfterQuietMoves: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+})
+export type RulesConfig = typeof RulesConfig.Type
+
+export const MatchSetup = Schema.Struct({
+	rules: RulesConfig,
+	preset: Schema.Literals([...PresetName.literals, "custom"]),
+})
+export type MatchSetup = typeof MatchSetup.Type
+
+export const Stone = Schema.Struct({ seat: Seat, king: Schema.Boolean })
+export type Stone = typeof Stone.Type
+
+/** Who must pay a DAM, and how many stones. */
+export const PendingDam = Schema.NullOr(Schema.Struct({ against: Seat, count: Schema.Int }))
+
+export const GameState = Schema.Struct({
+	rules: RulesConfig,
+	board: JsonMap(PointId, Stone), // empty points are absent
+	turn: Seat,
+	pendingDam: PendingDam,
+	quietMoves: Schema.Int, // turns since the last capture or DAM
+	positions: JsonMap(Schema.String, Schema.Int), // position key to times seen since the last capture or DAM
+	ply: Schema.Int, // turns played
+})
+export type GameState = typeof GameState.Type
+
+/** 2 or more points. */
+export const Turn = Schema.Struct({ seat: Seat, path: Schema.Array(PointId) })
+export type Turn = typeof Turn.Type
+
+export const PlayerCard = Schema.Struct({
+	userId: UserId,
+	name: Schema.String,
+	avatarUrl: Schema.NullOr(Schema.String),
+	connected: Schema.Boolean,
+})
+export type PlayerCard = typeof PlayerCard.Type
+
+export const RoomStatus = Schema.Literals(["waiting", "playing", "ended", "closed"])
+export type RoomStatus = typeof RoomStatus.Type
+
+export const WinReason = Schema.Literals([
+	"no_stones",
+	"no_moves",
+	"timeout",
+	"disconnect",
+	"resign",
+])
+export type WinReason = typeof WinReason.Type
+
+export const DrawReason = Schema.Literals(["quiet_moves", "repetition", "agreed"])
+export type DrawReason = typeof DrawReason.Type
+
+export const MatchSummary = Schema.Struct({
+	roomId: RoomId,
+	setup: MatchSetup,
+	seats: Schema.Struct({ A: UserId, B: UserId }),
+	firstSeat: Seat,
+	result: Schema.Union([
+		Schema.Struct({ kind: Schema.Literal("win"), winner: Seat, reason: WinReason }),
+		Schema.Struct({ kind: Schema.Literal("draw"), reason: DrawReason }),
+		Schema.Struct({ kind: Schema.Literal("aborted") }),
+	]),
+	turns: Schema.Int,
+	startedAt: Millis,
+	endedAt: Millis,
+})
+export type MatchSummary = typeof MatchSummary.Type
+
+export const MatchView = Schema.Struct({
+	seq: Seq,
+	roomId: RoomId,
+	setup: MatchSetup,
+	seats: Schema.Struct({ A: PlayerCard, B: PlayerCard }),
+	you: Seat,
+	game: GameState,
+	turnDeadline: Millis, // server time
+	serverNow: Millis, // lets the client work out its clock offset
+	drawOffer: Schema.NullOr(Seat),
+	status: RoomStatus,
+})
+export type MatchView = typeof MatchView.Type
+
+/** What a client sees. The internal `accepting` shows as `invited`. */
+export const UserStatus = Schema.Literals(["idle", "queued", "invited", "inviting", "in_match"])
+export type UserStatus = typeof UserStatus.Type
+
+export const InviteClosedReason = Schema.Literals([
+	"declined",
+	"expired",
+	"cancelled",
+	"busy",
+	"accepted_elsewhere",
+])
+export type InviteClosedReason = typeof InviteClosedReason.Type

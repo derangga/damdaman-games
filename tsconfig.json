@@ -4,6 +4,7 @@
 		{ "path": "packages/engine" },
 		{ "path": "packages/engine/test" },
 		{ "path": "packages/protocol" },
+		{ "path": "packages/protocol/test" },
 		{ "path": "packages/renderer" },
 		{ "path": "packages/renderer/test" },
 		{ "path": "apps/web" },

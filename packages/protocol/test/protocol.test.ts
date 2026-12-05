@@ -1,0 +1,238 @@
+import { describe, expect, test } from "bun:test"
+import { initialState, presetRules } from "@damdaman/engine"
+import type {
+	GameState as EngineGameState,
+	IllegalDam as EngineIllegalDam,
+	IllegalTurn as EngineIllegalTurn,
+	Mode as EngineMode,
+	PointId as EnginePointId,
+	PresetName as EnginePresetName,
+	RulesConfig as EngineRulesConfig,
+	Seat as EngineSeat,
+	Turn as EngineTurn,
+} from "@damdaman/engine"
+import { Schema } from "effect"
+import {
+	ClientMsg,
+	GameState,
+	IllegalDam,
+	IllegalTurn,
+	InviteId,
+	Mode,
+	PointId,
+	PresetName,
+	RoomId,
+	RulesConfig,
+	Seat,
+	ServerMsg,
+	SessionToken,
+	Turn,
+	UserId,
+} from "../src/index"
+
+// Acceptance 4, compile time: a decoded value is assignable to the engine's type, and the engine's value to the decoded type.
+// If a schema drifts from the engine, `bun run typecheck` fails here.
+type Fits<Decoded, Engine> = [Decoded] extends [Engine]
+	? [Engine] extends [Decoded]
+		? true
+		: never
+	: never
+const _fits: [
+	Fits<typeof GameState.Type, EngineGameState>,
+	Fits<typeof RulesConfig.Type, EngineRulesConfig>,
+	Fits<typeof Turn.Type, EngineTurn>,
+	Fits<typeof PointId.Type, EnginePointId>,
+	Fits<typeof Seat.Type, EngineSeat>,
+	Fits<typeof Mode.Type, EngineMode>,
+	Fits<typeof PresetName.Type, EnginePresetName>,
+] = [true, true, true, true, true, true, true]
+// The error classes carry the engine's `reason`, so a decoded error is an engine error.
+const _turn = (e: IllegalTurn): EngineIllegalTurn => e
+const _dam = (e: IllegalDam): EngineIllegalDam => e
+void [_fits, _turn, _dam]
+
+const id = (prefix: string) => `${prefix}abcdefghijklmnopqrstuvwxyz`.slice(0, prefix.length + 26)
+const user = id("us_")
+const other = id("us_").replace(/a/, "b")
+const room = id("rm_")
+const invite = id("iv_")
+const card = { userId: user, name: "Sari", avatarUrl: null, connected: true }
+const setup = { rules: presetRules("klasik", 16), preset: "klasik" }
+const state = initialState(presetRules("klasik", 16), "A")
+const path = ["2,3", "2,4"]
+
+// The game state as the Room sends it: Maps become entries arrays.
+const wireState = JSON.parse(JSON.stringify(Schema.encodeSync(GameState)(state)))
+const view = {
+	seq: 0,
+	roomId: room,
+	setup,
+	seats: { A: card, B: { ...card, userId: other, avatarUrl: "https://example.com/a.png" } },
+	you: "A",
+	game: wireState,
+	turnDeadline: 1_700_000_030_000,
+	serverNow: 1_700_000_000_000,
+	drawOffer: null,
+	status: "playing",
+}
+const inviteFields = { inviteId: invite, from: card, setup, expiresAt: 1_700_000_060_000 }
+const summary = {
+	roomId: room,
+	setup,
+	seats: { A: user, B: other },
+	firstSeat: "A",
+	result: { kind: "win", winner: "A", reason: "resign" },
+	turns: 12,
+	startedAt: 1_700_000_000_000,
+	endedAt: 1_700_000_300_000,
+}
+
+// Every message in the two protocol tables of docs/architecture/system-reference.md.
+const clientWire: Record<string, Record<string, unknown>> = {
+	"queue:join": { mode: 16, preset: "klasik" },
+	"queue:leave": {},
+	"invite:send": { to: other, setup },
+	"invite:cancel": { inviteId: invite },
+	"invite:accept": { inviteId: invite },
+	"invite:decline": { inviteId: invite },
+	"room:sync": {},
+	"game:turn": { seq: 3, path },
+	"game:claim_dam": { seq: 3, points: ["1,2", "3,2", "0,2"] },
+	"game:resign": { seq: 3 },
+	"game:offer_draw": { seq: 3 },
+	"game:answer_draw": { seq: 3, accept: true },
+	"room:rematch": {},
+	"room:leave": {},
+}
+const serverWire: Record<string, Record<string, unknown>> = {
+	"lobby:status": {
+		status: "invited",
+		invitesIn: [inviteFields],
+		inviteOut: { inviteId: invite, to: other, setup, expiresAt: 1_700_000_060_000 },
+	},
+	"match:found": { roomId: room, opponent: card },
+	"invite:received": inviteFields,
+	"invite:closed": { inviteId: invite, reason: "accepted_elsewhere" },
+	error: { tag: "BadOrigin", message: "Bad origin" },
+	"room:snapshot": { view },
+	"game:turn_played": {
+		seq: 4,
+		seat: "A",
+		path,
+		captured: ["2,3"],
+		promoted: false,
+		pendingDam: { against: "A", count: 3 },
+		turnDeadline: 1_700_000_030_000,
+	},
+	"game:dam_claimed": { seq: 5, seat: "B", points: ["1,2"] },
+	"game:draw_offered": { seq: 5, by: "A" },
+	"game:presence": { seq: 6, seat: "B", connected: false, reconnectDeadline: 1_700_000_060_000 },
+	"room:ended": { seq: 7, summary },
+	"room:rematch_state": { seq: 8, ready: ["A"], deadline: 1_700_000_015_000 },
+	"room:moved": { newRoomId: id("rm_").replace(/a/, "c") },
+	"game:rejected": { seq: 9, error: { _tag: "IllegalTurn", reason: "bad_path" } },
+}
+
+const withTag = (wire: Record<string, Record<string, unknown>>) =>
+	Object.entries(wire).map(
+		([tag, fields]) => [tag, { _tag: tag, ...fields } as Record<string, unknown>] as const,
+	)
+
+const suites = [
+	{
+		name: "ClientMsg",
+		schema: ClientMsg,
+		tags: Object.keys(clientWire),
+		messages: withTag(clientWire),
+	},
+	{
+		name: "ServerMsg",
+		schema: ServerMsg,
+		tags: Object.keys(serverWire),
+		messages: withTag(serverWire),
+	},
+] as const
+
+describe.each(suites)("$name", ({ schema, tags, messages }) => {
+	test("has exactly the 14 messages of the protocol table", () => {
+		expect(tags).toHaveLength(14)
+		expect(Object.keys(schema.cases).sort()).toEqual([...tags].sort())
+	})
+
+	test.each(messages)("%s: encode then decode gives the same value", (_tag, wire) => {
+		const value = Schema.decodeUnknownSync(schema)(wire)
+		const encoded = Schema.encodeSync(schema)(value)
+		// The encoded form is plain JSON, and it is what the client sent.
+		expect(JSON.parse(JSON.stringify(encoded))).toEqual(wire)
+		expect(Schema.decodeUnknownSync(schema)(JSON.parse(JSON.stringify(encoded)))).toEqual(value)
+	})
+
+	test.each(messages)("%s: a missing field fails", (_tag, wire) => {
+		for (const field of Object.keys(wire).filter((k) => k !== "_tag")) {
+			const { [field]: _, ...rest } = wire
+			expect(() => Schema.decodeUnknownSync(schema)(rest)).toThrow()
+		}
+	})
+
+	test("an unknown tag fails", () => {
+		expect(() => Schema.decodeUnknownSync(schema)({ _tag: "game:cheat" })).toThrow()
+		expect(() => Schema.decodeUnknownSync(schema)({})).toThrow()
+	})
+})
+
+describe("rejection errors", () => {
+	test.each([
+		{ _tag: "IllegalTurn", reason: "must_capture" },
+		{ _tag: "IllegalDam", reason: "wrong_count" },
+		{ _tag: "StaleSeq", expected: 3, got: 2 },
+		{ _tag: "NotPlaying", status: "ended" },
+	])("game:rejected carries $_tag", (error) => {
+		const msg = Schema.decodeUnknownSync(ServerMsg)({ _tag: "game:rejected", seq: 1, error })
+		expect(Schema.encodeSync(ServerMsg)(msg)).toEqual({ _tag: "game:rejected", seq: 1, error })
+	})
+
+	test("an error outside the four fails", () => {
+		const error = { _tag: "RematchClosed" }
+		expect(() =>
+			Schema.decodeUnknownSync(ServerMsg)({ _tag: "game:rejected", seq: 1, error }),
+		).toThrow()
+		expect(() =>
+			Schema.decodeUnknownSync(ServerMsg)({
+				_tag: "game:rejected",
+				seq: 1,
+				error: { _tag: "IllegalTurn", reason: "nope" },
+			}),
+		).toThrow()
+	})
+})
+
+describe("ids and points", () => {
+	test("each id takes its own prefix only", () => {
+		expect(() => Schema.decodeUnknownSync(UserId)(user)).not.toThrow()
+		expect(() => Schema.decodeUnknownSync(RoomId)(room)).not.toThrow()
+		expect(() => Schema.decodeUnknownSync(InviteId)(invite)).not.toThrow()
+		expect(() => Schema.decodeUnknownSync(UserId)(room)).toThrow()
+		expect(() => Schema.decodeUnknownSync(RoomId)(user)).toThrow()
+		expect(() => Schema.decodeUnknownSync(UserId)("us_short")).toThrow()
+	})
+
+	test("a session token is 32 bytes of base64url", () => {
+		expect(() => Schema.decodeUnknownSync(SessionToken)("A".repeat(43))).not.toThrow()
+		expect(() => Schema.decodeUnknownSync(SessionToken)("A".repeat(44))).toThrow()
+		expect(() => Schema.decodeUnknownSync(SessionToken)("A+".repeat(21) + "A")).toThrow()
+	})
+
+	test("a point is x 0 to 4 and y 0 to 8", () => {
+		for (const ok of ["0,0", "4,8", "2,4"])
+			expect(() => Schema.decodeUnknownSync(PointId)(ok)).not.toThrow()
+		for (const bad of ["5,0", "0,9", "-1,0", "1;2", "1,2,3", ""]) {
+			expect(() => Schema.decodeUnknownSync(PointId)(bad)).toThrow()
+		}
+	})
+
+	test("a game state decoded from JSON runs in the engine's types", () => {
+		const decoded: EngineGameState = Schema.decodeUnknownSync(GameState)(wireState)
+		expect(decoded.board.size).toBe(state.board.size)
+		expect(decoded).toEqual(state)
+	})
+})
