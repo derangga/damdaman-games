@@ -1,0 +1,10 @@
+{
+	"extends": "../tsconfig.base.json",
+	"compilerOptions": {
+		"composite": true,
+		"outDir": "dist",
+		"rootDir": "..",
+		"types": ["bun"]
+	},
+	"include": ["conformance.ts", "model.d.ts", "../packages/engine/src"]
+}

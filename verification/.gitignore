@@ -1,2 +1,3 @@
-# built by the bend command in README.md
+# built by the bend commands in README.md and by `bun run verify`
 spike/model.mjs
+build/

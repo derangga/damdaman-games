@@ -21,13 +21,29 @@ The laws that hold, all checked by Bend 2 and again by `--verdict`:
 - The count of points for each number of neighbours: 4, 18, 6, 2, 0, 0, 7 for 2 to 8.
 - If q is next to p, then p is next to q.
 
-These are count laws only, proven by evaluation: each law is `{==}`, which the checker accepts after it runs the board code and gets the same number. The universal laws from the system reference were not tried: stone counts never go up, `applyTurn` accepts every turn from `legalTurns`, and a turn never changes its input. Those need proofs over all states, and the spike has no `applyTurn` or captures to state them on.
+These are count laws only, proven by evaluation: each law is `{==}`, which the checker accepts after it runs the board code and gets the same number. The spike did not try the universal laws from the system reference. Issue #24 did, and the next section says what it proved.
 
 The checks do catch typos in the lines:
 
 - Cutting `[11, 12, 13]` to `[11, 12]` keeps 37 points, because 13 is on another line, and fails `pairCount` (152n computed, 150n in the law).
 - Changing it to `[11, 12, 14]` adds a point and fails `pointCount` (38n computed, 37n in the law).
 - A misplaced point on a column, `[20, 30, 41, 50, 60]` for `[20, 30, 40, 50, 60]`, keeps all three counts and fails only `degreeProfile`. That is why the degree profile law exists.
+
+## What the proofs cover
+
+Issue #24 grew the spike into `verification/model.bend`, a model of the whole of `legalTurns`, `applyTurn` and `claimDam`: captures, multi-jumps, kings (`oddSteps` and `flying`), DAM, every rule option, both boards, and the reason for each refusal. `bun run verify` runs the proofs, builds the model, and runs `verification/conformance.ts`. How each law is checked:
+
+| Law                                                         | Checked how                                                                                                                                                                                                                       |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1 and 2: the 16-stone and 10-stone boards                   | Proven by evaluation, as in the spike, now for both boards and for `links` (the neighbours with the point beyond each). Conformance compares the model's `links` with the engine's `neighbours` for every point.                  |
+| 3: stone counts never go up, for any turn and any DAM claim | Proven for the model by induction over the stone list: `removeAll` never raises a count and `relocate` keeps it. Holds for any state, for each seat and for both together. Asserted on the engine for every turn and claim tried. |
+| 4: `applyTurn` accepts every turn from `legalTurns`         | Proven for the model by induction over the candidate list: a candidate's turn is found by the search, and a found turn is accepted. Not proven: that the candidates are the legal turns of the rules. Conformance compares them.  |
+| 5: `applyTurn` does not change its input                    | By construction: Bend is pure. The proof is `{==}`, and says nothing about the engine. Asserted on the engine by comparing every field of the state before and after each call.                                                   |
+| 6: the same state and turn give the same result             | The same. Asserted on the engine by calling it twice and comparing.                                                                                                                                                               |
+
+Law 4 holds for every state, not only reachable ones, because the proof never uses reachability. Laws 3 and 4 are about the model. The model and the engine are separate code, so the link is the conformance check: on seeded playouts and random positions, for both boards and seven rule configs, the model and the engine must give the same legal turns, the same state, captured points and flags after a turn, the same refusal reason for turns that are not legal, and the same result for each DAM claim. Making a capture add a stone in `packages/engine/src/turns.ts` fails `bun run verify` in this check. Making the same change in the model fails the proof of law 3.
+
+Not covered: `quietMoves`, `positions`, `ply` and `outcome` are not in the model, so no check compares them with the engine, and the draw rules are not proven. A rule change in the engine needs the same change in the model, or conformance fails.
 
 ## Measurements
 

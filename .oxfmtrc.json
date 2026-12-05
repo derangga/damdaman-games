@@ -10,6 +10,7 @@
 		"flake.nix",
 		"node_modules",
 		"dist",
-		"verification/spike/model.mjs"
+		"verification/spike/model.mjs",
+		"verification/build"
 	]
 }

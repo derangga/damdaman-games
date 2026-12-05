@@ -8,6 +8,7 @@
 		{ "path": "packages/renderer/test" },
 		{ "path": "apps/web" },
 		{ "path": "apps/web/test" },
-		{ "path": "apps/worker" }
+		{ "path": "apps/worker" },
+		{ "path": "verification" }
 	]
 }
