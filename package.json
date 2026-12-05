@@ -1,17 +1,24 @@
 {
-  "name": "damdaman-games",
-  "private": true,
-  "packageManager": "bun@1.4.4",
-  "workspaces": ["apps/*", "packages/*"],
-  "scripts": {
-    "dev": "echo 'no dev server yet'",
-    "test": "echo 'no tests yet'",
-    "verify": "echo 'no proofs yet'",
-    "typecheck": "tsc --build",
-    "lint": "echo 'no lint yet'",
-    "format": "echo 'no format yet'"
-  },
-  "devDependencies": {
-    "typescript": "7.0.2"
-  }
+	"name": "damdaman-games",
+	"private": true,
+	"workspaces": [
+		"apps/*",
+		"packages/*"
+	],
+	"scripts": {
+		"dev": "echo 'no dev server yet'",
+		"test": "echo 'no tests yet'",
+		"verify": "echo 'no proofs yet'",
+		"typecheck": "tsc --build",
+		"lint": "oxlint && ast-grep scan && ast-grep test --skip-snapshot-tests",
+		"format": "oxfmt",
+		"format:check": "oxfmt --check"
+	},
+	"devDependencies": {
+		"@ast-grep/cli": "0.51.3",
+		"oxfmt": "0.81.0",
+		"oxlint": "1.96.0",
+		"typescript": "7.0.2"
+	},
+	"packageManager": "bun@1.4.4"
 }

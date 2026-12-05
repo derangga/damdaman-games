@@ -28,12 +28,12 @@ flowchart LR
 
 The browser only talks to `localhost:5173`. Vite forwards `/api`, `/auth` and `/ws` to the Worker. The client and the Worker then share one origin, as in production, so cookies and the Origin check behave the same way.
 
-| Service | Address | Runs in |
-|---|---|---|
-| Client | `http://localhost:5173` | Vite |
-| Worker | `http://localhost:1337` | workerd |
-| User, Matchmaker and Room objects | Inside the Worker | workerd, with SQLite storage |
-| D1 | Inside the Worker | Local SQLite simulator |
+| Service                           | Address                 | Runs in                      |
+| --------------------------------- | ----------------------- | ---------------------------- |
+| Client                            | `http://localhost:5173` | Vite                         |
+| Worker                            | `http://localhost:1337` | workerd                      |
+| User, Matchmaker and Room objects | Inside the Worker       | workerd, with SQLite storage |
+| D1                                | Inside the Worker       | Local SQLite simulator       |
 
 ## Prerequisites
 
@@ -54,34 +54,34 @@ Docker and a Cloudflare account are not needed for local development.
 
 1. Clone the repo and install the dependencies:
 
-	```sh
-	git clone https://github.com/derangga/damdaman-games
-	cd damdaman-games
-	nix develop
-	bun install
-	```
+   ```sh
+   git clone https://github.com/derangga/damdaman-games
+   cd damdaman-games
+   nix develop
+   bun install
+   ```
 
 2. Copy the example environment file:
 
-	```sh
-	cp .env.example .env
-	```
+   ```sh
+   cp .env.example .env
+   ```
 
 3. Start everything:
 
-	```sh
-	bun run dev
-	```
+   ```sh
+   bun run dev
+   ```
 
-	The output looks similar to this. The D1 database and the Worker are created locally, then Vite prints its address:
+   The output looks similar to this. The D1 database and the Worker are created locally, then Vite prints its address:
 
-	```
-	✓ DB (Cloudflare.D1.Database) created (local)
-	✓ Worker (Cloudflare.Worker) created (local → workerd)
-	• http://localhost:1337
-	VITE ready in 400 ms
-	➜ Local: http://localhost:5173/
-	```
+   ```
+   ✓ DB (Cloudflare.D1.Database) created (local)
+   ✓ Worker (Cloudflare.Worker) created (local → workerd)
+   • http://localhost:1337
+   VITE ready in 400 ms
+   ➜ Local: http://localhost:5173/
+   ```
 
 4. Open `http://localhost:5173`.
 
@@ -101,10 +101,10 @@ Set `DEV_AUTH=true` in `.env`. The landing page then shows a dev sign-in form th
 
 To test the real OAuth flow, create one OAuth app with each provider, only for local development:
 
-| Provider | Callback URL |
-|---|---|
-| GitHub | `http://localhost:5173/auth/github/callback` |
-| Google | `http://localhost:5173/auth/google/callback` |
+| Provider | Callback URL                                 |
+| -------- | -------------------------------------------- |
+| GitHub   | `http://localhost:5173/auth/github/callback` |
+| Google   | `http://localhost:5173/auth/google/callback` |
 
 Put the client IDs and secrets in `.env`. Never use the production OAuth apps locally, because their callback URLs point to production.
 
@@ -124,42 +124,44 @@ To test a disconnect, close the match tab in one window and reopen it within 60 
 
 `.env.example` lists every variable. `.env` is ignored by Git.
 
-| Variable | Local value | Used for |
-|---|---|---|
-| `DEV_AUTH` | `true` | Turns on the dev sign-in route |
-| `APP_ORIGIN` | `http://localhost:5173` | The Origin the Worker accepts for sockets, and the base for OAuth callback URLs |
-| `SESSION_COOKIE_SECURE` | `false` | Local cookies are `session`, without the `__Host-` prefix and the `Secure` flag. Deployed stages use `__Host-session` with `Secure`. |
-| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | From your local GitHub OAuth app | Real GitHub sign-in |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | From your local Google OAuth app | Real Google sign-in |
-| `TURN_SECONDS` | `30` | Turn length. Set it lower to test timeouts faster. |
-| `RECONNECT_SECONDS` | `60` | Reconnect window |
+| Variable                                   | Local value                      | Used for                                                                                                                             |
+| ------------------------------------------ | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `DEV_AUTH`                                 | `true`                           | Turns on the dev sign-in route                                                                                                       |
+| `APP_ORIGIN`                               | `http://localhost:5173`          | The Origin the Worker accepts for sockets, and the base for OAuth callback URLs                                                      |
+| `SESSION_COOKIE_SECURE`                    | `false`                          | Local cookies are `session`, without the `__Host-` prefix and the `Secure` flag. Deployed stages use `__Host-session` with `Secure`. |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | From your local GitHub OAuth app | Real GitHub sign-in                                                                                                                  |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | From your local Google OAuth app | Real Google sign-in                                                                                                                  |
+| `TURN_SECONDS`                             | `30`                             | Turn length. Set it lower to test timeouts faster.                                                                                   |
+| `RECONNECT_SECONDS`                        | `60`                             | Reconnect window                                                                                                                     |
 
 Timer lengths come from `Config` in the Worker, with the Phase 0 values as defaults. Deployed stages do not set `TURN_SECONDS` or `RECONNECT_SECONDS`, so they always use the defaults.
 
 ## Scripts
 
-| Command | What it does |
-|---|---|
-| `bun run dev` | Starts `alchemy dev`: workerd with the Worker, objects and local D1, plus the Vite dev server |
-| `bun run dev:lan` | The same as `bun run dev`, with Vite listening on all network interfaces so a phone can connect |
-| `bun run dev:web` | Starts only Vite, for the one-screen game in Phase 1. Needs no Worker. |
-| `bun run verify` | Checks the Bend 2 proofs of the rules |
-| `bun run test` | Runs the handler checks and engine examples with `bun test` |
-| `bun run test:e2e` | Starts `bun run dev` and runs the Playwright tests, which play matches in two browser contexts |
-| `bun run typecheck` | Runs `tsc --build` on the whole workspace |
-| `bun run lint` | Runs oxlint and the ast-grep rules |
-| `bun run format` | Formats the repo with oxfmt. `bun run format:check` only reports differences, for CI. |
-| `bun run db:reset` | Deletes the local D1 data and the objects' local storage under `.alchemy/` |
-| `bun run deploy` | Deploys your personal stage with `alchemy deploy`. Needs a Cloudflare account. |
+| Command             | What it does                                                                                    |
+| ------------------- | ----------------------------------------------------------------------------------------------- |
+| `bun run dev`       | Starts `alchemy dev`: workerd with the Worker, objects and local D1, plus the Vite dev server   |
+| `bun run dev:lan`   | The same as `bun run dev`, with Vite listening on all network interfaces so a phone can connect |
+| `bun run dev:web`   | Starts only Vite, for the one-screen game in Phase 1. Needs no Worker.                          |
+| `bun run verify`    | Checks the Bend 2 proofs of the rules                                                           |
+| `bun run test`      | Runs the handler checks and engine examples with `bun test`                                     |
+| `bun run test:e2e`  | Starts `bun run dev` and runs the Playwright tests, which play matches in two browser contexts  |
+| `bun run typecheck` | Runs `tsc --build` on the whole workspace                                                       |
+| `bun run lint`      | Runs oxlint and the ast-grep rules                                                              |
+| `bun run format`    | Formats the repo with oxfmt. `bun run format:check` only reports differences, for CI.           |
+| `bun run db:reset`  | Deletes the local D1 data and the objects' local storage under `.alchemy/`                      |
+| `bun run deploy`    | Deploys your personal stage with `alchemy deploy`. Needs a Cloudflare account.                  |
+
+Claude Code sessions in this repo run a Stop hook (`.claude/settings.json`). It formats the repo and runs lint, and it feeds any lint errors back to Claude. The hook needs `bun` on your PATH, which the Nix shell provides.
 
 ## Work on one part at a time
 
-| You are working on | Run | Notes |
-|---|---|---|
-| The rules engine | `bun run verify`, and `bun test --watch packages/engine` | No server needed |
-| The board, screens or sounds | `bun run dev:web` | Uses the one-screen mode with a local opponent |
-| The Worker or an object | `bun run dev`, and `bun test --watch apps/worker` in a second terminal | Alchemy reloads the Worker when you save |
-| A full flow | `bun run dev`, then two browser windows | See [Play a match with two players](#play-a-match-with-two-players) |
+| You are working on           | Run                                                                    | Notes                                                               |
+| ---------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| The rules engine             | `bun run verify`, and `bun test --watch packages/engine`               | No server needed                                                    |
+| The board, screens or sounds | `bun run dev:web`                                                      | Uses the one-screen mode with a local opponent                      |
+| The Worker or an object      | `bun run dev`, and `bun test --watch apps/worker` in a second terminal | Alchemy reloads the Worker when you save                            |
+| A full flow                  | `bun run dev`, then two browser windows                                | See [Play a match with two players](#play-a-match-with-two-players) |
 
 ## Test on a phone
 
@@ -183,10 +185,10 @@ bun run dev
 
 ## Troubleshooting
 
-| What you see | Cause | Fix |
-|---|---|---|
-| The socket closes with 403 | The page's origin is not in `APP_ORIGIN` | Add the origin to `APP_ORIGIN` and restart `bun run dev` |
-| Signed in, but the socket closes with 401 | The browser blocked the cookie, often in Safari with a `Secure` cookie on HTTP | Check that `SESSION_COOKIE_SECURE=false` in `.env` |
-| Both windows show the same player | Both windows share one cookie | Use a private window or a second browser profile for the second player |
-| A table is missing in D1 | A new migration was not applied | Restart `bun run dev`, or run `bun run db:reset` |
-| A Room acts on old state after you change its schema | The Room still has storage from before the change | Run `bun run db:reset` |
+| What you see                                         | Cause                                                                          | Fix                                                                    |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------- |
+| The socket closes with 403                           | The page's origin is not in `APP_ORIGIN`                                       | Add the origin to `APP_ORIGIN` and restart `bun run dev`               |
+| Signed in, but the socket closes with 401            | The browser blocked the cookie, often in Safari with a `Secure` cookie on HTTP | Check that `SESSION_COOKIE_SECURE=false` in `.env`                     |
+| Both windows show the same player                    | Both windows share one cookie                                                  | Use a private window or a second browser profile for the second player |
+| A table is missing in D1                             | A new migration was not applied                                                | Restart `bun run dev`, or run `bun run db:reset`                       |
+| A Room acts on old state after you change its schema | The Room still has storage from before the change                              | Run `bun run db:reset`                                                 |

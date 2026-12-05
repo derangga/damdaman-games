@@ -1,0 +1,29 @@
+id: no-catch-in-effect-gen
+valid:
+  - |
+    const a = Effect.gen(function* () {
+      yield* step
+    }).pipe(Effect.catchTags({ Bad: () => recover }))
+  - |
+    const a = Effect.gen(function* () {
+      yield* step
+    }).pipe(Effect.catch(() => recover))
+  - |
+    const a = Effect.catchTag(step, "Bad", () => recover)
+invalid:
+  - |
+    const a = Effect.gen(function* () {
+      yield* Effect.catchTag(step, "Bad", () => recover)
+    })
+  - |
+    const a = Effect.gen(function* () {
+      yield* step.pipe(Effect.catchTags({ Bad: () => recover }))
+    })
+  - |
+    const a = Effect.gen(function* () {
+      yield* step.catchTag("Bad", () => recover)
+    })
+  - |
+    const a = Effect.gen(function* () {
+      yield* Effect.catch(step, () => recover)
+    })

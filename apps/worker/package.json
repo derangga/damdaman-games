@@ -1,8 +1,8 @@
 {
-  "name": "@damdaman/worker",
-  "private": true,
-  "type": "module",
-  "exports": {
-    ".": "./src/index.ts"
-  }
+	"name": "@damdaman/worker",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts"
+	}
 }

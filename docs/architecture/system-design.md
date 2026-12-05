@@ -4,13 +4,13 @@ This doc explains how the parts of Dam-daman work together. It covers which part
 
 The design is split across five docs:
 
-| Doc | Read it to |
-|---|---|
-| System design (this doc) | Understand the parts, the state machines, the flows and the error policy |
-| [Database design](database-design.md) | See every table in D1 and in the Durable Objects, and the queries that use them |
-| [Tech stack and project structure](tech-stack.md) | See which tool, package and folder each part uses, and why |
-| [Local development](../guides/local-development.md) | Run the whole game on your machine |
-| [System reference](system-reference.md) | Look up types, messages, timers and services |
+| Doc                                                 | Read it to                                                                      |
+| --------------------------------------------------- | ------------------------------------------------------------------------------- |
+| System design (this doc)                            | Understand the parts, the state machines, the flows and the error policy        |
+| [Database design](database-design.md)               | See every table in D1 and in the Durable Objects, and the queries that use them |
+| [Tech stack and project structure](tech-stack.md)   | See which tool, package and folder each part uses, and why                      |
+| [Local development](../guides/local-development.md) | Run the whole game on your machine                                              |
+| [System reference](system-reference.md)             | Look up types, messages, timers and services                                    |
 
 This design builds on three earlier docs:
 
@@ -65,16 +65,16 @@ flowchart LR
 
 Every piece of state has exactly one owner. Other parts ask the owner and never keep their own copy.
 
-| Part | Owns |
-|---|---|
-| `packages/engine` | Nothing. It is a set of pure rule functions that the client and the Room both run. |
-| `packages/protocol` | The message schemas and `RulesConfig` |
-| Worker | Nothing between requests. It checks sessions and routes sockets. |
-| User object | The user's status, their lobby sockets, and the invites they sent |
-| Matchmaker object | One waiting list |
-| Room object | The board, the turn, the clocks, the room sockets, and the rematch window |
-| D1 | Users, sign-in accounts, sessions, and finished matches |
-| Client | Local settings, the path the player is building, and animation state |
+| Part                | Owns                                                                               |
+| ------------------- | ---------------------------------------------------------------------------------- |
+| `packages/engine`   | Nothing. It is a set of pure rule functions that the client and the Room both run. |
+| `packages/protocol` | The message schemas and `RulesConfig`                                              |
+| Worker              | Nothing between requests. It checks sessions and routes sockets.                   |
+| User object         | The user's status, their lobby sockets, and the invites they sent                  |
+| Matchmaker object   | One waiting list                                                                   |
+| Room object         | The board, the turn, the clocks, the room sockets, and the rematch window          |
+| D1                  | Users, sign-in accounts, sessions, and finished matches                            |
+| Client              | Local settings, the path the player is building, and animation state               |
 
 Two rules follow from this table:
 
@@ -500,19 +500,19 @@ An empty result shows the history screen's empty state.
 
 The flows above each say how a step fails. This table collects the decisions in one place.
 
-| Error | Where | What happens |
-|---|---|---|
-| `IllegalTurn`, `IllegalDam`, `StaleSeq` | Room | Escape. Only the sender gets `game:rejected`, and nothing changes. The client plays the invalid-move sound and keeps the path. |
-| `StatusConflict`, `InviteClosed` | User object | Escape. The sender gets `error` or `invite:closed`. |
-| `ParseError` on a client message | Any socket | Escape. The message is rejected. After 10 bad messages in one minute, the socket closes with code 1008. |
-| `OAuthFailed` | Worker | Escape to the landing page with a plain message |
-| `ProviderUnavailable` | Worker | Retry twice with 200 ms between tries, then escape with "Try again" |
-| `RpcFailed` | Any object | Retry twice with 100 ms between tries, then the escape that the flow names |
-| `D1Failed` during a request | Worker | Retry once, then escape 503 |
-| `D1Failed` in the history write | Room | Escape to the outbox. The alarm retries with a backoff of up to 1 hour. |
-| `StorageFailed` | Any object | Die. Cloudflare restarts the object. Clients reconnect and get a snapshot. |
-| The engine throws | Room | Die. The engine returns rule errors as values, so a throw is a bug. |
-| `ParseError` on our own stored data | Any | Die |
+| Error                                   | Where       | What happens                                                                                                                   |
+| --------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `IllegalTurn`, `IllegalDam`, `StaleSeq` | Room        | Escape. Only the sender gets `game:rejected`, and nothing changes. The client plays the invalid-move sound and keeps the path. |
+| `StatusConflict`, `InviteClosed`        | User object | Escape. The sender gets `error` or `invite:closed`.                                                                            |
+| `ParseError` on a client message        | Any socket  | Escape. The message is rejected. After 10 bad messages in one minute, the socket closes with code 1008.                        |
+| `OAuthFailed`                           | Worker      | Escape to the landing page with a plain message                                                                                |
+| `ProviderUnavailable`                   | Worker      | Retry twice with 200 ms between tries, then escape with "Try again"                                                            |
+| `RpcFailed`                             | Any object  | Retry twice with 100 ms between tries, then the escape that the flow names                                                     |
+| `D1Failed` during a request             | Worker      | Retry once, then escape 503                                                                                                    |
+| `D1Failed` in the history write         | Room        | Escape to the outbox. The alarm retries with a backoff of up to 1 hour.                                                        |
+| `StorageFailed`                         | Any object  | Die. Cloudflare restarts the object. Clients reconnect and get a snapshot.                                                     |
+| The engine throws                       | Room        | Die. The engine returns rule errors as values, so a throw is a bug.                                                            |
+| `ParseError` on our own stored data     | Any         | Die                                                                                                                            |
 
 Every call that is retried must be safe to receive twice. `claim`, `init`, `release`, `moveRoom`, `deliverInvite` and `acceptInvite` all check the ids they get, and they give the same answer to a repeat.
 
@@ -598,14 +598,14 @@ The renderer sits behind one interface. Canvas 2D implements it in Phase 1, and 
 
 ## Build order
 
-| Phase | What this doc's parts become |
-|---|---|
-| 1 | The engine and its Bend 2 proofs, the match store with a local opponent, the Canvas 2D renderer |
-| 2 | The protocol, the Room, the room socket, snapshot sync, play a turn, claim DAM, reconnect |
-| 3 | Sign-in, sessions, socket checks |
-| 4 | The User object, the Matchmaker, the queue, invites, the in-between state rule |
-| 5 | Timers, ending a match, history, rematch |
-| 6 to 8 | The renderer backends, audio, launch work |
+| Phase  | What this doc's parts become                                                                    |
+| ------ | ----------------------------------------------------------------------------------------------- |
+| 1      | The engine and its Bend 2 proofs, the match store with a local opponent, the Canvas 2D renderer |
+| 2      | The protocol, the Room, the room socket, snapshot sync, play a turn, claim DAM, reconnect       |
+| 3      | Sign-in, sessions, socket checks                                                                |
+| 4      | The User object, the Matchmaker, the queue, invites, the in-between state rule                  |
+| 5      | Timers, ending a match, history, rematch                                                        |
+| 6 to 8 | The renderer backends, audio, launch work                                                       |
 
 ## Open questions
 
