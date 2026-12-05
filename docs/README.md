@@ -33,6 +33,7 @@ Read these in order the first time.
 | [Phase 0 decisions](decisions/phase-0-decisions.md) | See what was agreed in the design phase: rules, flow, look, motion and sound |
 | [Build research](research/build-research.md) | Read the research the plan started from: rules sources, board geometry, Cloudflare, Effect, rendering, roadmap and risks |
 | [Phase 0 design handover](handover/phase-0-design.md) | See the prompt that started the Phase 0 design session |
+| [Phase 1 build handover](handover/phase-1-build.md) | Start the Phase 1 build session in Claude Code |
 
 ## Design files
 
