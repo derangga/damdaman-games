@@ -4,54 +4,54 @@ The docs are grouped by what you want to do. Each folder holds one kind of doc.
 
 ## Play and feel
 
-| Doc | Read it to |
-|---|---|
-| [Rules sheet](game/rules.md) | Learn the rules, the rule options and the three presets |
+| Doc                                          | Read it to                                                          |
+| -------------------------------------------- | ------------------------------------------------------------------- |
+| [Rules sheet](game/rules.md)                 | Learn the rules, the rule options and the three presets             |
 | [Motion and sound](game/motion-and-sound.md) | Find the timing of each animation and the sound for each game event |
 
 ## Build
 
 Read these in order the first time.
 
-| Doc | Read it to |
-|---|---|
-| [System design](architecture/system-design.md) | Understand the parts, the state machines, the flows and the error policy |
-| [Database design](architecture/database-design.md) | See every table in D1 and in the Durable Objects, and the queries that use them |
-| [Tech stack and project structure](architecture/tech-stack.md) | See which tool, package and folder each part uses, and why |
-| [System reference](architecture/system-reference.md) | Look up types, messages, timers and services |
+| Doc                                                            | Read it to                                                                      |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| [System design](architecture/system-design.md)                 | Understand the parts, the state machines, the flows and the error policy        |
+| [Database design](architecture/database-design.md)             | See every table in D1 and in the Durable Objects, and the queries that use them |
+| [Tech stack and project structure](architecture/tech-stack.md) | See which tool, package and folder each part uses, and why                      |
+| [System reference](architecture/system-reference.md)           | Look up types, messages, timers and services                                    |
 
 ## Run and write code
 
-| Doc | Read it to |
-|---|---|
-| [Local development](guides/local-development.md) | Run the whole game on your machine and play two players locally |
-| [Code conventions](guides/code-conventions.md) | Write Effect, Durable Object and engine code the way the design expects |
+| Doc                                              | Read it to                                                              |
+| ------------------------------------------------ | ----------------------------------------------------------------------- |
+| [Local development](guides/local-development.md) | Run the whole game on your machine and play two players locally         |
+| [Code conventions](guides/code-conventions.md)   | Write Effect, Durable Object and engine code the way the design expects |
 
 ## Decisions and background
 
-| Doc | Read it to |
-|---|---|
-| [Phase 0 decisions](decisions/phase-0-decisions.md) | See what was agreed in the design phase: rules, flow, look, motion and sound |
-| [Build research](research/build-research.md) | Read the research the plan started from: rules sources, board geometry, Cloudflare, Effect, rendering, roadmap and risks |
-| [Phase 0 design handover](handover/phase-0-design.md) | See the prompt that started the Phase 0 design session |
-| [Phase 1 build handover](handover/phase-1-build.md) | Start the Phase 1 build session in Claude Code |
+| Doc                                                   | Read it to                                                                                                               |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| [Phase 0 decisions](decisions/phase-0-decisions.md)   | See what was agreed in the design phase: rules, flow, look, motion and sound                                             |
+| [Build research](research/build-research.md)          | Read the research the plan started from: rules sources, board geometry, Cloudflare, Effect, rendering, roadmap and risks |
+| [Phase 0 design handover](handover/phase-0-design.md) | See the prompt that started the Phase 0 design session                                                                   |
+| [Phase 1 build handover](handover/phase-1-build.md)   | Start the Phase 1 build session in Claude Code                                                                           |
 
 ## Design files
 
-| Folder | Contents |
-|---|---|
-| [design/screens](design/screens) | Landing, lobby, match setup, match, result, history and settings, for phone and desktop |
-| [design/visual-direction](design/visual-direction) | The six board themes, the stone styles and the design tokens |
-| [images](images) | Pictures used by the docs: the board, the starting positions, the architecture and the roadmap |
+| Folder                                             | Contents                                                                                       |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| [design/screens](design/screens)                   | Landing, lobby, match setup, match, result, history and settings, for phone and desktop        |
+| [design/visual-direction](design/visual-direction) | The six board themes, the stone styles and the design tokens                                   |
+| [images](images)                                   | Pictures used by the docs: the board, the starting positions, the architecture and the roadmap |
 
 The `.dc.html` files need the Claude Design viewer. The live versions are linked from [the project README](../README.md#design-files).
 
 ## Where a new doc goes
 
-| Kind of doc | Folder |
-|---|---|
-| A rule, or how the game looks, moves or sounds | `game/` |
-| How the system is built | `architecture/` |
-| Steps to do a task, such as deploy or debug | `guides/` |
-| What a phase agreed | `decisions/`, named `phase-N-decisions.md` |
-| A prompt that starts a session | `handover/` |
+| Kind of doc                                    | Folder                                     |
+| ---------------------------------------------- | ------------------------------------------ |
+| A rule, or how the game looks, moves or sounds | `game/`                                    |
+| How the system is built                        | `architecture/`                            |
+| Steps to do a task, such as deploy or debug    | `guides/`                                  |
+| What a phase agreed                            | `decisions/`, named `phase-N-decisions.md` |
+| A prompt that starts a session                 | `handover/`                                |

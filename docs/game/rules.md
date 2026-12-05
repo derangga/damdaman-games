@@ -87,16 +87,16 @@ These rules use the default options. Each rule that an option changes names that
 
 Players choose these before they queue or send an invite. The options are then locked, and both players see them before the first move.
 
-| Option | What it controls | Values | Default |
-|---|---|---|---|
-| `mode` | Stones per player and the board | 16 (37 points), 10 (25 points) | 16 |
-| `backwardMove` | Normal stones may step backward | true, false | false |
-| `mustCapture` | A capture is required when one is possible. Turns DAM off. | true, false | false |
-| `damPenalty` | Stones the next player removes after a missed capture. 0 turns DAM off. | 0, 1, 2, 3 | 3 |
-| `mustContinueJump` | A stone keeps jumping while it can | true, false | true |
-| `king` | How kings move | oddSteps, flying, none | oddSteps |
-| `promotionTarget` | Where a stone becomes a king | apex, farRow | apex for 16, farRow for 10 |
-| `drawAfterQuietMoves` | Moves with no capture before a draw | a whole number | 100 |
+| Option                | What it controls                                                        | Values                         | Default                    |
+| --------------------- | ----------------------------------------------------------------------- | ------------------------------ | -------------------------- |
+| `mode`                | Stones per player and the board                                         | 16 (37 points), 10 (25 points) | 16                         |
+| `backwardMove`        | Normal stones may step backward                                         | true, false                    | false                      |
+| `mustCapture`         | A capture is required when one is possible. Turns DAM off.              | true, false                    | false                      |
+| `damPenalty`          | Stones the next player removes after a missed capture. 0 turns DAM off. | 0, 1, 2, 3                     | 3                          |
+| `mustContinueJump`    | A stone keeps jumping while it can                                      | true, false                    | true                       |
+| `king`                | How kings move                                                          | oddSteps, flying, none         | oddSteps                   |
+| `promotionTarget`     | Where a stone becomes a king                                            | apex, farRow                   | apex for 16, farRow for 10 |
+| `drawAfterQuietMoves` | Moves with no capture before a draw                                     | a whole number                 | 100                        |
 
 Three repeats of the same position always end in a draw. It is not an option. The 10-stone board has no triangle, so `promotionTarget` is always farRow there.
 
@@ -104,10 +104,10 @@ Three repeats of the same position always end in a draw. It is not an option. Th
 
 The queue only pairs players who chose the same settings, so the lobby offers three named presets. Each works with 16 or 10 stones. Names are Indonesian, with an English line under each.
 
-| Preset | Shown as | Changes from the defaults | For |
-|---|---|---|---|
-| Klasik | Classic, as on wikibooks | None | Most players. This is the default. |
-| Wajib makan | You must capture | `mustCapture` true, so no DAM | Players who know checkers |
-| Raja terbang | Flying kings | `king` flying, `backwardMove` true | Faster, open games |
+| Preset       | Shown as                 | Changes from the defaults          | For                                |
+| ------------ | ------------------------ | ---------------------------------- | ---------------------------------- |
+| Klasik       | Classic, as on wikibooks | None                               | Most players. This is the default. |
+| Wajib makan  | You must capture         | `mustCapture` true, so no DAM      | Players who know checkers          |
+| Raja terbang | Flying kings             | `king` flying, `backwardMove` true | Faster, open games                 |
 
 "Wajib makan" is the name punyasurya/dam-daman uses for its forced-capture mode. In an invite, players can also change single options. The match then shows as Custom.

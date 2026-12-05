@@ -16,18 +16,18 @@ Three decisions shape the build the most:
 
 The [wikibooks ](https://id.wikibooks.org/wiki/Katalog_Permainan_Tradisional_Jawa_Barat/Dam-Daman)[pag](https://id.wikibooks.org/wiki/Katalog_Permainan_Tradisional_Jawa_Barat/Dam-Daman)[e](https://id.wikibooks.org/wiki/Katalog_Permainan_Tradisional_Jawa_Barat/Dam-Daman) gives the core rules. It does not show the board, and some rules change from region to region. So the engine treats those rules as options chosen for each match. The table shows each rule, where it comes from, and how the engine handles it.
 
-| Rule | What the sources say | How the engine handles it |
-|---|---|---|
-| Players and pieces | 2 players, 16 pebbles each (wikibooks). Other names: Damdas, Bas-basan, catur Jawa. | `mode: 16` is the standard game. `mode: 10` uses the 25-point board without triangles (see Board geometry). |
-| Who starts | Players decide by suit or hompimpa. | The server picks at random and records the result. |
-| Move | A piece moves one step along a line, "forward or in another direction" (wikibooks). [punyasurya/dam-daman](https://github.com/punyasurya/dam-daman) does not let normal pieces move backward. | Option `backwardMove: boolean`, default `false`. |
-| Capture | A piece jumps over an opponent's piece next to it and lands on the empty point behind it, on the same line. The jumped piece leaves the board. | Three points in a row on one line: the moving piece, the captured piece and the landing point. |
-| Multi-jump (ngeracik) | The same piece keeps jumping in one turn while it can still capture. | A move is a list of point ids, and the server checks each jump. Option `mustContinueJump: boolean`, default `true`: after a capture, the piece keeps jumping while it can. When `false`, stopping while a jump is still possible counts as a missed capture. |
-| DAM penalty | If a player skips a capture they could make, the opponent removes 3 of that player's pieces, chosen freely, and then still makes a move (wikibooks). | Option `damPenalty: 0 to 3`, default 3. Only the next player can claim it, and only before their own move. The server stores `pendingDam` and clears it as soon as that player moves. Skipping the first jump of a possible multi-jump counts as a missed capture. |
-| Forced capture | Not in wikibooks. punyasurya offers it as the "Wajib Makan" mode. | Option `mustCapture: boolean`. When `true`, the DAM rule is off. |
-| King (raja) | A piece that reaches the "puncak" becomes a king. A king can move several steps if the number of steps is odd (wikibooks). Other versions offer a flying king or no king. | Option `king: "oddSteps" \| "flying" \| "none"`, default `oddSteps`. A king slides 1, 3 or 5 points along one straight line over empty points, never 2 or 4. A king still captures only a piece next to it, landing on the point right behind. Option `promotionTarget: "apex" \| "farRow"`. `apex` is the default for mode 16: the far middle point of the opponent's triangle (`2,0` or `2,8`). Mode 10 has no triangle, so it uses `farRow`. |
-| Win | Wikibooks gives two rules: the player who captures the most pieces wins, and a player with no piece left to move loses. | A player wins when the opponent has no pieces or no legal move. |
-| Draw | Not in wikibooks. punyasurya: 100 moves without a capture, or the same position 3 times. | Option `drawAfterQuietMoves`, plus a draw when the same position appears 3 times. |
+| Rule                  | What the sources say                                                                                                                                                                          | How the engine handles it                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Players and pieces    | 2 players, 16 pebbles each (wikibooks). Other names: Damdas, Bas-basan, catur Jawa.                                                                                                           | `mode: 16` is the standard game. `mode: 10` uses the 25-point board without triangles (see Board geometry).                                                                                                                                                                                                                                                                                                                                     |
+| Who starts            | Players decide by suit or hompimpa.                                                                                                                                                           | The server picks at random and records the result.                                                                                                                                                                                                                                                                                                                                                                                              |
+| Move                  | A piece moves one step along a line, "forward or in another direction" (wikibooks). [punyasurya/dam-daman](https://github.com/punyasurya/dam-daman) does not let normal pieces move backward. | Option `backwardMove: boolean`, default `false`.                                                                                                                                                                                                                                                                                                                                                                                                |
+| Capture               | A piece jumps over an opponent's piece next to it and lands on the empty point behind it, on the same line. The jumped piece leaves the board.                                                | Three points in a row on one line: the moving piece, the captured piece and the landing point.                                                                                                                                                                                                                                                                                                                                                  |
+| Multi-jump (ngeracik) | The same piece keeps jumping in one turn while it can still capture.                                                                                                                          | A move is a list of point ids, and the server checks each jump. Option `mustContinueJump: boolean`, default `true`: after a capture, the piece keeps jumping while it can. When `false`, stopping while a jump is still possible counts as a missed capture.                                                                                                                                                                                    |
+| DAM penalty           | If a player skips a capture they could make, the opponent removes 3 of that player's pieces, chosen freely, and then still makes a move (wikibooks).                                          | Option `damPenalty: 0 to 3`, default 3. Only the next player can claim it, and only before their own move. The server stores `pendingDam` and clears it as soon as that player moves. Skipping the first jump of a possible multi-jump counts as a missed capture.                                                                                                                                                                              |
+| Forced capture        | Not in wikibooks. punyasurya offers it as the "Wajib Makan" mode.                                                                                                                             | Option `mustCapture: boolean`. When `true`, the DAM rule is off.                                                                                                                                                                                                                                                                                                                                                                                |
+| King (raja)           | A piece that reaches the "puncak" becomes a king. A king can move several steps if the number of steps is odd (wikibooks). Other versions offer a flying king or no king.                     | Option `king: "oddSteps" \| "flying" \| "none"`, default `oddSteps`. A king slides 1, 3 or 5 points along one straight line over empty points, never 2 or 4. A king still captures only a piece next to it, landing on the point right behind. Option `promotionTarget: "apex" \| "farRow"`. `apex` is the default for mode 16: the far middle point of the opponent's triangle (`2,0` or `2,8`). Mode 10 has no triangle, so it uses `farRow`. |
+| Win                   | Wikibooks gives two rules: the player who captures the most pieces wins, and a player with no piece left to move loses.                                                                       | A player wins when the opponent has no pieces or no legal move.                                                                                                                                                                                                                                                                                                                                                                                 |
+| Draw                  | Not in wikibooks. punyasurya: 100 moves without a capture, or the same position 3 times.                                                                                                      | Option `drawAfterQuietMoves`, plus a draw when the same position appears 3 times.                                                                                                                                                                                                                                                                                                                                                               |
 
 The game follows the wikibooks rules. Where that page says nothing, for example about the board shape, forced captures or draws, the defaults come from the open-source versions. Rules from other regions stay available as options. Players pick the options when they set up a match, and both players see them before the first move.
 
@@ -49,29 +49,34 @@ Model the board as lines, not as separate connections. Two points are neighbors 
 type P = `${number},${number}`
 
 export const LINES: ReadonlyArray<ReadonlyArray<P>> = [
-  // square rows
-  ...[2, 3, 4, 5, 6].map((y) => [0, 1, 2, 3, 4].map((x) => `${x},${y}` as P)),
-  // columns: the middle one runs through both triangles
-  ...[0, 1, 3, 4].map((x) => [2, 3, 4, 5, 6].map((y) => `${x},${y}` as P)),
-  [0, 1, 2, 3, 4, 5, 6, 7, 8].map((y) => `2,${y}` as P),
-  // triangle cross bars
-  ["1,1", "2,1", "3,1"], ["0,0", "2,0", "4,0"],
-  ["1,7", "2,7", "3,7"], ["0,8", "2,8", "4,8"],
-  // triangle sides continue into the square's diamond
-  ["0,0", "1,1", "2,2", "3,3", "4,4"], ["4,0", "3,1", "2,2", "1,3", "0,4"],
-  ["0,8", "1,7", "2,6", "3,5", "4,4"], ["4,8", "3,7", "2,6", "1,5", "0,4"],
-  // the square's two long diagonals
-  ["0,2", "1,3", "2,4", "3,5", "4,6"], ["4,2", "3,3", "2,4", "1,5", "0,6"],
+	// square rows
+	...[2, 3, 4, 5, 6].map((y) => [0, 1, 2, 3, 4].map((x) => `${x},${y}` as P)),
+	// columns: the middle one runs through both triangles
+	...[0, 1, 3, 4].map((x) => [2, 3, 4, 5, 6].map((y) => `${x},${y}` as P)),
+	[0, 1, 2, 3, 4, 5, 6, 7, 8].map((y) => `2,${y}` as P),
+	// triangle cross bars
+	["1,1", "2,1", "3,1"],
+	["0,0", "2,0", "4,0"],
+	["1,7", "2,7", "3,7"],
+	["0,8", "2,8", "4,8"],
+	// triangle sides continue into the square's diamond
+	["0,0", "1,1", "2,2", "3,3", "4,4"],
+	["4,0", "3,1", "2,2", "1,3", "0,4"],
+	["0,8", "1,7", "2,6", "3,5", "4,4"],
+	["4,8", "3,7", "2,6", "1,5", "0,4"],
+	// the square's two long diagonals
+	["0,2", "1,3", "2,4", "3,5", "4,6"],
+	["4,2", "3,3", "2,4", "1,5", "0,6"],
 ]
 // 20 lines, 76 neighbour pairs, 37 points
 ```
 
 Starting positions:
 
-| Mode | Player A | Empty | Player B |
-|---|---|---|---|
+| Mode                 | Player A                                  | Empty       | Player B                            |
+| -------------------- | ----------------------------------------- | ----------- | ----------------------------------- |
 | 16 pieces (standard) | Top triangle (6) and rows `y = 2, 3` (10) | Row `y = 4` | Rows `y = 5, 6` and bottom triangle |
-| 10 pieces | Rows `y = 2, 3` only | Row `y = 4` | Rows `y = 5, 6` only. No triangles. |
+| 10 pieces            | Rows `y = 2, 3` only                      | Row `y = 4` | Rows `y = 5, 6` only. No triangles. |
 
 The 10-piece board is the 16-piece board without its triangles. It keeps the same 5×5 square and diagonals: 25 points, 16 lines and 56 neighbor pairs. Each player fills the two rows nearest them, and the middle row starts empty. To build its `LINES`, start from the same list and drop every point where `y` is 0, 1, 7 or 8. Keep only the part of each line inside the square. The triangle sides then shrink to 3-point lines such as `2,2 → 3,3 → 4,4`. The engine code is the same for both modes.
 
@@ -91,16 +96,16 @@ The browser talks only to the Worker. The Worker checks the session and passes e
 
 The whole backend is one Worker deployment, declared with [Alchemy](https://alchemy.run/) in `alchemy.run.ts`. The same Worker serves the client as [static assets](https://developers.cloudflare.com/workers/static-assets/). `alchemy dev` runs the Worker, the Durable Objects and the Vite frontend on your machine with workerd, and reloads when you change code. In CI, each pull request can deploy to its own stage, and a merge deploys to production.
 
-| Service | Job in Dam-daman | Notes |
-|---|---|---|
-| Worker and static assets | Serves the single-page app. Handles `/api/*` and `/ws`, checks the session, and routes to Durable Objects. | Use `not_found_handling: "single-page-application"` and `run_worker_first` for `/api/*` and `/ws`. |
-| Room Durable Object | One per match. Owns the board, checks moves, sends updates to both players, and runs the turn clock. | SQLite storage, Hibernation WebSocket API, one alarm. |
-| User Durable Object | One per user. Online status, the user's lobby sockets, pending invites, and the "in queue or in match" lock. | Makes "no double queue" and "accept an invite only once" simple, because one object handles one user's requests one at a time. |
-| Matchmaker Durable Object | One per mode (`mm:10`, `mm:16`). Pairs waiting users and creates the room. | Split by mode, and later by region, instead of one object for everyone. |
-| D1 | Users, OAuth accounts, sessions, match summaries, ratings. | Queried by the Worker, and by Room objects when a match ends. |
-| KV | Optional: theme and asset lists, feature flags. | Not needed for the first version. |
-| R2 | Optional: replays as JSON, and audio or texture packs if they grow too big for static assets. | Not needed for the first version. |
-| Workers Rate Limiting | Limits `/ws` upgrades and invite spam per user. | Add before the public launch. |
+| Service                   | Job in Dam-daman                                                                                             | Notes                                                                                                                          |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| Worker and static assets  | Serves the single-page app. Handles `/api/*` and `/ws`, checks the session, and routes to Durable Objects.   | Use `not_found_handling: "single-page-application"` and `run_worker_first` for `/api/*` and `/ws`.                             |
+| Room Durable Object       | One per match. Owns the board, checks moves, sends updates to both players, and runs the turn clock.         | SQLite storage, Hibernation WebSocket API, one alarm.                                                                          |
+| User Durable Object       | One per user. Online status, the user's lobby sockets, pending invites, and the "in queue or in match" lock. | Makes "no double queue" and "accept an invite only once" simple, because one object handles one user's requests one at a time. |
+| Matchmaker Durable Object | One per mode (`mm:10`, `mm:16`). Pairs waiting users and creates the room.                                   | Split by mode, and later by region, instead of one object for everyone.                                                        |
+| D1                        | Users, OAuth accounts, sessions, match summaries, ratings.                                                   | Queried by the Worker, and by Room objects when a match ends.                                                                  |
+| KV                        | Optional: theme and asset lists, feature flags.                                                              | Not needed for the first version.                                                                                              |
+| R2                        | Optional: replays as JSON, and audio or texture packs if they grow too big for static assets.                | Not needed for the first version.                                                                                              |
+| Workers Rate Limiting     | Limits `/ws` upgrades and invite spam per user.                                                              | Add before the public launch.                                                                                                  |
 
 Durable Objects that use SQLite storage are available on the Workers Free plan, with daily limits. The [pricing page](https://developers.cloudflare.com/durable-objects/platform/pricing/) lists 100,000 requests a day on the Free plan, and each WebSocket message counts as a request. That is enough to build and test. Plan to move to the Paid plan for real traffic.
 
@@ -108,12 +113,12 @@ Durable Objects that use SQLite storage are available on the Workers Free plan, 
 
 Use Alchemy for the infrastructure, and keep the game engine in plain TypeScript. Effect itself is stable. Alchemy v2 and the other Effect libraries for Cloudflare are still pre-release, so pin exact versions, including the Effect version that Alchemy expects.
 
-| Option | What it gives you | Status | Fit |
-|---|---|---|---|
-| [Alchemy](https://alchemy.run/) | Infrastructure as Effects. It declares the Worker, Durable Object namespaces, D1 and the Vite site in TypeScript, runs them locally on workerd, and can create a stage for each pull request. It also offers [Effect-native Durable Objects](https://v2.alchemy.run/providers/cloudflare/workers/durableobject) with WebSockets that support hibernation. | v2, pre-release when checked. | Chosen. Use its Effect Durable Objects, or keep plain `cloudflare:workers` classes, which Alchemy still deploys. Its [migration guide](https://alchemy.run/migrating-from-v1) says Effect in runtime code is optional. |
-| Own adapter over `cloudflare:workers` | Plain `DurableObject` classes that run Effect programs through a `ManagedRuntime` built from Layers. | About 100 lines you own. | Fallback if Alchemy's runtime API changes. |
-| [effect-cf](https://cdn.jsdelivr.net/npm/effect-cf@0.16.0/README.md) | Effect wrappers for Workers, Durable Objects, KV, D1, Queues and more. | v0.16. Its README targets the Effect 4 beta. | Read its source for patterns. |
-| [@durable-effect/sockets](https://www.pkgstats.com/pkg:@durable-effect/sockets) | Effect WebSocket rooms on Durable Objects. | v0.0.1. | Too early. |
+| Option                                                                          | What it gives you                                                                                                                                                                                                                                                                                                                                         | Status                                       | Fit                                                                                                                                                                                                                    |
+| ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Alchemy](https://alchemy.run/)                                                 | Infrastructure as Effects. It declares the Worker, Durable Object namespaces, D1 and the Vite site in TypeScript, runs them locally on workerd, and can create a stage for each pull request. It also offers [Effect-native Durable Objects](https://v2.alchemy.run/providers/cloudflare/workers/durableobject) with WebSockets that support hibernation. | v2, pre-release when checked.                | Chosen. Use its Effect Durable Objects, or keep plain `cloudflare:workers` classes, which Alchemy still deploys. Its [migration guide](https://alchemy.run/migrating-from-v1) says Effect in runtime code is optional. |
+| Own adapter over `cloudflare:workers`                                           | Plain `DurableObject` classes that run Effect programs through a `ManagedRuntime` built from Layers.                                                                                                                                                                                                                                                      | About 100 lines you own.                     | Fallback if Alchemy's runtime API changes.                                                                                                                                                                             |
+| [effect-cf](https://cdn.jsdelivr.net/npm/effect-cf@0.16.0/README.md)            | Effect wrappers for Workers, Durable Objects, KV, D1, Queues and more.                                                                                                                                                                                                                                                                                    | v0.16. Its README targets the Effect 4 beta. | Read its source for patterns.                                                                                                                                                                                          |
+| [@durable-effect/sockets](https://www.pkgstats.com/pkg:@durable-effect/sockets) | Effect WebSocket rooms on Durable Objects.                                                                                                                                                                                                                                                                                                                | v0.0.1.                                      | Too early.                                                                                                                                                                                                             |
 
 Suggested workspace layout:
 
@@ -143,11 +148,11 @@ A Durable Object handles one event at a time, so two moves can never run at once
 
 Storage tables (SQLite inside the Room):
 
-| Table | Columns |
-|---|---|
-| `meta` | `roomId`, `mode`, `rules` (JSON), `status`, `createdAt`, `seats` (JSON) |
+| Table   | Columns                                                                                                                  |
+| ------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `meta`  | `roomId`, `mode`, `rules` (JSON), `status`, `createdAt`, `seats` (JSON)                                                  |
 | `state` | One row: `seq`, `board` (JSON of point id to `"A"`, `"B"`, `"AK"`, `"BK"` or null), `turn`, `turnDeadline`, `pendingDam` |
-| `moves` | `seq`, `seat`, `path` (JSON), `captured` (JSON), `at` |
+| `moves` | `seq`, `seat`, `path` (JSON), `captured` (JSON), `at`                                                                    |
 
 Timers use the object's single alarm. Keep a short list of deadlines: the turn timeout, each player's reconnect window, and room cleanup. Always set the alarm to the earliest deadline. In `alarm()`, handle whatever is due, then set the next alarm.
 
@@ -186,11 +191,11 @@ Write the OAuth code yourself, with no auth library. Use the authorization code 
 5. Session: create a random 32-byte token and store only its SHA-256 hash. Set the `__Host-session` cookie (HttpOnly, Secure, SameSite=Lax, Path=/). Throw away the provider's access token, because the game never calls the provider again.
 6. `POST /auth/logout`: delete the session row and clear the cookie.
 
-| D1 table | Columns | Notes |
-|---|---|---|
-| `users` | `id`, `display_name`, `avatar_url`, `created_at` | What the lobby and rooms show. |
-| `accounts` | `provider`, `provider_user_id`, `user_id`, `email` | Unique on (`provider`, `provider_user_id`). One user can link both providers later. |
-| `sessions` | `token_hash`, `user_id`, `expires_at`, `created_at` | Look up by hash. Extend `expires_at` when a session is used close to its end. |
+| D1 table   | Columns                                             | Notes                                                                               |
+| ---------- | --------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `users`    | `id`, `display_name`, `avatar_url`, `created_at`    | What the lobby and rooms show.                                                      |
+| `accounts` | `provider`, `provider_user_id`, `user_id`, `email`  | Unique on (`provider`, `provider_user_id`). One user can link both providers later. |
+| `sessions` | `token_hash`, `user_id`, `expires_at`, `created_at` | Look up by hash. Extend `expires_at` when a session is used close to its end.       |
 
 Security checklist:
 
@@ -218,14 +223,14 @@ The shared code makes no GPU calls. It builds the camera, the stone mesh, the bo
 
 What differs between the two backends:
 
-| Topic | WebGL2 | WebGPU |
-|---|---|---|
-| Shader language | GLSL ES 3.00 | WGSL |
-| Clip-space depth | z from −1 to 1 | z from 0 to 1, so it needs its own projection matrix |
-| Uniform layout | std140 uniform block | WGSL struct alignment. Make every field a `vec4` so one `Float32Array` fits both. |
-| Texture upload | `UNPACK_FLIP_Y_WEBGL` flips rows | No flip option. Flip the UVs or the source. |
-| Antialiasing | `antialias: true` on the context | Create a 4× multisample texture and resolve it to the canvas |
-| GPU loss | `webglcontextlost` and `webglcontextrestored` events | `device.lost` promise. Create the device and resources again. |
+| Topic            | WebGL2                                               | WebGPU                                                                            |
+| ---------------- | ---------------------------------------------------- | --------------------------------------------------------------------------------- |
+| Shader language  | GLSL ES 3.00                                         | WGSL                                                                              |
+| Clip-space depth | z from −1 to 1                                       | z from 0 to 1, so it needs its own projection matrix                              |
+| Uniform layout   | std140 uniform block                                 | WGSL struct alignment. Make every field a `vec4` so one `Float32Array` fits both. |
+| Texture upload   | `UNPACK_FLIP_Y_WEBGL` flips rows                     | No flip option. Flip the UVs or the source.                                       |
+| Antialiasing     | `antialias: true` on the context                     | Create a 4× multisample texture and resolve it to the canvas                      |
+| GPU loss         | `webglcontextlost` and `webglcontextrestored` events | `device.lost` promise. Create the device and resources again.                     |
 
 Audio: use the Web Audio API and decode every sound once into an `AudioBuffer` at startup. Raise `playbackRate` one step for each extra jump in a multi-jump. Pan each sound with a `StereoPannerNode`, based on where the stone is. Mobile browsers need you to unlock the audio context on the first tap. The Sound section below lists every sound and where it comes from.
 
@@ -237,21 +242,21 @@ No audio software or recording is needed. Most sounds are generated from code wi
 - Kenney packs: "Impact Sounds" for stones and "UI Audio" for clicks. Both are CC0, so credit is optional, but the game credits Kenney anyway. Pick a few impact sounds for each board theme, and play them with a small random pitch change (about 5%) so repeated moves do not sound the same.
 - Background music comes later. Claude can write it as code for ZzFXM, the music player built on ZzFX. [Strudel](https://strudel.cc/learn/faq/) is another option, but its license is AGPLv3, so use it only to export audio files and never ship the Strudel library in the game.
 
-| Sound | When it plays | Source |
-|---|---|---|
-| Select | A player taps one of their own pieces | Kenney UI Audio |
-| Slide | A piece moves along a line | Kenney Impact Sounds, quiet and short |
-| Land | A piece stops on a point | Kenney Impact Sounds, one set per board theme |
-| Capture | A jumped piece leaves the board | Kenney impact plus a ZzFX thud |
-| Multi-jump step | Each extra jump in one turn | ZzFX, pitch rises with each jump |
-| Invalid move | A player taps a point they cannot move to | ZzFX, soft and low |
-| Your turn | The turn passes to this player | ZzFX ding |
-| Timer warning | The last 5 seconds of a turn | ZzFX tick |
-| DAM | A player claims the DAM penalty | ZzFX |
-| King | A piece becomes a king | ZzFX rising chime |
-| Win, lose, draw | The match ends | ZzFX jingles, later ZzFXM |
-| Invite | An invite arrives in the lobby | ZzFX |
-| Music | Lobby and match, optional | Later: ZzFXM, or an audio file exported from Strudel |
+| Sound           | When it plays                             | Source                                               |
+| --------------- | ----------------------------------------- | ---------------------------------------------------- |
+| Select          | A player taps one of their own pieces     | Kenney UI Audio                                      |
+| Slide           | A piece moves along a line                | Kenney Impact Sounds, quiet and short                |
+| Land            | A piece stops on a point                  | Kenney Impact Sounds, one set per board theme        |
+| Capture         | A jumped piece leaves the board           | Kenney impact plus a ZzFX thud                       |
+| Multi-jump step | Each extra jump in one turn               | ZzFX, pitch rises with each jump                     |
+| Invalid move    | A player taps a point they cannot move to | ZzFX, soft and low                                   |
+| Your turn       | The turn passes to this player            | ZzFX ding                                            |
+| Timer warning   | The last 5 seconds of a turn              | ZzFX tick                                            |
+| DAM             | A player claims the DAM penalty           | ZzFX                                                 |
+| King            | A piece becomes a king                    | ZzFX rising chime                                    |
+| Win, lose, draw | The match ends                            | ZzFX jingles, later ZzFXM                            |
+| Invite          | An invite arrives in the lobby            | ZzFX                                                 |
+| Music           | Lobby and match, optional                 | Later: ZzFXM, or an audio file exported from Strudel |
 
 Settings: separate volume sliders for effects and music, and one mute button.
 
@@ -272,15 +277,15 @@ Each step adds browser APIs in the order the game needs them, so every API you l
 
 ## Key decisions
 
-| Area | Decision |
-|---|---|
+| Area        | Decision                                                                                                                                                                                                                                                                                                                              |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Match setup | Players pick the piece-count mode and the rule options (`mustCapture`, `damPenalty`, `king`, `backwardMove`, draw rule, promotion target, forced multi-jump) before they queue or send an invite. The options are then locked. The queue only pairs players who chose the same settings, so the game starts with a few named presets. |
-| Rendering | A hand-written renderer sits behind one interface. The WebGL2 backend comes first and the WebGPU backend second. Both share the camera, mesh, stone data and picking code. |
-| Auth | Hand-written OAuth (code flow with PKCE) for Google and GitHub, with sessions in D1. The WebSocket is authenticated by a same-origin cookie plus an Origin check in the Worker. |
-| Matchmaking | The User Durable Object owns each user's status. An invite is `pending`, `accepted`, `declined`, `expired` or `cancelled`, and an `invite:closed` event carries the reason. |
-| Room state | The Room Durable Object's SQLite storage holds the match state, including `seq`, `rules`, `turnDeadline` (absolute time) and `pendingDam`. Board points store `"A"` or `"B"` seats instead of `userId`, keyed by coordinate (`"2,4"`). `remainingStones` is worked out from the board, not stored. |
-| Events | All messages form one Schema tagged union. Events include `game:claim_dam` (the opponent picks 3 pieces), `game:resign` and `game:offer_draw`. Every server message carries `seq`, and `room:closed` carries a `reason`. |
-| Board graph | The board graph is the first thing to build, because every other part depends on it. |
+| Rendering   | A hand-written renderer sits behind one interface. The WebGL2 backend comes first and the WebGPU backend second. Both share the camera, mesh, stone data and picking code.                                                                                                                                                            |
+| Auth        | Hand-written OAuth (code flow with PKCE) for Google and GitHub, with sessions in D1. The WebSocket is authenticated by a same-origin cookie plus an Origin check in the Worker.                                                                                                                                                       |
+| Matchmaking | The User Durable Object owns each user's status. An invite is `pending`, `accepted`, `declined`, `expired` or `cancelled`, and an `invite:closed` event carries the reason.                                                                                                                                                           |
+| Room state  | The Room Durable Object's SQLite storage holds the match state, including `seq`, `rules`, `turnDeadline` (absolute time) and `pendingDam`. Board points store `"A"` or `"B"` seats instead of `userId`, keyed by coordinate (`"2,4"`). `remainingStones` is worked out from the board, not stored.                                    |
+| Events      | All messages form one Schema tagged union. Events include `game:claim_dam` (the opponent picks 3 pieces), `game:resign` and `game:offer_draw`. Every server message carries `seq`, and `room:closed` carries a `reason`.                                                                                                              |
+| Board graph | The board graph is the first thing to build, because every other part depends on it.                                                                                                                                                                                                                                                  |
 
 ## Roadmap
 
@@ -304,26 +309,26 @@ Later: ratings, a bot that reuses the engine, spectators (read-only sockets on t
 
 Use Claude's built-in design and whiteboard tools for most of the design work. Add Penpot if you want design files you own and can edit by hand. Every option except Figma costs nothing beyond your Claude plan.
 
-| Tool | Use it for | How Claude connects | Cost |
-|---|---|---|---|
-| Claude Design | Screen mockups, theme boards, and side-by-side versions of the match screen | Built into Claude | Included in your Claude plan |
-| Claude Whiteboard | User flows, the lobby and invite states, and roadmap planning | Built into Claude | Included in your Claude plan |
-| [Penpot](https://help.penpot.app/mcp/) | Editable UI files, components, and design tokens to export as CSS variables | Official MCP server. Add `design.penpot.app/mcp/stream` as a custom connector in Claude or in Claude Code. Self-hosting also works. | Free and open source |
-| [Excalidraw](https://github.com/excalidraw/excalidraw-mcp) | Quick hand-drawn wireframes and flows | Official remote MCP server. [mcp-excalidraw-server](https://github.com/yctimlin/mcp_excalidraw) saves `.excalidraw` files into the repo. | Free |
-| Figma | Skip it for AI work on the free plan | Official MCP server | The [Starter plan](https://developers.figma.com/docs/figma-mcp-server/plans-access-and-permissions) allows only a few MCP calls a month |
+| Tool                                                       | Use it for                                                                  | How Claude connects                                                                                                                      | Cost                                                                                                                                    |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Claude Design                                              | Screen mockups, theme boards, and side-by-side versions of the match screen | Built into Claude                                                                                                                        | Included in your Claude plan                                                                                                            |
+| Claude Whiteboard                                          | User flows, the lobby and invite states, and roadmap planning               | Built into Claude                                                                                                                        | Included in your Claude plan                                                                                                            |
+| [Penpot](https://help.penpot.app/mcp/)                     | Editable UI files, components, and design tokens to export as CSS variables | Official MCP server. Add `design.penpot.app/mcp/stream` as a custom connector in Claude or in Claude Code. Self-hosting also works.      | Free and open source                                                                                                                    |
+| [Excalidraw](https://github.com/excalidraw/excalidraw-mcp) | Quick hand-drawn wireframes and flows                                       | Official remote MCP server. [mcp-excalidraw-server](https://github.com/yctimlin/mcp_excalidraw) saves `.excalidraw` files into the repo. | Free                                                                                                                                    |
+| Figma                                                      | Skip it for AI work on the free plan                                        | Official MCP server                                                                                                                      | The [Starter plan](https://developers.figma.com/docs/figma-mcp-server/plans-access-and-permissions) allows only a few MCP calls a month |
 
 The board, stones and sounds are code, not drawings. Claude writes the Canvas 2D texture generators, the shaders and the Web Audio sounds. Use Claude Design to compare how they should look. Keep colors, type and spacing in one token file (`apps/web/tokens.css`) that the mockups and the game both use.
 
 ## Risks
 
-| Risk | Impact | What to do |
-|---|---|---|
-| Defaults drift from the wikibooks rules | Players reject the game as "wrong" | Check every default against the wikibooks page. Keep other regions' rules as options. |
-| Alchemy v2 and the Effect libraries for Cloudflare are pre-release | Breaking changes in runtime code | Pin exact versions. Keep the engine and protocol free of Alchemy, so an upgrade touches only the stack file and the Worker. |
-| Two hand-written GPU backends take longer than a library | The 3D client ships later | Ship the Canvas 2D board first so the game is playable while the renderers are built. |
-| WebGPU missing or unstable on some phones | Blank board for those players | Detect `navigator.gpu` and a working device at start. Fall back to WebGL2, then to Canvas 2D. |
-| Free plan daily Durable Object limits | Requests fail after the daily cap | Fine for development. Move to Workers Paid before launch. |
-| One Matchmaker object per mode gets too busy | Queue delays at high traffic | Split by mode and region when needed. Not a problem for the first version. |
+| Risk                                                               | Impact                             | What to do                                                                                                                  |
+| ------------------------------------------------------------------ | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Defaults drift from the wikibooks rules                            | Players reject the game as "wrong" | Check every default against the wikibooks page. Keep other regions' rules as options.                                       |
+| Alchemy v2 and the Effect libraries for Cloudflare are pre-release | Breaking changes in runtime code   | Pin exact versions. Keep the engine and protocol free of Alchemy, so an upgrade touches only the stack file and the Worker. |
+| Two hand-written GPU backends take longer than a library           | The 3D client ships later          | Ship the Canvas 2D board first so the game is playable while the renderers are built.                                       |
+| WebGPU missing or unstable on some phones                          | Blank board for those players      | Detect `navigator.gpu` and a working device at start. Fall back to WebGL2, then to Canvas 2D.                               |
+| Free plan daily Durable Object limits                              | Requests fail after the daily cap  | Fine for development. Move to Workers Paid before launch.                                                                   |
+| One Matchmaker object per mode gets too busy                       | Queue delays at high traffic       | Split by mode and region when needed. Not a problem for the first version.                                                  |
 
 ## Sources
 

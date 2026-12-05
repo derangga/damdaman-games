@@ -1,0 +1,14 @@
+{
+	"$schema": "./node_modules/oxfmt/configuration_schema.json",
+	"useTabs": true,
+	"semi": false,
+	"ignorePatterns": [
+		"docs/**/*.dc.html",
+		"docs/**/canvas.json",
+		"bun.lock",
+		"flake.lock",
+		"flake.nix",
+		"node_modules",
+		"dist"
+	]
+}

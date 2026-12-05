@@ -4,31 +4,31 @@ This doc maps each part of [the system design](system-design.md) to a tool, a pa
 
 ## Stack at a glance
 
-| Concern | Choice | Package | First used in |
-|---|---|---|---|
-| Language | TypeScript, strict mode | `typescript` | Phase 1 |
-| Package manager, scripts and monorepo | Bun workspaces | `bun` | Phase 1 |
-| Dev environment | Nix flake with Bun, Bend 2 and the tools below | `flake.nix` | Phase 1 |
-| Runtime | Cloudflare Workers (workerd) | | Phase 2 |
-| Infrastructure as code and local dev | Alchemy v2 | `alchemy`, `@alchemy.run/cloudflare` | Phase 2 |
-| Backend logic | Effect 4 | `effect` | Phase 2 |
-| Message schemas | Effect Schema | `effect` | Phase 2 |
-| D1 access | Effect SQL for D1 | `@effect/sql-d1` | Phase 3 |
-| Room storage access | Effect SQL for Durable Object SQLite | `@effect/sql-sqlite-do` | Phase 2 |
-| Rules engine | Plain TypeScript, no dependencies | `@damdaman/engine` | Phase 1 |
-| Frontend build | Vite | `vite` | Phase 1 |
-| UI framework | React (see [the UI framework choice](#use-react-for-the-screens-and-keep-the-board-framework-free)) | `react`, `react-dom` | Phase 1 |
-| Client state | Effect atoms | `@effect/atom-react` | Phase 1 |
-| Styles | Plain CSS with custom properties from `tokens.css` | | Phase 1 |
-| Font | Fredoka, self-hosted | `@fontsource-variable/fredoka` | Phase 1 |
-| Board rendering | Our own: Canvas 2D, then WebGL2, then WebGPU | `@damdaman/renderer` | Phase 1, 6, 7 |
-| Sound | Web Audio, ZzFX, Kenney CC0 sounds | `zzfx` | Phase 6 |
-| Formal verification of the rules | Bend 2 proofs | `bend` | Phase 1 |
-| Handler checks with service fakes | Bun's built-in test runner | `bun test` | Phase 2 |
-| End-to-end tests | Playwright on Bun, two browser contexts | `@playwright/test` | Phase 2 |
-| Lint | oxlint, plus ast-grep rules for Effect patterns | `oxlint`, `@ast-grep/cli` | Phase 1 |
-| Format | oxfmt | `oxfmt` | Phase 1 |
-| CI and preview stages | GitHub Actions running `alchemy deploy` | | Phase 5 |
+| Concern                               | Choice                                                                                              | Package                              | First used in |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------ | ------------- |
+| Language                              | TypeScript, strict mode                                                                             | `typescript`                         | Phase 1       |
+| Package manager, scripts and monorepo | Bun workspaces                                                                                      | `bun`                                | Phase 1       |
+| Dev environment                       | Nix flake with Bun, Bend 2 and the tools below                                                      | `flake.nix`                          | Phase 1       |
+| Runtime                               | Cloudflare Workers (workerd)                                                                        |                                      | Phase 2       |
+| Infrastructure as code and local dev  | Alchemy v2                                                                                          | `alchemy`, `@alchemy.run/cloudflare` | Phase 2       |
+| Backend logic                         | Effect 4                                                                                            | `effect`                             | Phase 2       |
+| Message schemas                       | Effect Schema                                                                                       | `effect`                             | Phase 2       |
+| D1 access                             | Effect SQL for D1                                                                                   | `@effect/sql-d1`                     | Phase 3       |
+| Room storage access                   | Effect SQL for Durable Object SQLite                                                                | `@effect/sql-sqlite-do`              | Phase 2       |
+| Rules engine                          | Plain TypeScript, no dependencies                                                                   | `@damdaman/engine`                   | Phase 1       |
+| Frontend build                        | Vite                                                                                                | `vite`                               | Phase 1       |
+| UI framework                          | React (see [the UI framework choice](#use-react-for-the-screens-and-keep-the-board-framework-free)) | `react`, `react-dom`                 | Phase 1       |
+| Client state                          | Effect atoms                                                                                        | `@effect/atom-react`                 | Phase 1       |
+| Styles                                | Plain CSS with custom properties from `tokens.css`                                                  |                                      | Phase 1       |
+| Font                                  | Fredoka, self-hosted                                                                                | `@fontsource-variable/fredoka`       | Phase 1       |
+| Board rendering                       | Our own: Canvas 2D, then WebGL2, then WebGPU                                                        | `@damdaman/renderer`                 | Phase 1, 6, 7 |
+| Sound                                 | Web Audio, ZzFX, Kenney CC0 sounds                                                                  | `zzfx`                               | Phase 6       |
+| Formal verification of the rules      | Bend 2 proofs                                                                                       | `bend`                               | Phase 1       |
+| Handler checks with service fakes     | Bun's built-in test runner                                                                          | `bun test`                           | Phase 2       |
+| End-to-end tests                      | Playwright on Bun, two browser contexts                                                             | `@playwright/test`                   | Phase 2       |
+| Lint                                  | oxlint, plus ast-grep rules for Effect patterns                                                     | `oxlint`, `@ast-grep/cli`            | Phase 1       |
+| Format                                | oxfmt                                                                                               | `oxfmt`                              | Phase 1       |
+| CI and preview stages                 | GitHub Actions running `alchemy deploy`                                                             |                                      | Phase 5       |
 
 All Effect packages share one version number in Effect 4. Pin `effect` and every `@effect/*` package to the same exact version. Pin Alchemy to an exact version too, because its Effect runtime API can still change.
 
@@ -44,7 +44,10 @@ damdaman-games/
 ├── tsconfig.base.json        shared compiler options
 ├── .oxlintrc.json            lint rules
 ├── .oxfmtrc.json             format options
-├── sgconfig.yml              ast-grep rules for Effect patterns
+├── sgconfig.yml              ast-grep config
+├── rules/                    ast-grep rules for Effect patterns
+├── rule-tests/               ast-grep rule tests
+├── .claude/settings.json     Stop hook: format, then lint
 ├── flake.nix                 dev shell: Bun, Bend 2, ast-grep, Playwright browsers
 ├── flake.lock
 ├── .env.example              the variables local dev needs
@@ -112,22 +115,22 @@ Each package exports TypeScript source through `exports` in its `package.json`. 
 
 ## Where each part of the design lives
 
-| Part of the design | Folder |
-|---|---|
-| Board, `legalTurns`, `applyTurn`, `claimDam`, `outcome` | `packages/engine/src` |
-| `ClientMsg`, `ServerMsg`, `RulesConfig`, IDs | `packages/protocol/src` |
-| Sign-in and sessions | `apps/worker/src/http/auth.ts` |
-| Socket checks and forwarding | `apps/worker/src/http/socket.ts` |
-| History API | `apps/worker/src/http/history.ts` |
-| User object | `apps/worker/src/objects/user.ts` |
-| Matchmaker object | `apps/worker/src/objects/matchmaker.ts` |
-| Room object | `apps/worker/src/objects/room.ts` |
-| Services from [the system reference](system-reference.md#services) | `apps/worker/src/services` |
-| D1 tables | `apps/worker/migrations` |
-| Match store and hints | `apps/web/src/match` |
-| Renderer interface and backends | `packages/renderer/src` |
-| Sounds | `apps/web/src/audio`, `apps/web/public/sounds` |
-| Design tokens | `apps/web/src/tokens.css` |
+| Part of the design                                                 | Folder                                         |
+| ------------------------------------------------------------------ | ---------------------------------------------- |
+| Board, `legalTurns`, `applyTurn`, `claimDam`, `outcome`            | `packages/engine/src`                          |
+| `ClientMsg`, `ServerMsg`, `RulesConfig`, IDs                       | `packages/protocol/src`                        |
+| Sign-in and sessions                                               | `apps/worker/src/http/auth.ts`                 |
+| Socket checks and forwarding                                       | `apps/worker/src/http/socket.ts`               |
+| History API                                                        | `apps/worker/src/http/history.ts`              |
+| User object                                                        | `apps/worker/src/objects/user.ts`              |
+| Matchmaker object                                                  | `apps/worker/src/objects/matchmaker.ts`        |
+| Room object                                                        | `apps/worker/src/objects/room.ts`              |
+| Services from [the system reference](system-reference.md#services) | `apps/worker/src/services`                     |
+| D1 tables                                                          | `apps/worker/migrations`                       |
+| Match store and hints                                              | `apps/web/src/match`                           |
+| Renderer interface and backends                                    | `packages/renderer/src`                        |
+| Sounds                                                             | `apps/web/src/audio`, `apps/web/public/sounds` |
+| Design tokens                                                      | `apps/web/src/tokens.css`                      |
 
 ## Use Effect for the backend and keep the engine plain
 
@@ -151,12 +154,12 @@ The board does not need a UI framework. `packages/renderer` draws it on a canvas
 
 These screens have real UI work: focus handling in dialogs, toasts, lists with empty states, forms for settings and custom rules, and press and hover states that follow the Phase 0 interaction rules. The options:
 
-| Option | For | Against |
-|---|---|---|
-| React | You use it every day. `@effect/atom-react` connects Effect atoms to it. Most accessible component and toast libraries target React first. | The largest runtime of the options, at about 55 KB gzipped for React and React DOM. |
-| No framework (web components or plain DOM) | Fits the goal of learning browser APIs. The smallest bundle. | You write your own rendering, state updates and focus handling for seven screens. That is time away from the renderer and the backend, which are the parts you want to learn. |
-| Vue | You know it from Nuxt. `@effect/atom-vue` exists. | Not your daily stack, and fewer libraries for the polish work. |
-| Solid | Small and fast. `@effect/atom-solid` exists. | A new framework to learn, which is not on this project's learning path. |
+| Option                                     | For                                                                                                                                       | Against                                                                                                                                                                       |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| React                                      | You use it every day. `@effect/atom-react` connects Effect atoms to it. Most accessible component and toast libraries target React first. | The largest runtime of the options, at about 55 KB gzipped for React and React DOM.                                                                                           |
+| No framework (web components or plain DOM) | Fits the goal of learning browser APIs. The smallest bundle.                                                                              | You write your own rendering, state updates and focus handling for seven screens. That is time away from the renderer and the backend, which are the parts you want to learn. |
+| Vue                                        | You know it from Nuxt. `@effect/atom-vue` exists.                                                                                         | Not your daily stack, and fewer libraries for the polish work.                                                                                                                |
+| Solid                                      | Small and fast. `@effect/atom-solid` exists.                                                                                              | A new framework to learn, which is not on this project's learning path.                                                                                                       |
 
 Recommended: React. It costs the least time on the parts of the app that are not the learning goal. The board, the renderers, Web Audio and the other browser APIs stay plain code in any case, so React does not take away any of the browser API work.
 
@@ -166,17 +169,17 @@ The app does not need a full framework such as Next.js or Remix. It is a single-
 
 Bun is the package manager, the workspace tool and the script runner. Production code never runs on Bun: the Worker and the Durable Objects run on workerd, and the client runs in the browser. So Bun's runtime differences from Node.js cannot reach players, and the repo needs no Node.js at all.
 
-| Task | Runs on |
-|---|---|
-| `bun install`, workspaces, the lockfile | Bun |
-| Root scripts such as `bun run dev` | Bun |
-| `alchemy dev` and `alchemy deploy` | Bun |
-| Vite dev server and build | Bun |
-| `bun test` | Bun |
-| Bend 2 proof checks | The `bend` CLI, which runs on Bun |
-| Playwright | Bun |
-| oxlint, oxfmt, ast-grep | Native binaries, no JavaScript runtime |
-| The Worker and the objects | workerd |
+| Task                                    | Runs on                                |
+| --------------------------------------- | -------------------------------------- |
+| `bun install`, workspaces, the lockfile | Bun                                    |
+| Root scripts such as `bun run dev`      | Bun                                    |
+| `alchemy dev` and `alchemy deploy`      | Bun                                    |
+| Vite dev server and build               | Bun                                    |
+| `bun test`                              | Bun                                    |
+| Bend 2 proof checks                     | The `bend` CLI, which runs on Bun      |
+| Playwright                              | Bun                                    |
+| oxlint, oxfmt, ast-grep                 | Native binaries, no JavaScript runtime |
+| The Worker and the objects              | workerd                                |
 
 `flake.nix` gives every machine the same tools: Bun, Bend 2, ast-grep and the Playwright browsers, from one pinned nixpkgs revision. `nix develop` opens the shell. With direnv, the shell opens when you enter the folder. CI uses the same flake, so CI and your machine run the same versions.
 
@@ -188,11 +191,11 @@ Machines without Nix can install Bun and Bend 2 by hand, at the versions in `pac
 
 The repo has no unit test framework such as Vitest. Correctness comes from three layers, and each one covers what the layer above cannot reach.
 
-| Layer | Tool | What it covers | What it cannot cover |
-|---|---|---|---|
-| Proofs | Bend 2 | The rules: every law that must hold for every board and every turn | Anything outside the engine: sockets, storage, alarms, the UI |
-| Handler checks | `bun test` | The Worker and object handlers, with in-memory services and `TestClock` | The real Cloudflare bindings |
-| End-to-end tests | Playwright on Bun | Full matches through `alchemy dev`: real workerd, real Durable Objects, local D1 | Rare rule cases, which the proofs already cover |
+| Layer            | Tool              | What it covers                                                                   | What it cannot cover                                          |
+| ---------------- | ----------------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| Proofs           | Bend 2            | The rules: every law that must hold for every board and every turn               | Anything outside the engine: sockets, storage, alarms, the UI |
+| Handler checks   | `bun test`        | The Worker and object handlers, with in-memory services and `TestClock`          | The real Cloudflare bindings                                  |
+| End-to-end tests | Playwright on Bun | Full matches through `alchemy dev`: real workerd, real Durable Objects, local D1 | Rare rule cases, which the proofs already cover               |
 
 ### Proofs with Bend 2
 
@@ -202,10 +205,10 @@ The laws to prove are in [the system reference](system-reference.md#laws-to-prov
 
 There are two ways to connect the proofs to the engine that players run:
 
-| Option | How it works | For | Against |
-|---|---|---|---|
-| A model next to the TypeScript engine | `verification/` holds a Bend 2 model of the rules with the proofs. `packages/engine` stays TypeScript. | The engine stays plain TypeScript, which the client, the Room and a later bot import directly. | The model and the TypeScript can drift apart. Every engine change needs the same change in the model. |
-| The engine written in Bend 2 | `packages/engine` is Bend 2 source, compiled to JavaScript with TypeScript types for the rest of the repo. | The proofs cover the code that players run. Nothing can drift. | Bend 2 is new: its errors are terse, and it has no debugger. The generated JavaScript must be fast enough for hints on every tap. |
+| Option                                | How it works                                                                                               | For                                                                                            | Against                                                                                                                           |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| A model next to the TypeScript engine | `verification/` holds a Bend 2 model of the rules with the proofs. `packages/engine` stays TypeScript.     | The engine stays plain TypeScript, which the client, the Room and a later bot import directly. | The model and the TypeScript can drift apart. Every engine change needs the same change in the model.                             |
+| The engine written in Bend 2          | `packages/engine` is Bend 2 source, compiled to JavaScript with TypeScript types for the rest of the repo. | The proofs cover the code that players run. Nothing can drift.                                 | Bend 2 is new: its errors are terse, and it has no debugger. The generated JavaScript must be fast enough for hints on every tap. |
 
 This choice is [an open question](system-design.md#open-questions). Make it before the engine grows past the board and the basic moves, because moving the engine to the other option later means a rewrite.
 
@@ -221,7 +224,7 @@ Playwright opens two browser contexts, signs in two players with the dev sign-in
 
 oxlint checks the code, and oxfmt formats it. Both are native binaries from the oxc project, so they finish in milliseconds and need no JavaScript runtime.
 
-- oxlint runs its TypeScript, React and import rules. Its rule list is in `.oxlintrc.json`.
+- oxlint runs its TypeScript, React and import plugins, with the correctness rules set to error. Its plugins and categories are in `.oxlintrc.json`.
 - oxfmt formats TypeScript, TSX, JSON, CSS and Markdown, with tabs for indentation. Its options are in `.oxfmtrc.json`.
 - The ast-grep rules check Effect patterns that oxlint has no rules for, such as error handling inside an `Effect.gen` body.
 
@@ -231,16 +234,16 @@ oxfmt is still in beta. Pin its exact version, and update it on purpose. A new v
 
 Effect 4 keeps some modules under an unstable import path that may change in minor releases. Import paths can differ between versions, so follow the paths in the pinned version's docs.
 
-| Need | Effect module |
-|---|---|
-| Services, layers, errors | `Effect`, `Layer`, `Context`, `Data` |
-| Message and storage decoding | `Schema` |
-| Worker HTTP routes | The HTTP server modules |
-| D1 queries | `@effect/sql-d1` with the SQL modules |
-| Room SQLite queries | `@effect/sql-sqlite-do` with the SQL modules |
-| Client state | Atoms, with `@effect/atom-react` |
-| Client sockets | The socket modules |
-| Handler checks | `TestClock` and in-memory service layers |
+| Need                         | Effect module                                |
+| ---------------------------- | -------------------------------------------- |
+| Services, layers, errors     | `Effect`, `Layer`, `Context`, `Data`         |
+| Message and storage decoding | `Schema`                                     |
+| Worker HTTP routes           | The HTTP server modules                      |
+| D1 queries                   | `@effect/sql-d1` with the SQL modules        |
+| Room SQLite queries          | `@effect/sql-sqlite-do` with the SQL modules |
+| Client state                 | Atoms, with `@effect/atom-react`             |
+| Client sockets               | The socket modules                           |
+| Handler checks               | `TestClock` and in-memory service layers     |
 
 ## Versions to pin
 

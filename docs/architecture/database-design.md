@@ -91,13 +91,13 @@ erDiagram
   }
 ```
 
-| Table | One row is | Written by | Read by |
-|---|---|---|---|
-| `users` | A player | Worker, at the first sign-in | Worker, for the lobby and the User object's profile |
-| `accounts` | One sign-in method for a user, such as GitHub | Worker, at sign-in | Worker, at sign-in |
-| `sessions` | One signed-in browser | Worker, at sign-in and sign-out | Worker, on every request and socket upgrade |
-| `matches` | One finished match | Room, when the match ends | Worker, for history |
-| `match_players` | One player's part in one finished match | Room, when the match ends | Worker, for history |
+| Table           | One row is                                    | Written by                      | Read by                                             |
+| --------------- | --------------------------------------------- | ------------------------------- | --------------------------------------------------- |
+| `users`         | A player                                      | Worker, at the first sign-in    | Worker, for the lobby and the User object's profile |
+| `accounts`      | One sign-in method for a user, such as GitHub | Worker, at sign-in              | Worker, at sign-in                                  |
+| `sessions`      | One signed-in browser                         | Worker, at sign-in and sign-out | Worker, on every request and socket upgrade         |
+| `matches`       | One finished match                            | Room, when the match ends       | Worker, for history                                 |
+| `match_players` | One player's part in one finished match       | Room, when the match ends       | Worker, for history                                 |
 
 One user can link both Google and GitHub, so `accounts` is a separate table. The schema allows it from the start, even though linking a second provider comes later.
 
@@ -168,18 +168,18 @@ CREATE INDEX match_players_by_user ON match_players(user_id, ended_at DESC);
 
 Every query the app runs is listed here, with the index it uses. A new query needs a row in this table and, if no index fits, a new migration.
 
-| Query | When | SQL shape | Index |
-|---|---|---|---|
-| Find a session | Every request and socket upgrade | `SELECT user_id, expires_at FROM sessions WHERE token_hash = ?` | Primary key |
-| Extend a session | When fewer than 7 days are left | `UPDATE sessions SET expires_at = ? WHERE token_hash = ?` | Primary key |
-| Find an account | Sign-in | `SELECT user_id FROM accounts WHERE provider = ? AND provider_user_id = ?` | Primary key |
-| Create a user and account | First sign-in | Two `INSERT`s in one `batch` | |
-| Create a session | Sign-in | `INSERT INTO sessions ...` | |
-| Delete a session | Sign-out | `DELETE FROM sessions WHERE token_hash = ?` | Primary key |
-| Delete expired sessions | Once a day | `DELETE FROM sessions WHERE expires_at < ?` | `sessions_by_expiry` |
-| Load a profile | User object wakes, lobby list | `SELECT display_name, avatar_url FROM users WHERE id = ?` | Primary key |
-| Save a finished match | Match ends | `INSERT OR IGNORE` into `matches`, then two `INSERT OR IGNORE` into `match_players`, in one `batch` | |
-| Load history | History page | See below | `match_players_by_user` |
+| Query                     | When                             | SQL shape                                                                                           | Index                   |
+| ------------------------- | -------------------------------- | --------------------------------------------------------------------------------------------------- | ----------------------- |
+| Find a session            | Every request and socket upgrade | `SELECT user_id, expires_at FROM sessions WHERE token_hash = ?`                                     | Primary key             |
+| Extend a session          | When fewer than 7 days are left  | `UPDATE sessions SET expires_at = ? WHERE token_hash = ?`                                           | Primary key             |
+| Find an account           | Sign-in                          | `SELECT user_id FROM accounts WHERE provider = ? AND provider_user_id = ?`                          | Primary key             |
+| Create a user and account | First sign-in                    | Two `INSERT`s in one `batch`                                                                        |                         |
+| Create a session          | Sign-in                          | `INSERT INTO sessions ...`                                                                          |                         |
+| Delete a session          | Sign-out                         | `DELETE FROM sessions WHERE token_hash = ?`                                                         | Primary key             |
+| Delete expired sessions   | Once a day                       | `DELETE FROM sessions WHERE expires_at < ?`                                                         | `sessions_by_expiry`    |
+| Load a profile            | User object wakes, lobby list    | `SELECT display_name, avatar_url FROM users WHERE id = ?`                                           | Primary key             |
+| Save a finished match     | Match ends                       | `INSERT OR IGNORE` into `matches`, then two `INSERT OR IGNORE` into `match_players`, in one `batch` |                         |
+| Load history              | History page                     | See below                                                                                           | `match_players_by_user` |
 
 The history query pages by `ended_at` and `room_id`, not by offset. An offset page shifts when a new match ends while the player scrolls. The cursor is the last row's `ended_at` and `room_id`:
 
@@ -204,22 +204,22 @@ To show the opponent's name, the Worker runs one more query for the opponents on
 
 ### Session lifetime
 
-| Setting | Value |
-|---|---|
-| Session length | 30 days |
-| Extended when | A request arrives with fewer than 7 days left |
-| Expired sessions deleted | Once a day, by a Worker cron trigger |
+| Setting                  | Value                                         |
+| ------------------------ | --------------------------------------------- |
+| Session length           | 30 days                                       |
+| Extended when            | A request arrives with fewer than 7 days left |
+| Expired sessions deleted | Once a day, by a Worker cron trigger          |
 
 A lookup also checks `expires_at`. An expired row that the cron job has not deleted yet still fails the check.
 
 ### Data kept about a user
 
-| Data | Why it is kept | Where |
-|---|---|---|
-| Display name and avatar URL | Shown to opponents and in history | `users` |
-| Email | Account recovery and linking a second provider | `accounts` |
-| Provider user id | To find the account at sign-in | `accounts` |
-| Match results | History | `matches`, `match_players` |
+| Data                        | Why it is kept                                 | Where                      |
+| --------------------------- | ---------------------------------------------- | -------------------------- |
+| Display name and avatar URL | Shown to opponents and in history              | `users`                    |
+| Email                       | Account recovery and linking a second provider | `accounts`                 |
+| Provider user id            | To find the account at sign-in                 | `accounts`                 |
+| Match results               | History                                        | `matches`, `match_players` |
 
 Deleting a user deletes their accounts, sessions and `match_players` rows through `ON DELETE CASCADE`. Their opponents' history keeps the `matches` row and shows the deleted player as "Deleted player".
 
@@ -280,20 +280,20 @@ The Room reads the alarm time with `SELECT MIN(at) FROM deadlines`. When the mat
 
 The User object stores a few keys in its key-value storage. No query needs more than one key.
 
-| Key | Value |
-|---|---|
-| `status` | `{ status: UserStatus, roomId?: RoomId, inviteId?: InviteId }` |
-| `invitesOut` | A list of `{ inviteId, to, setup, status, expiresAt }` |
-| `invitesIn` | A list of `{ inviteId, from, expiresAt }` |
-| `profile` | `{ name, avatarUrl }`, copied from D1 and refreshed at each sign-in |
-| `deadlines` | A list of `{ inviteId, at }` for invite expiry |
+| Key          | Value                                                               |
+| ------------ | ------------------------------------------------------------------- |
+| `status`     | `{ status: UserStatus, roomId?: RoomId, inviteId?: InviteId }`      |
+| `invitesOut` | A list of `{ inviteId, to, setup, status, expiresAt }`              |
+| `invitesIn`  | A list of `{ inviteId, from, expiresAt }`                           |
+| `profile`    | `{ name, avatarUrl }`, copied from D1 and refreshed at each sign-in |
+| `deadlines`  | A list of `{ inviteId, at }` for invite expiry                      |
 
 Closed invites are removed from `invitesOut` and `invitesIn` after 1 hour. A User object never grows past a few kilobytes.
 
 ## Matchmaker storage
 
-| Key | Value |
-|---|---|
+| Key       | Value                                     |
+| --------- | ----------------------------------------- |
 | `waiting` | An ordered list of `{ userId, joinedAt }` |
 
 A user appears in the list at most once. `join` does nothing for a user who is already in it.
@@ -313,8 +313,8 @@ Every read from D1 or from object storage goes through a Schema for that row or 
 
 These come with later features. They are listed so that today's tables leave room for them.
 
-| Table | Feature |
-|---|---|
-| `ratings(user_id, mode, rating, games, updated_at)` | Ratings, one row for each user and mode |
-| `invite_links(code, user_id, setup, expires_at)` | Invite links, if that option is chosen in [the open questions](system-design.md#open-questions) |
-| Replays in R2 | Full move lists as JSON, keyed by `room_id` |
+| Table                                               | Feature                                                                                         |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `ratings(user_id, mode, rating, games, updated_at)` | Ratings, one row for each user and mode                                                         |
+| `invite_links(code, user_id, setup, expires_at)`    | Invite links, if that option is chosen in [the open questions](system-design.md#open-questions) |
+| Replays in R2                                       | Full move lists as JSON, keyed by `room_id`                                                     |
