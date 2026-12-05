@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
-import { applyTurn, customRules, initialState, legalTurns } from "../src/index"
-import type { GameState, PointId, RulesConfig } from "../src/index"
+import { applyTurn, claimDam, customRules, initialState, legalTurns } from "../src/index"
+import type { GameState, PointId, RulesConfig, Seat } from "../src/index"
 import { has, path, position, reason, turnOf } from "./helpers"
 
 describe("Moving", () => {
@@ -254,6 +254,7 @@ describe("legalTurns and applyTurn agree", () => {
 		JSON.stringify({ ...st, board: [...st.board], positions: [...st.positions] })
 	const configs: Partial<RulesConfig>[] = [
 		{},
+		{ damPenalty: 1 },
 		{ mustCapture: true },
 		{ backwardMove: true },
 		{ mustContinueJump: false, backwardMove: true },
@@ -264,6 +265,9 @@ describe("legalTurns and applyTurn agree", () => {
 	test("applyTurn accepts every legal turn on 1,000 random reachable positions", () => {
 		const random = prng(20)
 		let seen = 0
+		let claims = 0
+		const stonesOf = (st: GameState, seat: Seat) =>
+			[...st.board].filter(([, stone]) => stone.seat === seat)
 		const kingTurns = { oddSteps: 0, flying: 0, none: 0 }
 		for (const mode of [16, 10] as const) {
 			for (const config of configs) {
@@ -271,6 +275,21 @@ describe("legalTurns and applyTurn agree", () => {
 				while (positions < 130) {
 					let state = initialState(customRules({ ...config, mode }), "A")
 					for (let ply = 0; ply < 80; ply++) {
+						const dam = state.pendingDam
+						if (dam && random() < 0.5) {
+							// deterministic pick: the first stones of the player who missed, in board order
+							const points = stonesOf(state, dam.against)
+								.slice(0, dam.count)
+								.map(([point]) => point)
+							const claimed = claimDam(state, state.turn, points)
+							if (!claimed.ok) throw new Error(claimed.error.reason)
+							expect(stonesOf(claimed.value, dam.against).length).toBe(
+								stonesOf(state, dam.against).length - dam.count,
+							)
+							expect(claimed.value.pendingDam).toBeNull()
+							state = claimed.value
+							claims++
+						}
 						const turns = legalTurns(state)
 						if (turns.length === 0) break
 						expect(new Set(turns.map((t) => t.path.join(" "))).size).toBe(turns.length)
@@ -282,6 +301,17 @@ describe("legalTurns and applyTurn agree", () => {
 							if (r.ok) {
 								const count = (st: GameState) => st.board.size
 								expect(count(r.value.state)).toBe(count(state) - r.value.captured.length)
+								for (const seat of ["A", "B"] as const) {
+									expect(stonesOf(r.value.state, seat).length).toBeLessThanOrEqual(
+										stonesOf(state, seat).length,
+									)
+								}
+								const next = r.value.state.pendingDam
+								expect(next === null || next.against === state.turn).toBe(true)
+								// DAM is on when damPenalty > 0 and mustCapture is false
+								expect(r.value.state.pendingDam !== null).toBe(
+									r.value.missedCapture && state.rules.damPenalty > 0 && !state.rules.mustCapture,
+								)
 							}
 						}
 						positions++
@@ -298,6 +328,7 @@ describe("legalTurns and applyTurn agree", () => {
 			}
 		}
 		expect(seen).toBeGreaterThanOrEqual(1000)
+		expect(claims).toBeGreaterThan(0)
 		expect(kingTurns.oddSteps).toBeGreaterThan(0)
 		expect(kingTurns.flying).toBeGreaterThan(0)
 	})

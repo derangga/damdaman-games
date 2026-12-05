@@ -2,6 +2,7 @@ import { board, pointId, yOf } from "./board"
 import type { Mode, PointId, Seat } from "./board"
 import { fail, ok } from "./result"
 import type { Result } from "./result"
+import { damOn } from "./dam"
 import type { GameState, Stone } from "./setup"
 
 export type Turn = { seat: Seat; path: ReadonlyArray<PointId> } // 2 or more points
@@ -112,6 +113,12 @@ const candidates = (state: GameState): Candidate[] => {
 	return state.rules.mustCapture && captures.length > 0 ? captures : [...captures, ...plain]
 }
 
+/** Whether the player to move has any capture, whatever the rules let them play. */
+const hasCapture = (state: GameState) =>
+	[...state.board].some(
+		([from, stone]) => stone.seat === state.turn && capturePaths(state, from, stone).length > 0,
+	)
+
 export const legalTurns = (state: GameState): ReadonlyArray<Turn> =>
 	candidates(state).map(({ path }) => ({ seat: state.turn, path }))
 
@@ -164,19 +171,29 @@ const play = (state: GameState, { stone, path, captured }: Candidate): TurnOutco
 	const stones = new Map(state.board)
 	for (const id of [...path.slice(0, 1), ...captured]) stones.delete(id)
 	for (const to of path.slice(-1)) stones.set(to, promoted ? { ...stone, king: true } : stone)
+	// A missed capture is none taken, or a jump stopped with the same stone able to jump on.
+	const missed =
+		captured.length === 0
+			? hasCapture(state)
+			: last !== undefined && jumps(state, path[0] ?? last, last, captured).length > 0
+	// Any turn clears the opponent's chance to claim, so pendingDam is only ever the mover's own miss.
+	const left = [...stones.values()].filter((s) => s.seat === state.turn).length
 	return {
 		state: {
 			...state,
 			board: stones,
 			turn: other(state.turn),
-			// #22: clear or set pendingDam here.
+			pendingDam:
+				missed && damOn(state.rules)
+					? { against: state.turn, count: Math.min(state.rules.damPenalty, left) }
+					: null,
 			quietMoves: captured.length > 0 ? 0 : state.quietMoves + 1,
 			// #23: record the new position in `positions`.
 			ply: state.ply + 1,
 		},
 		captured,
 		promoted,
-		missedCapture: false, // #22
+		missedCapture: missed,
 	}
 }
 
