@@ -306,15 +306,25 @@ Calls between objects are not decoded again. Both sides ship in the same deploym
 ### Renderer interface
 
 ```ts
+// The renderer imports nothing from the workspace, so it has its own types. They match the engine's by shape.
+type PointId = string // "x,y" on the board grid
+type Seat = "A" | "B"
+type BoardTheme = "toy"
+type StoneStyle = "glossy" | "paper" | "random"
+type BoardData = { points: ReadonlyArray<PointId>; lines: ReadonlyArray<ReadonlyArray<PointId>> } // the engine's board(mode) fits
+type StoneInstance = { point: PointId; seat: Seat; king: boolean }
+type AnimStep = { path: ReadonlyArray<PointId>; captured: ReadonlyArray<PointId> } // one move: the stone at path[0] ends on the last point
+
 interface Renderer {
 	init(canvas: HTMLCanvasElement | OffscreenCanvas): Promise<void>
+	setBoard(board: BoardData): void // the drawing fits the bounding box of the points, so mode 10 has no triangles
 	setBoardTheme(theme: BoardTheme): void
 	setStoneStyle(style: StoneStyle): void
 	setOrientation(you: Seat): void // the player's side is always at the bottom
 	updateStones(stones: ReadonlyArray<StoneInstance>): void
 	showPath(path: ReadonlyArray<PointId>, hints: ReadonlyArray<PointId>): void
 	animate(steps: ReadonlyArray<AnimStep>): Promise<void>
-	pick(x: number, y: number): PointId | null
+	pick(x: number, y: number): PointId | null // CSS pixels from the canvas's top left; null when no point is within half a step
 	dispose(): void
 }
 ```

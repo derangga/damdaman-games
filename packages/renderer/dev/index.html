@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>Renderer dev page</title>
+		<style>
+			body {
+				margin: 0;
+				background: #1e66e0;
+				font-family: system-ui, sans-serif;
+				color: #fff;
+			}
+			main {
+				display: flex;
+				flex-wrap: wrap;
+				justify-content: center;
+				gap: 16px;
+				padding: 16px;
+			}
+			figure {
+				margin: 0;
+				flex: 1 1 340px;
+				max-width: 460px;
+			}
+			canvas {
+				width: 100%;
+				aspect-ratio: 374 / 662;
+				display: block;
+			}
+			canvas.small {
+				aspect-ratio: 374 / 500;
+			}
+		</style>
+	</head>
+	<body>
+		<main>
+			<figure>
+				<canvas id="b16"></canvas>
+				<figcaption>37 points, you are B (unflipped)</figcaption>
+			</figure>
+			<figure>
+				<canvas id="b10" class="small"></canvas>
+				<figcaption>25 points, you are A (flipped)</figcaption>
+			</figure>
+		</main>
+		<script type="module" src="/main.js"></script>
+	</body>
+</html>
