@@ -2,7 +2,7 @@ import { legalTurns, outcome } from "@damdaman/engine"
 import type { PointId } from "@damdaman/engine"
 import { Atom } from "effect/reactivity"
 import type { AtomRegistry } from "effect/reactivity"
-import type { AnimStep, MatchEvent, MatchSource, MatchView, Rejection } from "./types"
+import type { AnimStep, Connection, MatchEvent, MatchSource, MatchView, Rejection } from "./types"
 
 /** What only this client knows. `path` includes the start point. */
 export type Local = {
@@ -17,6 +17,8 @@ const emptyLocal: Local = { path: [], queue: [], rejection: null, pending: false
 /** The last view from the source. Only source events change it. */
 export const serverAtom = Atom.keepAlive(Atom.make<MatchView | null>(null))
 export const localAtom = Atom.keepAlive(Atom.make<Local>(emptyLocal))
+/** The room socket's state. Local play stays live. */
+export const connectionAtom = Atom.keepAlive(Atom.make<Connection>({ kind: "live" }))
 /**
  * The view the board has finished showing: the server view, held back while the queue animates.
  * The cards, the clock and the result follow this one, so nothing is told before the board has played it.
@@ -106,14 +108,22 @@ export const connectMatch = (registry: AtomRegistry.AtomRegistry, source: MatchS
 					pending: false,
 				}))
 				break
+			case "updated": // the path and the queue stay; the settled view follows now unless the queue is still playing
+				registry.set(serverAtom, event.view)
+				if (registry.get(localAtom).queue.length === 0) registry.set(settledAtom, event.view)
+				break
 			case "rejected": // the path stays, so the player can fix it
 				setLocal((local) => ({ ...local, rejection: event.error, pending: false }))
+				break
+			case "connection":
+				registry.set(connectionAtom, event.state)
 				break
 		}
 	}
 	registry.set(serverAtom, null)
 	registry.set(settledAtom, null)
 	registry.set(localAtom, emptyLocal)
+	registry.set(connectionAtom, { kind: "live" })
 	const unsubscribe = source.subscribe(onEvent)
 
 	const setPath = (path: ReadonlyArray<PointId>) =>

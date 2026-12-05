@@ -11,6 +11,24 @@ import RoomLive, { Room } from "./objects/room.ts"
 import { layerD1 } from "./services/db-d1.ts"
 import { RoomNs, RpcFailed } from "./services/room-ns.ts"
 
+/** The Room namespace as the Worker's routes use it. A fresh room id cannot clash with an earlier match, so `InitConflict` is a bug and dies. */
+const roomNs = (rooms: Effect.Success<typeof Room>): RoomNs["Service"] => ({
+	init: (roomId, setup, seats, firstSeat) =>
+		rooms
+			.getByName(roomId)
+			.init(setup, seats, firstSeat)
+			.pipe(
+				Effect.catchTag("InitConflict", Effect.die),
+				Effect.mapError((error) => new RpcFailed({ roomId, message: String(error) })),
+			),
+	// The Room is addressed by name, and the name is the room id.
+	fetch: (roomId, request) =>
+		rooms
+			.getByName(roomId)
+			.fetch(request)
+			.pipe(Effect.mapError((error) => new RpcFailed({ roomId, message: String(error) }))),
+})
+
 export default class Worker extends Cloudflare.Worker<Worker>()(
 	"Worker",
 	{
@@ -27,16 +45,7 @@ export default class Worker extends Cloudflare.Worker<Worker>()(
 				Layer.mergeAll(
 					// `raw` only reads the Worker env. Its RuntimeContext requirement is a type artifact, so the cast is safe.
 					layerD1(d1.raw as Effect.Effect<D1Database>),
-					// The Room is addressed by name, and the name is the room id.
-					Layer.succeed(RoomNs, {
-						fetch: (roomId, request) =>
-							rooms
-								.getByName(roomId)
-								.fetch(request)
-								.pipe(
-									Effect.mapError((error) => new RpcFailed({ roomId, message: String(error) })),
-								),
-					}),
+					Layer.succeed(RoomNs, roomNs(rooms)),
 					SecureRandom.layerWebCrypto,
 					Digest.layerWebCrypto,
 				),

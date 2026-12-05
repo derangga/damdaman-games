@@ -70,11 +70,12 @@ export const messages = (socket: FakeSocket) =>
 /** `Profiles` from a map. The first `failFirst` loads fail like D1 would. */
 export const memoryProfiles = (
 	users: Readonly<Record<string, Profile>>,
-	options: { failFirst?: number } = {},
+	options: { failFirst?: number; during?: () => Promise<unknown> } = {},
 ) => {
 	let failures = options.failFirst ?? 0
 	const loads: UserId[] = []
 	const layer = Layer.succeed(Profiles, {
+		// `during` runs while the load waits, like the events a Durable Object handles during a D1 call.
 		load: (userId) =>
 			Effect.suspend(() => {
 				loads.push(userId)
@@ -82,7 +83,7 @@ export const memoryProfiles = (
 				return failures-- > 0 || profile === undefined
 					? Effect.fail(new D1Failed({ message: "D1 is down" }))
 					: Effect.succeed(profile)
-			}),
+			}).pipe(Effect.tap(() => (options.during ? Effect.promise(options.during) : Effect.void))),
 	})
 	return { layer, loads }
 }
@@ -117,10 +118,15 @@ const names: Record<string, Profile> = {
  * One Room over in-memory services. `build()` is the object's constructor, so calling it again over the same
  * SQLite is a wake from hibernation. Sockets and clock outlive the build, like the runtime's do.
  */
-export const roomHarness = (options: { failProfiles?: number } = {}) => {
+export const roomHarness = (
+	options: { failProfiles?: number; duringProfileLoad?: () => Promise<unknown> } = {},
+) => {
 	const sql = memoryRoomSql()
 	const sockets = fakeSockets()
-	const profiles = memoryProfiles(names, { failFirst: options.failProfiles })
+	const profiles = memoryProfiles(names, {
+		failFirst: options.failProfiles,
+		during: options.duringProfileLoad,
+	})
 	const clock = testClock(1_700_000_000_000)
 	const services = Layer.mergeAll(layerSql(sql.runner), sockets.layer, profiles.layer)
 	const run = <A, E>(effect: Effect.Effect<A, E>) =>
@@ -156,18 +162,29 @@ export const roomHarness = (options: { failProfiles?: number } = {}) => {
 	return { ...sql, sockets, profiles, clock, build }
 }
 
-/** `RoomNs` that records the room id and the `x-user-id` it was given, and answers 200. The first `failFirst` calls fail with `RpcFailed`. */
+/**
+ * `RoomNs` that records the room id and the `x-user-id` of each `fetch`, and the arguments of each `init`.
+ * `fetch` answers 200. The first `failFirst` calls of either kind fail with `RpcFailed`.
+ */
 export const fakeRoomNs = (options: { failFirst?: number } = {}) => {
 	let failures = options.failFirst ?? 0
 	const calls: { roomId: RoomId; userId: string | undefined }[] = []
+	const inits: { roomId: RoomId; setup: MatchSetup; seats: Seats; firstSeat: Seat }[] = []
+	const down = (roomId: RoomId) =>
+		failures-- > 0
+			? Effect.fail(new RpcFailed({ roomId, message: "the Room did not answer" }))
+			: undefined
 	const layer = Layer.succeed(RoomNs, {
 		fetch: (roomId, request) =>
 			Effect.suspend(() => {
 				calls.push({ roomId, userId: request.headers["x-user-id"] })
-				return failures-- > 0
-					? Effect.fail(new RpcFailed({ roomId, message: "the Room did not answer" }))
-					: Effect.succeed(HttpServerResponse.text("room"))
+				return down(roomId) ?? Effect.succeed(HttpServerResponse.text("room"))
+			}),
+		init: (roomId, setup, seats, firstSeat) =>
+			Effect.suspend(() => {
+				inits.push({ roomId, setup, seats, firstSeat })
+				return down(roomId) ?? Effect.void
 			}),
 	})
-	return { calls, layer }
+	return { calls, inits, layer }
 }

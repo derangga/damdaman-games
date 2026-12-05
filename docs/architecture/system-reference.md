@@ -280,10 +280,12 @@ Outside data is decoded with `Schema` where it enters. Inside the system, the ty
 | Provider token and profile responses  | `GoogleToken`, `GoogleUser`, `GitHubUser`, `GitHubEmails` | `OAuthFailed` with step `profile`                                                                                                         |
 | HTTP query parameters                 | `RoomId`, `HistoryCursor`                                 | 400                                                                                                                                       |
 | Dev sign-in body (local only)         | `DevSignInBody`                                           | 400                                                                                                                                       |
+| Dev match body (local only)           | `DevMatchBody`                                            | 400                                                                                                                                       |
 | Session cookie on a request           | `SessionToken`                                            | `NotSignedIn`, 401                                                                                                                        |
 | D1 rows                               | One row schema for each query                             | Die                                                                                                                                       |
 | Durable Object storage JSON           | `GameState`, `MatchSetup`                                 | Die                                                                                                                                       |
 | Server message on the client          | `ServerMsg`                                               | Log it, then send `room:sync`                                                                                                             |
+| Dev match response on the client      | `{ roomId: RoomId }`                                      | The dev panel shows that the match could not start                                                                                        |
 | `localStorage` settings on the client | `Settings`                                                | Use the default settings                                                                                                                  |
 
 Calls between objects are not decoded again. Both sides ship in the same deployment, and TypeScript checks the call.
@@ -341,11 +343,28 @@ interface Renderer {
 | WebGL2                                         | 6     |
 | WebGPU, in a Web Worker with `OffscreenCanvas` | 7     |
 
+### Room socket
+
+`net/room-socket.ts` is the store's `MatchSource` over the room socket (`/ws/room?id=`). It decodes each frame with `ServerMsg` and folds it into the store's events. It keeps the `seq` of the last message it applied.
+
+| Message                                       | The client                                                                                                                                                  |
+| --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `room:snapshot`                               | Replaces the view and the `seq`. Always accepted.                                                                                                           |
+| `game:turn_played`, `seq` is last + 1         | Runs the engine's `applyTurn` on its own game and plays the step. It sends `room:sync` if the engine refuses or disagrees on `captured`, `promoted` or DAM. |
+| `game:dam_claimed`, `seq` is last + 1         | Runs `claimDam` and plays the step.                                                                                                                         |
+| `game:draw_offered`, `seq` is last + 1        | Sets `drawOffer` (an `updated` event: the player's path and the animation queue stay).                                                                      |
+| `room:ended`, `seq` is last + 1               | Sets the status `ended`. A match the engine already finished shows no second event. Another end (resign, agreed draw) is an `updated` event.                |
+| `game:rejected`                               | Passes the error on. A `StaleSeq` whose `expected` is ahead of the client sends `room:sync`.                                                                |
+| `error`                                       | Logged with `console.warn`.                                                                                                                                 |
+| Any other `seq`, or a frame that won't decode | Logs the frame, sends `room:sync`, and ignores every message until the next snapshot.                                                                       |
+
+A turn by the seat that did not offer a draw drops the offer, as the Room does. Presence, rematch and lobby messages are ignored until the phases that send them. The socket also tells the store its connection state: `live`, `reconnecting`, or `closed` for good (4001 replaced, 4003 no seat, or the 60 s window passed). The retry schedule and the 60 s window reset on a socket's first snapshot, not when it opens: the Room may accept a socket and close it with 1011. A tab that becomes visible sends `room:sync` on an open socket and reconnects at once on a closed one.
+
 ### Resources and cleanup
 
 | Resource              | Kind                                                                | Cleanup                                                                     |
 | --------------------- | ------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| Room socket messages  | Stream of decoded `ServerMsg`                                       | Closes when the match screen closes                                         |
+| Room socket messages  | Decoded `ServerMsg`, folded into `MatchEvent`s for its listeners    | Closes when the match screen closes                                         |
 | Lobby socket messages | Stream of decoded `ServerMsg`                                       | Closes at sign-out                                                          |
 | Reconnect             | Retry after 0.5, 1, 2, then every 4 s, until the 60 s window passes | Stops with its socket                                                       |
 | Turn clock display    | `requestAnimationFrame` loop                                        | Stops when the match screen closes                                          |

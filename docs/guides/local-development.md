@@ -96,7 +96,7 @@ Two ways to sign in work locally.
 
 Set `DEV_AUTH=true` in `.env`. The landing page then shows a dev sign-in form that takes any display name. It calls `POST /auth/dev`, which creates a new user (with no account row) and a session the same way as a real sign-in, then sets the session cookie. `GET /api/me` returns the signed-in user's `userId`, `name` and `avatarUrl`, or 401. Signing in twice with one name makes two users.
 
-`alchemy deploy` loads `.env` for every stage, so `DEV_AUTH` alone does not open the route. The Worker registers `/auth/dev` only when `DEV_AUTH` is `true` and the stack runs under `alchemy dev` (Alchemy's `ALCHEMY_DEV`). A deployed stage has no such route even with `DEV_AUTH=true` in `.env`. A test in `apps/worker/test` checks that the routes built for a deployed stage answer `POST /auth/dev` with 404. The form itself shows only under Vite's dev server (`import.meta.env.DEV`).
+`alchemy deploy` loads `.env` for every stage, so `DEV_AUTH` alone does not open the route. The Worker registers `/auth/dev` and `/api/dev/match` only when `DEV_AUTH` is `true` and the stack runs under `alchemy dev` (Alchemy's `ALCHEMY_DEV`). A deployed stage has no such route even with `DEV_AUTH=true` in `.env`. A test in `apps/worker/test` checks that the routes built for a deployed stage answer `POST /auth/dev` and `POST /api/dev/match` with 404. The form itself shows only under Vite's dev server (`import.meta.env.DEV`).
 
 ### Real Google and GitHub sign-in
 
@@ -111,15 +111,16 @@ Put the client IDs and secrets in `.env`. Never use the production OAuth apps lo
 
 ## Play a match with two players
 
-Each player needs their own session cookie, so use two separate browser sessions:
+Each player needs their own session cookie, so use two separate browser sessions. The Matchmaker comes in Phase 4, so until then a dev match starts from the landing page's dev panel (`DEV_AUTH=true` and `bun run dev`):
 
-1. Open `http://localhost:5173` in a normal window and sign in as `alice`.
-2. Open the same address in a private window, or in a second browser profile, and sign in as `budi`.
-3. In both windows, pick the same preset and press Play. The Matchmaker pairs them.
+1. Open `http://localhost:5173` in a normal window and sign in as `alice`. The panel shows alice's user id with a Copy button.
+2. Open the same address in a private window, or in a second browser profile, and sign in as `budi`. Copy budi's user id.
+3. In alice's window, paste budi's id under "Opponent's user id" and press "Start a dev match". The window goes to `/match?room=rm_...`: alice plays seat A and moves first.
+4. Open the same `/match?room=rm_...` address in budi's window. Budi plays seat B, and each player sees their own side at the bottom.
 
-To test an invite, send it from `alice` to `budi` in the lobby.
+The panel calls `POST /api/dev/match` with `{ "opponent": "us_..." }`. It makes a new room for the caller (seat A) and the opponent (seat B), klasik with 16 stones, and answers `{ "roomId": "rm_..." }`. The route has the same gate as `/auth/dev`: no `DEV_AUTH` or no local dev means 404. `/match` with no `room` is still the one-screen game, and `bun run dev:web` runs it with no Worker.
 
-To test a disconnect, close the match tab in one window and reopen it within 60 seconds. To test a timeout, let a turn clock run out.
+To test a disconnect, close the match tab in one window and reopen the same address within 60 seconds. The Room sends the same board again as a snapshot. Dropping the connection (for example with the browser's offline mode) retries after 0.5, 1, 2, then every 4 seconds, and a tab that comes back to the foreground sends `room:sync`. A second tab for the same seat closes the first with a message. To test a timeout, let a turn clock run out (Phase 5).
 
 ## Environment variables
 

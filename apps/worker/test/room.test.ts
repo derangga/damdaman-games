@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { initialState, presetRules } from "@damdaman/engine"
+import { initialState, legalTurns, presetRules } from "@damdaman/engine"
 import { Schema } from "effect"
 import { GameState } from "@damdaman/protocol"
 import { BAD_MESSAGE_WINDOW_MS, CLOSE, InitConflict, MAX_BAD_MESSAGES } from "../src/domain/room.ts"
@@ -357,5 +357,33 @@ describe("init", () => {
 		])
 			await expect(attempt()).rejects.toBeInstanceOf(InitConflict)
 		expect(rows()).toEqual(before)
+	})
+})
+
+describe("a snapshot never goes out older than a broadcast", () => {
+	test("a turn that commits while the profiles load is in the snapshot", async () => {
+		let during: () => Promise<unknown> = async () => {}
+		const h = roomHarness({ duringProfileLoad: () => during() })
+		const first = await h.build()
+		await first.init()
+		const a = await first.connect(alice)
+		await first.connect(budi)
+		// A woken Room has an empty profile cache, so the next snapshot waits on "D1".
+		const room = await h.build()
+		const turn = legalTurns(initialState(setup.rules, "A"))[0]!
+		let played = false
+		during = async () => {
+			if (played) return
+			played = true
+			await room.send(a, { _tag: "game:turn", seq: 0, path: turn.path })
+		}
+		await room.send(a, { _tag: "room:sync" })
+
+		const got = messages(a)
+		expect(got.map((msg) => msg._tag).slice(-2)).toEqual(["game:turn_played", "room:snapshot"])
+		const broadcast = got.at(-2)
+		const snapshot = got.at(-1)
+		expect(broadcast).toMatchObject({ seq: 1 })
+		expect(snapshot).toMatchObject({ view: { seq: 1 } })
 	})
 })

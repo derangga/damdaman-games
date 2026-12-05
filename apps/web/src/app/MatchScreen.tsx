@@ -1,5 +1,7 @@
 import type { PointId, Seat } from "@damdaman/engine"
+import { RoomId } from "@damdaman/protocol"
 import { RegistryContext, useAtomValue } from "@effect/atom-react"
+import { Option, Schema } from "effect"
 import { useCallback, useContext, useEffect, useState } from "react"
 import { ActionBar } from "../match/ActionBar"
 import { BoardView } from "../match/BoardView"
@@ -11,6 +13,7 @@ import { GameEndBanner } from "../match/GameEndBanner"
 import { defaultSetup, localSource } from "../match/local-source"
 import {
 	connectMatch,
+	connectionAtom,
 	damLitAtom,
 	localAtom,
 	serverAtom,
@@ -18,17 +21,43 @@ import {
 	settledOutcomeAtom,
 } from "../match/store"
 import type { MatchActions } from "../match/store"
+import type { Connection } from "../match/types"
+import { roomSource } from "../net/room-socket"
 import { PlayerCard } from "../ui/PlayerCard"
 import { Link } from "./Link"
 import "../match/match.css"
 import "./match-screen.css"
 
-/** Seat A sits at the bottom for the whole local match. */
-const BOTTOM: Seat = "A"
-const TOP: Seat = "B"
+/** Seat A sits at the bottom for the whole local match. Online, the player's own seat does. */
+const LOCAL_BOTTOM: Seat = "A"
 
-const Skeleton = () => (
+/** `/match?room=rm_...` is an online match. Without `room` it is the local game. A `room` that is no room id is `"bad"`. */
+const roomOfUrl = (): RoomId | "bad" | null => {
+	const room = new URLSearchParams(window.location.search).get("room")
+	if (room === null) return null
+	return Option.getOrElse(Schema.decodeUnknownOption(RoomId)(room), () => "bad" as const)
+}
+
+const connectionText = (connection: Connection) => {
+	if (connection.kind === "live") return null
+	if (connection.kind === "reconnecting") return "Connection lost. Reconnecting…"
+	switch (connection.why) {
+		case "replaced":
+			return "This match is open in another tab. Close the other tab, then reload this one."
+		case "no_seat":
+			return "You have no seat in this match."
+		case "lost":
+			return "Could not reconnect. Reload the page to try again."
+	}
+}
+
+const Skeleton = ({ notice }: { notice: string | null }) => (
 	<div className="match" aria-busy="true" aria-label="Loading the match">
+		{notice && (
+			<p role="status" style={{ gridArea: "head" }}>
+				{notice} <Link to="landing">‹ Leave</Link>
+			</p>
+		)}
 		<div className="card-slot" data-slot="top">
 			<div className="skeleton card-skeleton" />
 		</div>
@@ -45,11 +74,23 @@ const Skeleton = () => (
 )
 
 /**
- * Two players on one device: the Phase 1 match screen. Owns the match's lifetime.
+ * The match screen: two players on one device, or a match in a Room (`?room=`). Owns the match's lifetime.
  * The board and the buttons follow the server view. The cards, the clock and the result follow the settled view,
  * which waits for the animation queue to empty, so the last hop is seen before the banner.
  */
 export const MatchScreen = () => {
+	const [room] = useState(roomOfUrl)
+	return room === "bad" ? (
+		<main>
+			<p role="alert">That is not a match link.</p>
+			<Link to="landing">‹ Leave</Link>
+		</main>
+	) : (
+		<Match room={room} />
+	)
+}
+
+const Match = ({ room }: { room: RoomId | null }) => {
 	const registry = useContext(RegistryContext)
 	const [round, setRound] = useState(0)
 	const [actions, setActions] = useState<MatchActions | null>(null)
@@ -58,20 +99,22 @@ export const MatchScreen = () => {
 	const settled = useAtomValue(settledAtom)
 	const outcome = useAtomValue(settledOutcomeAtom)
 	const damLit = useAtomValue(damLitAtom)
+	const connection = useAtomValue(connectionAtom)
 	const animating = useAtomValue(localAtom).queue.length > 0
 	const clock = useMatchClock(settled, animating)
 	// DAM picking ends when the claim is no longer on offer.
 	const picks = damLit ? marked : null
 
 	useEffect(() => {
-		const connected = connectMatch(registry, localSource(defaultSetup, "A"))
+		const source = room ? roomSource(room) : localSource(defaultSetup, "A")
+		const connected = connectMatch(registry, source)
 		// oxlint-disable-next-line react/set-state-in-effect -- the connection is the external system
 		setActions(connected)
 		return () => {
 			connected.dispose()
 			setActions(null)
 		}
-	}, [registry, round])
+	}, [registry, room, round])
 
 	const onTap = useCallback(
 		(point: PointId) => {
@@ -85,8 +128,11 @@ export const MatchScreen = () => {
 		[actions, view, picks],
 	)
 
-	if (!view || !settled || !actions) return <Skeleton />
+	const notice = connectionText(connection)
+	if (!view || !settled || !actions) return <Skeleton notice={notice} />
 	const { game, seats } = settled
+	const bottom = room ? view.you : LOCAL_BOTTOM
+	const top = bottom === "A" ? "B" : "A"
 	const ended = outcome !== null && outcome.kind !== "ongoing"
 	const card = (seat: Seat, slot: "top" | "bottom") => (
 		<div className="card-slot" data-slot={slot}>
@@ -115,12 +161,20 @@ export const MatchScreen = () => {
 				<Link to="landing">‹ Leave</Link>
 				<div>
 					<h1>Klasik · {view.setup.rules.mode} stones</h1>
-					<p>Two players, one screen · 30 s a turn</p>
+					<p>{room ? "Online" : "Two players, one screen"} · 30 s a turn</p>
+					{notice && <p role="status">{notice}</p>}
 				</div>
 			</header>
-			{card(TOP, "top")}
-			<BoardView key={round} view={view} actions={actions} picks={picks} onTap={onTap} />
-			{card(BOTTOM, "bottom")}
+			{card(top, "top")}
+			<BoardView
+				key={round}
+				view={view}
+				orientation={bottom}
+				actions={actions}
+				picks={picks}
+				onTap={onTap}
+			/>
+			{card(bottom, "bottom")}
 			<div className="match-actions">
 				{ended ? (
 					<GameEndBanner

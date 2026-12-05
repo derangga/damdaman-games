@@ -1,7 +1,8 @@
-import type { RoomId } from "@damdaman/protocol"
+import type { MatchSetup, RoomId, Seat } from "@damdaman/protocol"
 import { Context, type Effect, Schema } from "effect"
 import type * as HttpServerRequest from "effect/http/HttpServerRequest"
 import type * as HttpServerResponse from "effect/http/HttpServerResponse"
+import type { Seats } from "./room-storage.ts"
 
 /** A call to a Durable Object failed: the platform raised an error, or the object did not answer. */
 export class RpcFailed extends Schema.TaggedError<RpcFailed>()("RpcFailed", {
@@ -17,5 +18,12 @@ export class RoomNs extends Context.Service<
 			roomId: RoomId,
 			request: HttpServerRequest.HttpServerRequest,
 		) => Effect.Effect<HttpServerResponse.HttpServerResponse, RpcFailed>
+		/** Sets up a fresh room. `InitConflict` cannot happen for a new id, so the live service dies on it. */
+		readonly init: (
+			roomId: RoomId,
+			setup: MatchSetup,
+			seats: Seats,
+			firstSeat: Seat,
+		) => Effect.Effect<void, RpcFailed>
 	}
 >()("RoomNs") {}

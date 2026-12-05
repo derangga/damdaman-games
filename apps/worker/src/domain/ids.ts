@@ -1,4 +1,4 @@
-import { SessionToken, UserId } from "@damdaman/protocol"
+import { RoomId, SessionToken, UserId } from "@damdaman/protocol"
 import { Effect, Schema } from "effect"
 import { Digest, SecureRandom } from "effect/crypto"
 import * as Base64Url from "effect/encoding/Base64Url"
@@ -26,6 +26,12 @@ export const base32 = (bytes: Uint8Array): string => {
 export const newUserId = Effect.gen(function* () {
 	const random = yield* SecureRandom.SecureRandom
 	return Schema.decodeUnknownSync(UserId)(`us_${base32(yield* random.randomBytes(16))}`)
+})
+
+/** `rm_` and 16 random bytes: the Room's name. */
+export const newRoomId = Effect.gen(function* () {
+	const random = yield* SecureRandom.SecureRandom
+	return Schema.decodeUnknownSync(RoomId)(`rm_${base32(yield* random.randomBytes(16))}`)
 })
 
 /** 32 random bytes in base64url. The cookie holds this; D1 holds only its hash. */

@@ -1,5 +1,5 @@
 import { board } from "@damdaman/engine"
-import type { PointId } from "@damdaman/engine"
+import type { PointId, Seat } from "@damdaman/engine"
 import { createCanvas2DRenderer } from "@damdaman/renderer"
 import type { AnimStep as RenderStep, Renderer, StoneInstance } from "@damdaman/renderer"
 import { useAtomValue } from "@effect/atom-react"
@@ -20,15 +20,18 @@ const stonesOf = (view: MatchView): StoneInstance[] =>
 
 /**
  * The canvas. It shows the game's stones except while the queue animates: the animation ends on the new position.
- * Local play seats A at the bottom for the whole match: `view.you` follows the player to move there.
+ * `orientation` is the seat at the bottom: A for the whole local match (`view.you` follows the player to move there),
+ * the player's own seat online.
  */
 export const BoardView = ({
 	view,
+	orientation,
 	actions,
 	picks,
 	onTap,
 }: {
 	view: MatchView
+	orientation: Seat
 	actions: MatchActions
 	/** Stones marked while calling DAM. Null when not calling. */
 	picks: ReadonlyArray<PointId> | null
@@ -53,7 +56,6 @@ export const BoardView = ({
 			() => {
 				if (!live) return
 				next.setBoard(board(mode))
-				next.setOrientation("A")
 				next.setStoneStyle("glossy")
 				setRenderer(next)
 			},
@@ -69,6 +71,7 @@ export const BoardView = ({
 	}, [mode])
 
 	useEffect(() => renderer?.setReducedMotion(reduced), [renderer, reduced])
+	useEffect(() => renderer?.setOrientation(orientation), [renderer, orientation])
 
 	const picking = picks !== null
 	// Picks pop with the DAM step, so the stones are put back only when picking ends.

@@ -100,15 +100,20 @@ const init = Effect.fn("room.init")(
 /**
  * `room:snapshot` for one socket: the whole match, from storage. A profile that cannot be read after one retry
  * closes the socket with 1011, and the client reconnects.
+ * The profiles load first, because a D1 call lets other events run, and a turn can commit and broadcast meanwhile.
+ * The state is read after that, with nothing awaited between the read and the send, so the snapshot is never older
+ * than a message this socket has already been sent.
  */
 const sendSnapshot = Effect.fn("room.sendSnapshot")(
 	function* (memory: RoomMemory, socket: Socket, you: Seat) {
 		const sockets = yield* Sockets
-		const { meta, state } = yield* requireRoom
+		// The seats never change after `init`, so they can be read before the profiles.
+		const { meta: seated } = yield* requireRoom
 		const [A, B] = yield* Effect.all([
-			profileOf(memory, meta.seats.A),
-			profileOf(memory, meta.seats.B),
+			profileOf(memory, seated.seats.A),
+			profileOf(memory, seated.seats.B),
 		])
+		const { meta, state } = yield* requireRoom
 		const connected = {
 			A: (yield* sockets.bySeat("A")).length > 0,
 			B: (yield* sockets.bySeat("B")).length > 0,

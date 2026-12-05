@@ -616,6 +616,8 @@ The match screen reads one store with two parts:
 
 The hints come from `Engine.legalTurns(server.game)`, filtered to the paths that start with `local.path`. The Play button is active when `local.path` is a full legal turn. The DAM button lights up on this player's turn when `server.game.pendingDam.against` is the other seat.
 
+The room socket (`net/room-socket.ts`) checks `seq` before anything reaches the store: a message applies only when its `seq` is the last plus one. Any other `seq`, or a frame that fails to decode, sends `room:sync`, and the socket ignores messages until the snapshot comes. The turn itself is applied on the client with the same engine function the Room ran.
+
 When `game:turn_played` arrives, the store updates `server` at once and adds the move to the animation queue. The board plays the queue at the agreed timing: step 200 ms, hop 260 ms, lift 140 ms, land 100 ms. Input stays blocked until the queue is empty, so the picture never falls behind the state.
 
 The renderer sits behind one interface. Canvas 2D implements it in Phase 1, and WebGL2 and WebGPU implement the same interface later. The interface and the list of client resources that need cleanup are in [the system reference](system-reference.md#client). The client's folders are in [the project structure](tech-stack.md#project-structure).

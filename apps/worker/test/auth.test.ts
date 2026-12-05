@@ -7,15 +7,17 @@ import { SESSION_MS } from "../src/domain/auth.ts"
 import { base32, hashToken, newSessionToken, newUserId } from "../src/domain/ids.ts"
 import { makeRoutes } from "../src/http/routes.ts"
 import { memoryDb } from "./db-sqlite.ts"
-import { fakeRoomNs } from "./room-fakes.ts"
+import { budi, fakeRoomNs } from "./room-fakes.ts"
 
 const setup = (options: {
 	devAuth: boolean
 	localDev?: boolean
 	secure?: boolean
 	failFirst?: number
+	failRooms?: number
 }) => {
 	const db = memoryDb({ failFirst: options.failFirst })
+	const rooms = fakeRoomNs({ failFirst: options.failRooms })
 	const routes = makeRoutes({
 		devAuth: options.devAuth,
 		localDev: options.localDev ?? true,
@@ -23,12 +25,7 @@ const setup = (options: {
 		appOrigin: "http://localhost:5173",
 	}).pipe(
 		HttpRouter.provideRequest(
-			Layer.mergeAll(
-				db.layer,
-				fakeRoomNs().layer,
-				SecureRandom.layerWebCrypto,
-				Digest.layerWebCrypto,
-			),
+			Layer.mergeAll(db.layer, rooms.layer, SecureRandom.layerWebCrypto, Digest.layerWebCrypto),
 		),
 	)
 	const { handler } = HttpRouter.toWebHandler(routes, { disableLogger: true })
@@ -42,7 +39,16 @@ const setup = (options: {
 		)
 	return {
 		sqlite: db.sqlite,
+		rooms,
 		post,
+		devMatch: (opponent: string, cookie?: string) =>
+			handler(
+				new Request("http://localhost/api/dev/match", {
+					method: "POST",
+					headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) },
+					body: JSON.stringify({ opponent }),
+				}),
+			),
 		signIn: (name: string) => post(JSON.stringify({ name })),
 		me: (cookie?: string) =>
 			handler(new Request("http://localhost/api/me", cookie ? { headers: { cookie } } : undefined)),
@@ -168,12 +174,29 @@ describe("the /auth/dev gate", () => {
 		expect((await app.me()).status).toBe(401)
 	})
 
+	test("POST /api/dev/match has the same gate: no route on a deployed stage or without DEV_AUTH", async () => {
+		for (const options of [
+			{ devAuth: true, localDev: false },
+			{ devAuth: false, localDev: true },
+		]) {
+			const app = setup(options)
+			expect((await app.devMatch(budi)).status).toBe(404)
+			expect(app.rooms.inits).toHaveLength(0)
+		}
+	})
+
 	test("local dev without DEV_AUTH has no route", async () => {
 		expect((await setup({ devAuth: false, localDev: true }).signIn("alice")).status).toBe(404)
 	})
 
 	test("DEV_AUTH in local dev signs in", async () => {
 		expect((await setup({ devAuth: true, localDev: true }).signIn("alice")).status).toBe(200)
+	})
+
+	test("DEV_AUTH in local dev opens /api/dev/match", async () => {
+		const app = setup({ devAuth: true, localDev: true })
+		const alice = jar(await app.signIn("alice"))
+		expect((await app.devMatch(budi, alice)).status).toBe(200)
 	})
 })
 

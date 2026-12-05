@@ -61,7 +61,7 @@ damdaman-games/
 │   │       ├── tokens.css    design tokens from Phase 0
 │   │       ├── app/          routes and screens: landing, lobby, setup, match, result, history, settings
 │   │       ├── ui/           shared components: Button, PlayerCard, TimerRing, Dialog, Toast
-│   │       ├── net/          lobby and room sockets, decoding, reconnect, seq check
+│   │       ├── net/          lobby and room sockets, decoding, reconnect, seq check (room-socket.ts)
 │   │       ├── match/        the match store: server view, local path, animation queue
 │   │       ├── audio/        Web Audio setup, ZzFX sounds, sound map
 │   │       └── settings/     theme, stone style, volume, saved in localStorage
@@ -69,7 +69,7 @@ damdaman-games/
 │       ├── migrations/       D1 migrations: 0001_init.sql and later
 │       ├── src/
 │       │   ├── index.ts      Worker entry: routes to auth, api and sockets
-│       │   ├── http/         routes.ts, auth.ts, history.ts, socket.ts
+│       │   ├── http/         routes.ts, auth.ts, dev-match.ts, history.ts, socket.ts
 │       │   ├── objects/      user.ts, matchmaker.ts, room.ts
 │       │   ├── services/     db.ts and db-d1.ts (Db), profiles.ts (Profiles), room-storage.ts (RoomStorage), sockets.ts and sockets-do.ts (Sockets), room-ns.ts (RoomNs), History, Alarm, OAuthConfig
 │       │   └── domain/       auth.ts, engine.ts (the Effect wrapper around the engine), ids.ts, room.ts, view.ts
@@ -119,7 +119,8 @@ Each package exports TypeScript source through `exports` in its `package.json`. 
 | ------------------------------------------------------------------ | ---------------------------------------------- |
 | Board, `legalTurns`, `applyTurn`, `claimDam`, `outcome`            | `packages/engine/src`                          |
 | `ClientMsg`, `ServerMsg`, `RulesConfig`, IDs                       | `packages/protocol/src`                        |
-| Route table, and the `/auth/dev` gate                              | `apps/worker/src/http/routes.ts`               |
+| Route table, and the `/auth/dev` and `/api/dev/match` gate         | `apps/worker/src/http/routes.ts`               |
+| Dev match: a room for two user ids, until the Matchmaker           | `apps/worker/src/http/dev-match.ts`            |
 | Sign-in and sessions: HTTP handlers                                | `apps/worker/src/http/auth.ts`                 |
 | Sign-in and sessions: user, session and profile queries            | `apps/worker/src/domain/auth.ts`               |
 | ID, session token and token hash generation                        | `apps/worker/src/domain/ids.ts`                |

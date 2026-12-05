@@ -14,8 +14,9 @@ import {
 	outcomeAtom,
 	selectedAtom,
 	serverAtom,
+	settledAtom,
 } from "../src/match/store"
-import type { MatchSource } from "../src/match/types"
+import type { MatchEvent, MatchSource } from "../src/match/types"
 
 const setupOf = (rules: RulesConfig, preset: PresetName | "custom" = "custom") => ({
 	rules,
@@ -228,5 +229,48 @@ describe("the source", () => {
 		turn.path.forEach((p) => actions.tap(p))
 		actions.play()
 		expect(registry.get(damLitAtom)).toBe(false)
+	})
+})
+
+describe("an updated view", () => {
+	test("a draw offer keeps the half-built path and the animation queue", () => {
+		const registry = AtomRegistry.make()
+		const source = localSource(setupOf(presetRules("klasik", 10)), "A")
+		let emit: (event: MatchEvent) => void = () => {}
+		const actions = connectMatch(registry, {
+			...source,
+			subscribe: (onEvent) => {
+				emit = onEvent
+				return source.subscribe(onEvent)
+			},
+		})
+		const view = registry.get(serverAtom)!
+		const turns = legalTurns(view.game)
+		const turn = turns[0]!
+		// The opponent's hop is still playing, and this player has started a path.
+		emit({
+			_tag: "played",
+			view,
+			step: { kind: "turn", seat: "B", path: turn.path, captured: [], promoted: false },
+		})
+		registry.update(localAtom, (local) => ({ ...local, path: [turn.path[0]!] }))
+		const before = registry.get(localAtom)
+
+		const offered = { ...view, seq: view.seq + 1, drawOffer: "B" as const }
+		emit({ _tag: "updated", view: offered })
+		expect(registry.get(serverAtom)).toBe(offered)
+		expect(registry.get(localAtom)).toEqual(before)
+		expect(registry.get(localAtom).queue).toHaveLength(1)
+		expect(registry.get(localAtom).path).toEqual([turn.path[0]!])
+		expect(registry.get(settledAtom)).toBe(view) // held back while the queue plays
+
+		actions.stepDone()
+		expect(registry.get(settledAtom)).toBe(offered) // follows when the queue drains
+
+		// With nothing animating, the settled view follows at once and the path is still kept.
+		const ended = { ...offered, seq: offered.seq + 1, status: "ended" as const, drawOffer: null }
+		emit({ _tag: "updated", view: ended })
+		expect(registry.get(settledAtom)).toBe(ended)
+		expect(registry.get(localAtom).path).toEqual([turn.path[0]!])
 	})
 })
