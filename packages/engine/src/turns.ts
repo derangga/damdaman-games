@@ -1,5 +1,5 @@
-import { board, yOf } from "./board"
-import type { PointId, Seat } from "./board"
+import { board, pointId, yOf } from "./board"
+import type { Mode, PointId, Seat } from "./board"
 import { fail, ok } from "./result"
 import type { Result } from "./result"
 import type { GameState, Stone } from "./setup"
@@ -32,7 +32,7 @@ const illegal = (reason: IllegalTurn["reason"]) => fail({ reason })
 
 /** Seat A starts at the top, so its forward is increasing y. Sideways is always allowed. */
 const stepAllowed = (state: GameState, from: PointId, to: PointId) => {
-	// #21: kings move by their own rule, not this one.
+	// Normal stones only: kings slide (see kingSlides).
 	const forward = (yOf(to) - yOf(from)) * (state.turn === "A" ? 1 : -1)
 	return state.rules.backwardMove || forward >= 0
 }
@@ -73,13 +73,41 @@ const steps = (state: GameState, from: PointId, stone: Stone): Candidate[] =>
 		.filter((to) => !state.board.has(to) && stepAllowed(state, from, to))
 		.map((to) => ({ stone, path: [from, to], captured: [] }))
 
+/** The points a king reaches from `from` along each line, nearest first, ignoring who stands there. */
+const rays = (mode: Mode, from: PointId) => {
+	const links = board(mode).neighbours
+	return [...(links.get(from) ?? [])].map(([next, beyond]) => {
+		const ray = [next]
+		let prev = next
+		let at = beyond
+		while (at) {
+			ray.push(at)
+			;[prev, at] = [at, links.get(prev)?.get(at) ?? null]
+		}
+		return ray
+	})
+}
+
+/** A king slides over empty points only. `oddSteps` allows 1, 3, 5 or 7 points, `flying` any number. */
+const slideAllowed = (state: GameState, points: number) =>
+	state.rules.king === "flying" || points % 2 === 1
+
+const kingSlides = (state: GameState, from: PointId, stone: Stone): Candidate[] =>
+	rays(state.rules.mode, from).flatMap((ray) => {
+		const free = ray.findIndex((id) => state.board.has(id))
+		return ray
+			.slice(0, free < 0 ? undefined : free)
+			.filter((_, i) => slideAllowed(state, i + 1))
+			.map((to) => ({ stone, path: [from, to], captured: [] }))
+	})
+
 const candidates = (state: GameState): Candidate[] => {
 	const captures: Candidate[] = []
 	const plain: Candidate[] = []
 	for (const [from, stone] of state.board) {
 		if (stone.seat !== state.turn) continue
 		captures.push(...capturePaths(state, from, stone))
-		plain.push(...steps(state, from, stone))
+		plain.push(...(stone.king ? kingSlides(state, from, stone) : steps(state, from, stone)))
 	}
 	return state.rules.mustCapture && captures.length > 0 ? captures : [...captures, ...plain]
 }
@@ -89,11 +117,20 @@ export const legalTurns = (state: GameState): ReadonlyArray<Turn> =>
 
 /**
  * Why a turn that is not legal is not. The reason order is fixed: not_your_turn, bad_path for fewer than 2 points,
- * not_your_stone (both checked in applyTurn), then bad_path, backward_step, must_capture, must_continue_jump here.
+ * not_your_stone (both checked in applyTurn), then bad_path, backward_step, king_step_count, must_capture,
+ * must_continue_jump here. A king slide is bad_path when it passes or lands on an occupied point,
+ * and king_step_count when it is clear but has the wrong number of points.
  */
 const whyIllegal = (state: GameState, path: ReadonlyArray<PointId>): IllegalTurn["reason"] => {
 	const [from, first] = path
 	if (!from || !first) return "bad_path"
+	if (state.board.get(from)?.king && path.length === 2) {
+		const ray = rays(state.rules.mode, from).find((r) => r.includes(first))
+		const points = ray ? ray.indexOf(first) + 1 : 0
+		if (ray && !ray.slice(0, points).some((id) => state.board.has(id))) {
+			return slideAllowed(state, points) ? "must_capture" : "king_step_count"
+		}
+	}
 	if (board(state.rules.mode).neighbours.get(from)?.has(first)) {
 		if (path.length !== 2 || state.board.has(first)) return "bad_path"
 		if (!stepAllowed(state, from, first)) return "backward_step"
@@ -110,10 +147,23 @@ const whyIllegal = (state: GameState, path: ReadonlyArray<PointId>): IllegalTurn
 	return "must_continue_jump" // a clean jump path is only refused when it stops early
 }
 
+/** Where a seat's stones become kings: the apex, or any point on the opponent's back row. */
+const isTarget = (rules: GameState["rules"], seat: Seat, id: PointId) => {
+	if (rules.promotionTarget === "apex") return id === pointId(2, seat === "A" ? 8 : 0)
+	const ys = board(rules.mode).points.map(yOf)
+	return yOf(id) === (seat === "A" ? Math.max(...ys) : Math.min(...ys))
+}
+
 const play = (state: GameState, { stone, path, captured }: Candidate): TurnOutcome => {
+	const last = path[path.length - 1]
+	const promoted =
+		state.rules.king !== "none" &&
+		!stone.king &&
+		last !== undefined &&
+		isTarget(state.rules, state.turn, last)
 	const stones = new Map(state.board)
 	for (const id of [...path.slice(0, 1), ...captured]) stones.delete(id)
-	for (const to of path.slice(-1)) stones.set(to, stone)
+	for (const to of path.slice(-1)) stones.set(to, promoted ? { ...stone, king: true } : stone)
 	return {
 		state: {
 			...state,
@@ -125,7 +175,7 @@ const play = (state: GameState, { stone, path, captured }: Candidate): TurnOutco
 			ply: state.ply + 1,
 		},
 		captured,
-		promoted: false, // #21
+		promoted,
 		missedCapture: false, // #22
 	}
 }

@@ -1,31 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { applyTurn, customRules, initialState, legalTurns } from "../src/index"
-import type { GameState, PointId, RulesConfig, Seat, Turn } from "../src/index"
-
-const id = (s: string) => s as PointId
-const path = (...s: string[]) => s.map(id)
-
-/** A hand-built position on the 16-stone board: the stones of each seat, `turn` to move. */
-const position = (
-	stones: { A?: string[]; B?: string[] },
-	options: Partial<RulesConfig> = {},
-	turn: Seat = "A",
-): GameState => ({
-	...initialState(customRules({ mode: 16, ...options }), turn),
-	board: new Map(
-		(["A", "B"] as const).flatMap((seat) =>
-			(stones[seat] ?? []).map((p) => [id(p), { seat, king: false }] as const),
-		),
-	),
-})
-
-const has = (state: GameState, ...p: string[]) =>
-	legalTurns(state).some((t) => t.path.join(" ") === p.join(" "))
-const turnOf = (seat: Seat, ...p: string[]): Turn => ({ seat, path: path(...p) })
-const reason = (state: GameState, turn: Turn) => {
-	const r = applyTurn(state, turn)
-	return r.ok ? "ok" : r.error.reason
-}
+import type { GameState, PointId, RulesConfig } from "../src/index"
+import { has, path, position, reason, turnOf } from "./helpers"
 
 describe("Moving", () => {
 	test("a stone moves one step forward to an empty point", () => {
@@ -281,11 +257,14 @@ describe("legalTurns and applyTurn agree", () => {
 		{ mustCapture: true },
 		{ backwardMove: true },
 		{ mustContinueJump: false, backwardMove: true },
+		{ promotionTarget: "farRow" },
+		{ promotionTarget: "farRow", king: "flying", backwardMove: true },
 	]
 
 	test("applyTurn accepts every legal turn on 1,000 random reachable positions", () => {
 		const random = prng(20)
 		let seen = 0
+		const kingTurns = { oddSteps: 0, flying: 0, none: 0 }
 		for (const mode of [16, 10] as const) {
 			for (const config of configs) {
 				let positions = 0
@@ -307,6 +286,10 @@ describe("legalTurns and applyTurn agree", () => {
 						}
 						positions++
 						seen++
+						// positions where a king can slide: kings must actually show up under each king rule
+						if (turns.some((t) => state.board.get(t.path[0] as PointId)?.king)) {
+							kingTurns[state.rules.king]++
+						}
 						const pick = results[Math.floor(random() * results.length)]
 						if (!pick?.ok) throw new Error("expected ok")
 						state = pick.value.state
@@ -315,5 +298,7 @@ describe("legalTurns and applyTurn agree", () => {
 			}
 		}
 		expect(seen).toBeGreaterThanOrEqual(1000)
+		expect(kingTurns.oddSteps).toBeGreaterThan(0)
+		expect(kingTurns.flying).toBeGreaterThan(0)
 	})
 })
