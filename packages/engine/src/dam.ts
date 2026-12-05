@@ -1,6 +1,7 @@
 import type { PointId, Seat } from "./board"
 import { fail, ok } from "./result"
 import type { Result } from "./result"
+import { withPosition } from "./setup"
 import type { GameState, RulesConfig } from "./setup"
 
 export type IllegalDam = {
@@ -30,5 +31,5 @@ export const claimDam = (
 	}
 	const stones = new Map(state.board)
 	for (const id of points) stones.delete(id)
-	return ok({ ...state, board: stones, pendingDam: null, quietMoves: 0 })
+	return ok(withPosition({ ...state, board: stones, pendingDam: null, quietMoves: 0 }, true))
 }

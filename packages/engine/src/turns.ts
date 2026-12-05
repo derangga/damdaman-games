@@ -3,6 +3,7 @@ import type { Mode, PointId, Seat } from "./board"
 import { fail, ok } from "./result"
 import type { Result } from "./result"
 import { damOn } from "./dam"
+import { withPosition } from "./setup"
 import type { GameState, Stone } from "./setup"
 
 export type Turn = { seat: Seat; path: ReadonlyArray<PointId> } // 2 or more points
@@ -179,18 +180,20 @@ const play = (state: GameState, { stone, path, captured }: Candidate): TurnOutco
 	// Any turn clears the opponent's chance to claim, so pendingDam is only ever the mover's own miss.
 	const left = [...stones.values()].filter((s) => s.seat === state.turn).length
 	return {
-		state: {
-			...state,
-			board: stones,
-			turn: other(state.turn),
-			pendingDam:
-				missed && damOn(state.rules)
-					? { against: state.turn, count: Math.min(state.rules.damPenalty, left) }
-					: null,
-			quietMoves: captured.length > 0 ? 0 : state.quietMoves + 1,
-			// #23: record the new position in `positions`.
-			ply: state.ply + 1,
-		},
+		state: withPosition(
+			{
+				...state,
+				board: stones,
+				turn: other(state.turn),
+				pendingDam:
+					missed && damOn(state.rules)
+						? { against: state.turn, count: Math.min(state.rules.damPenalty, left) }
+						: null,
+				quietMoves: captured.length > 0 ? 0 : state.quietMoves + 1,
+				ply: state.ply + 1,
+			},
+			captured.length > 0,
+		),
 		captured,
 		promoted,
 		missedCapture: missed,

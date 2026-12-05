@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { customRules, initialState, presetRules, yOf } from "../src/index"
+import { customRules, initialState, positionKey, presetRules, yOf } from "../src/index"
 import type { Mode, PresetName, RulesConfig } from "../src/index"
 
 const base = (mode: Mode): RulesConfig => ({
@@ -66,13 +66,14 @@ describe("initialState", () => {
 
 	test("turn is first, and the counters start at zero", () => {
 		const rules = presetRules("klasik", 16)
-		expect(initialState(rules, "B")).toEqual({
+		const state = initialState(rules, "B")
+		expect(state).toEqual({
 			rules,
 			board: initialState(rules, "A").board,
 			turn: "B",
 			pendingDam: null,
 			quietMoves: 0,
-			positions: new Map(),
+			positions: new Map([[positionKey(state), 1]]),
 			ply: 0,
 		})
 	})

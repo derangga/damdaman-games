@@ -1,4 +1,4 @@
-import { applyTurn, customRules, initialState, legalTurns } from "../src/index"
+import { applyTurn, customRules, initialState, legalTurns, positionKey } from "../src/index"
 import type { GameState, PointId, RulesConfig, Seat, Turn } from "../src/index"
 
 export const id = (s: string) => s as PointId
@@ -9,16 +9,19 @@ export const position = (
 	stones: { A?: string[]; B?: string[] },
 	options: Partial<RulesConfig> = {},
 	turn: Seat = "A",
-): GameState => ({
-	...initialState(customRules(options), turn),
-	board: new Map(
-		(["A", "B"] as const).flatMap((seat) =>
-			(stones[seat] ?? []).map(
-				(p) => [id(p.replace("*", "")), { seat, king: p.endsWith("*") }] as const,
+): GameState => {
+	const state = {
+		...initialState(customRules(options), turn),
+		board: new Map(
+			(["A", "B"] as const).flatMap((seat) =>
+				(stones[seat] ?? []).map(
+					(p) => [id(p.replace("*", "")), { seat, king: p.endsWith("*") }] as const,
+				),
 			),
 		),
-	),
-})
+	}
+	return { ...state, positions: new Map([[positionKey(state), 1]]) }
+}
 
 export const has = (state: GameState, ...p: string[]) =>
 	legalTurns(state).some((t) => t.path.join(" ") === p.join(" "))

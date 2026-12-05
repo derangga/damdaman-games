@@ -53,6 +53,20 @@ const PRESET_CHANGES: Record<PresetName, Partial<RulesConfig>> = {
 export const presetRules = (name: PresetName, mode: Mode): RulesConfig =>
 	customRules({ ...PRESET_CHANGES[name], mode })
 
+/** Equal for equal stones (point, seat, king) with the same player to move. Ignores pendingDam, ply, quietMoves and positions. */
+export const positionKey = (state: GameState) =>
+	`${[...state.board]
+		.map(([id, s]) => `${id}:${s.seat}${s.king ? ":K" : ""}`)
+		.sort()
+		.join(",")}|${state.turn}`
+
+/** Counts the state's position once more. `reset` drops the earlier ones: a capture or DAM removal means they cannot recur. */
+export const withPosition = (state: GameState, reset: boolean): GameState => {
+	const positions = new Map(reset ? [] : state.positions)
+	const key = positionKey(state)
+	return { ...state, positions: positions.set(key, (positions.get(key) ?? 0) + 1) }
+}
+
 /** A fills the rows above y = 4, B the rows below it. Row y = 4 starts empty. */
 export const initialState = (rules: RulesConfig, first: Seat): GameState => {
 	const stones = new Map<PointId, Stone>()
@@ -60,13 +74,16 @@ export const initialState = (rules: RulesConfig, first: Seat): GameState => {
 		const y = yOf(id)
 		if (y !== 4) stones.set(id, { seat: y < 4 ? "A" : "B", king: false })
 	}
-	return {
-		rules,
-		board: stones,
-		turn: first,
-		pendingDam: null,
-		quietMoves: 0,
-		positions: new Map(),
-		ply: 0,
-	}
+	return withPosition(
+		{
+			rules,
+			board: stones,
+			turn: first,
+			pendingDam: null,
+			quietMoves: 0,
+			positions: new Map(),
+			ply: 0,
+		},
+		true,
+	)
 }

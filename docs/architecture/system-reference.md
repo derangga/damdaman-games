@@ -43,7 +43,7 @@ type GameState = {
 	turn: Seat
 	pendingDam: { against: Seat; count: number } | null
 	quietMoves: number // turns since the last capture or DAM
-	positions: ReadonlyMap<string, number> // position key to times seen
+	positions: ReadonlyMap<string, number> // position key to times seen since the last capture or DAM
 	ply: number // turns played
 }
 

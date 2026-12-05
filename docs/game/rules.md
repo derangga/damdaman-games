@@ -81,6 +81,7 @@ These rules use the default options. Each rule that an option changes names that
 
 - The game is a draw after 100 moves in a row with no capture (`drawAfterQuietMoves`). Each player's turn counts as one move, and a DAM removal counts as a capture.
 - The game is a draw when the same position, with the same player to move, appears 3 times.
+- While a DAM claim is pending, neither draw is declared. A claim resets the quiet-move count. If the player moves without claiming, the claim lapses and the draw checks apply again.
 - A player may offer a draw. It is a draw if the other player accepts.
 
 ## Rule options
