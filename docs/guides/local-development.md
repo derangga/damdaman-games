@@ -42,11 +42,13 @@ The recommended setup is Nix. `flake.nix` provides every tool at a pinned versio
 1. Install Nix with flakes turned on.
 2. In the repo folder, run `nix develop`. With direnv installed, run `direnv allow` once instead, and the shell opens each time you enter the folder.
 
-Without Nix, install these by hand:
+Without Nix, install these by hand. Intel Macs need this too, because nixpkgs dropped x86_64-darwin and the flake does not cover them:
 
 - Bun, the version named in `packageManager` in the root `package.json`
-- Bend 2, the version named in `flake.nix`
+- Bend 2, the version in the `bend` input of `flake.nix`. Check yours with `bend version`.
 - Git
+
+On macOS, Bend also needs the Xcode command line tools.
 
 Docker and a Cloudflare account are not needed for local development.
 

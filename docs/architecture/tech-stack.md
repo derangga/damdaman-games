@@ -185,7 +185,7 @@ Bun is the package manager, the workspace tool and the script runner. Production
 
 The Playwright browsers come from nixpkgs, and the shell sets `PLAYWRIGHT_BROWSERS_PATH` to them. The `@playwright/test` version in `package.json` must match the browser build in nixpkgs. When you update one, update the other in the same commit.
 
-Machines without Nix can install Bun and Bend 2 by hand, at the versions in `package.json` and `flake.nix`.
+Machines without Nix can install Bun and Bend 2 by hand, at the versions in `package.json` and `flake.nix`. The flake covers Apple silicon Macs, x86_64 Linux and aarch64 Linux.
 
 ## Prove the rules, then play real matches
 
@@ -250,7 +250,7 @@ Effect 4 keeps some modules under an unstable import path that may change in min
 Set these in the root `package.json` when Phase 1 starts, then change them only on purpose:
 
 - `packageManager`: the exact Bun version, such as `bun@1.x.y`
-- `bend`: the exact Bend 2 version, set in `flake.nix`
+- `bend`: the exact Bend 2 version, set by the pinned commit of the `bend` input in `flake.nix` (2.0.40 now)
 - `flake.lock`: the nixpkgs revision that provides Bun and the other tools
 - `effect` and every `@effect/*` package: one exact version
 - `alchemy` and `@alchemy.run/cloudflare`: one exact version
