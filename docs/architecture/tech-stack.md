@@ -79,7 +79,7 @@ damdaman-games/
 │   │   ├── src/              board.ts, setup.ts, turns.ts, dam.ts, outcome.ts, index.ts
 │   │   └── test/             examples from the rules sheet, run by bun test
 │   ├── protocol/             messages and shared types as Effect Schema
-│   │   └── src/              ids.ts, setup.ts, client.ts, server.ts, index.ts
+│   │   └── src/              ids.ts, setup.ts, errors.ts, client.ts, server.ts, index.ts
 │   └── renderer/             the board renderer, no framework
 │       └── src/              renderer.ts, shared/, canvas2d/, webgl2/, webgpu/
 ├── verification/             Bend 2 model of the rules and the proofs of its laws
