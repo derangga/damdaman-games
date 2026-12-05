@@ -6,6 +6,7 @@
 		"dev": "bun --bun vite"
 	},
 	"dependencies": {
+		"@damdaman/engine": "workspace:*",
 		"@effect/atom-react": "4.2.0",
 		"@fontsource-variable/fredoka": "5.3.0",
 		"effect": "4.2.0",

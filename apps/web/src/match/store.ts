@@ -1,0 +1,142 @@
+import { legalTurns, outcome } from "@damdaman/engine"
+import type { PointId } from "@damdaman/engine"
+import { Atom } from "effect/reactivity"
+import type { AtomRegistry } from "effect/reactivity"
+import type { AnimStep, MatchEvent, MatchSource, MatchView, Rejection } from "./types"
+
+/** What only this client knows. `path` includes the start point. */
+export type Local = {
+	path: ReadonlyArray<PointId>
+	queue: ReadonlyArray<AnimStep>
+	rejection: Rejection | null
+	pending: boolean // a turn or claim is sent and unanswered
+}
+
+const emptyLocal: Local = { path: [], queue: [], rejection: null, pending: false }
+
+/** The last view from the source. Only source events change it. */
+export const serverAtom = Atom.keepAlive(Atom.make<MatchView | null>(null))
+export const localAtom = Atom.keepAlive(Atom.make<Local>(emptyLocal))
+
+/** Legal turns of the player to move, only while this client may move. */
+const turnsAtom = Atom.readable((get) => {
+	const server = get(serverAtom)
+	return server?.status === "playing" && server.you === server.game.turn
+		? legalTurns(server.game)
+		: []
+})
+
+/** The board is animating, or the source has not answered the last turn or claim. */
+export const inputBlockedAtom = Atom.readable((get) => {
+	const { queue, pending } = get(localAtom)
+	return queue.length > 0 || pending
+})
+
+export const selectedAtom = Atom.readable((get) => get(localAtom).path[0] ?? null)
+
+const startsWith = (turn: ReadonlyArray<PointId>, path: ReadonlyArray<PointId>) =>
+	path.every((point, i) => turn[i] === point)
+
+/** The points the path can grow to, or the stones that can start while the path is empty. */
+export const hintsAtom = Atom.readable((get): ReadonlyArray<PointId> => {
+	if (get(inputBlockedAtom)) return []
+	const { path } = get(localAtom)
+	const next = get(turnsAtom).flatMap((turn) =>
+		startsWith(turn.path, path) ? [turn.path[path.length]] : [],
+	)
+	return [...new Set(next.filter((point) => point !== undefined))]
+})
+
+export const canPlayAtom = Atom.readable((get) => {
+	const { path } = get(localAtom)
+	return (
+		!get(inputBlockedAtom) &&
+		get(turnsAtom).some((turn) => turn.path.length === path.length && startsWith(turn.path, path))
+	)
+})
+
+export const canUndoAtom = Atom.readable(
+	(get) => !get(inputBlockedAtom) && get(localAtom).path.length > 0,
+)
+
+/** The other seat missed a capture and this player may claim DAM. */
+export const damLitAtom = Atom.readable((get) => {
+	const server = get(serverAtom)
+	const dam = server?.game.pendingDam
+	return (
+		!get(inputBlockedAtom) &&
+		server?.status === "playing" &&
+		server.you === server.game.turn &&
+		!!dam &&
+		dam.against !== server.you
+	)
+})
+
+export const outcomeAtom = Atom.readable((get) => {
+	const server = get(serverAtom)
+	return server ? outcome(server.game) : null
+})
+
+/** Wires the store to a source. Returns the actions the screen calls. */
+export const connectMatch = (registry: AtomRegistry.AtomRegistry, source: MatchSource) => {
+	const setLocal = (f: (local: Local) => Local) => registry.update(localAtom, f)
+
+	const onEvent = (event: MatchEvent) => {
+		switch (event._tag) {
+			case "snapshot":
+				registry.set(serverAtom, event.view)
+				registry.set(localAtom, emptyLocal)
+				break
+			case "played":
+				registry.set(serverAtom, event.view)
+				setLocal((local) => ({
+					path: [],
+					queue: [...local.queue, event.step],
+					rejection: null,
+					pending: false,
+				}))
+				break
+			case "rejected": // the path stays, so the player can fix it
+				setLocal((local) => ({ ...local, rejection: event.error, pending: false }))
+				break
+		}
+	}
+	registry.set(serverAtom, null)
+	registry.set(localAtom, emptyLocal)
+	const unsubscribe = source.subscribe(onEvent)
+
+	const setPath = (path: ReadonlyArray<PointId>) =>
+		setLocal((local) => ({ ...local, path, rejection: null }))
+
+	return {
+		/** Taps a point: starts a path, grows it, or drops a lone start point. */
+		tap: (point: PointId) => {
+			const { path } = registry.get(localAtom)
+			if (registry.get(inputBlockedAtom)) return
+			if (registry.get(hintsAtom).includes(point)) return setPath([...path, point])
+			if (path.length !== 1) return
+			if (point === path[0]) return setPath([])
+			// Another stone that can move replaces the lone start point.
+			if (registry.get(turnsAtom).some((turn) => turn.path[0] === point)) setPath([point])
+		},
+		undo: () => {
+			if (registry.get(canUndoAtom)) setPath(registry.get(localAtom).path.slice(0, -1))
+		},
+		play: () => {
+			if (!registry.get(canPlayAtom)) return
+			setLocal((local) => ({ ...local, pending: true }))
+			source.submitTurn(registry.get(localAtom).path)
+		},
+		/** Removes the named stones with a DAM claim. */
+		claim: (points: ReadonlyArray<PointId>) => {
+			if (!registry.get(damLitAtom)) return
+			setLocal((local) => ({ ...local, pending: true }))
+			source.claimDam(points)
+		},
+		/** The board finished playing the first step of the queue. */
+		stepDone: () => setLocal((local) => ({ ...local, queue: local.queue.slice(1) })),
+		dispose: unsubscribe,
+	}
+}
+
+export type MatchActions = ReturnType<typeof connectMatch>

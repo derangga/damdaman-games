@@ -1,0 +1,232 @@
+import { describe, expect, test } from "bun:test"
+import { customRules, legalTurns, presetRules } from "@damdaman/engine"
+import type { PointId, PresetName, RulesConfig, Seat } from "@damdaman/engine"
+import { AtomRegistry } from "effect/reactivity"
+import { localSource } from "../src/match/local-source"
+import {
+	canPlayAtom,
+	canUndoAtom,
+	connectMatch,
+	damLitAtom,
+	hintsAtom,
+	inputBlockedAtom,
+	localAtom,
+	outcomeAtom,
+	selectedAtom,
+	serverAtom,
+} from "../src/match/store"
+import type { MatchSource } from "../src/match/types"
+
+const setupOf = (rules: RulesConfig, preset: PresetName | "custom" = "custom") => ({
+	rules,
+	preset,
+})
+
+const open = (rules: RulesConfig, first: Seat = "A") => {
+	const registry = AtomRegistry.make()
+	const actions = connectMatch(registry, localSource(setupOf(rules), first))
+	const server = () => registry.get(serverAtom)!
+	return { registry, actions, server }
+}
+
+/** A small seeded random generator, so a failing match can be replayed. */
+const rng = (seed: number) => () => {
+	seed = (seed * 1664525 + 1013904223) % 4294967296
+	return seed / 4294967296
+}
+
+describe("local match", () => {
+	for (const preset of ["klasik", "wajib-makan", "raja-terbang"] as const) {
+		test(`two players play a ${preset} match to the end`, () => {
+			const { registry, actions, server } = open(presetRules(preset, 10))
+			const get: typeof registry.get = (atom) => registry.get(atom)
+			const random = rng(7)
+			let claims = 0
+			for (let plies = 0; server().status === "playing"; plies++) {
+				expect(plies).toBeLessThan(3000)
+				const seat = server().game.turn
+				expect(server().you).toBe(seat) // one device: you follow the player to move
+
+				if (get(damLitAtom) && random() < 0.7) {
+					const { against, count } = server().game.pendingDam!
+					const stones = [...server().game.board].filter(([, s]) => s.seat === against)
+					actions.claim(stones.slice(0, count).map(([point]) => point))
+					expect(get(damLitAtom)).toBe(false)
+					claims++
+					actions.stepDone()
+					if (server().status !== "playing") break
+				}
+
+				const turns = legalTurns(server().game)
+				const turn = turns[Math.floor(random() * turns.length)]!
+				expect(get(canPlayAtom)).toBe(false)
+				turn.path.forEach((point, i) => {
+					expect(get(hintsAtom)).toContain(point)
+					actions.tap(point)
+					const path = turn.path.slice(0, i + 1)
+					expect(get(localAtom).path).toEqual(path)
+					expect(get(selectedAtom)).toBe(turn.path[0]!)
+					// Play is active exactly when the path is a whole legal turn.
+					const full = turns.some(
+						(t) => t.path.length === path.length && t.path.every((p, j) => p === path[j]),
+					)
+					expect(get(canPlayAtom)).toBe(full)
+				})
+				actions.play()
+
+				// The view moved on at once, and input waits for the animation.
+				expect(server().game.ply).toBeGreaterThan(0)
+				expect(get(localAtom).path).toEqual([])
+				expect(get(inputBlockedAtom)).toBe(true)
+				expect(get(damLitAtom)).toBe(false) // a claim would be ignored now
+				expect(get(hintsAtom)).toEqual([])
+				actions.tap(turn.path[0]!)
+				expect(get(localAtom).path).toEqual([])
+				actions.stepDone()
+				expect(get(inputBlockedAtom)).toBe(false)
+			}
+			expect(get(outcomeAtom)!.kind).not.toBe("ongoing")
+			expect(server().seq).toBeGreaterThan(0)
+			if (preset === "klasik") expect(claims).toBeGreaterThan(0)
+		})
+	}
+})
+
+describe("building a path", () => {
+	test("hints list the stones that can move, then shrink with the path", () => {
+		const { registry, actions, server } = open(customRules({ mode: 10 }))
+		const starts = new Set(legalTurns(server().game).map((t) => t.path[0]!))
+		expect(new Set(registry.get(hintsAtom))).toEqual(starts)
+		const [a, b] = [...starts] as [PointId, PointId]
+		actions.tap(a)
+		expect(registry.get(selectedAtom)).toBe(a)
+		expect(registry.get(canUndoAtom)).toBe(true)
+		expect(registry.get(canPlayAtom)).toBe(false)
+		actions.tap(b) // another stone replaces the start
+		expect(registry.get(selectedAtom)).toBe(b)
+		actions.tap(b) // the same stone again drops it
+		expect(registry.get(selectedAtom)).toBe(null)
+		expect(registry.get(canUndoAtom)).toBe(false)
+	})
+
+	test("undo removes the last point only", () => {
+		const { registry, actions, server } = open(customRules({ mode: 10 }))
+		const turn = legalTurns(server().game).find((t) => t.path.length >= 2)!
+		turn.path.slice(0, 2).forEach((p) => actions.tap(p))
+		expect(registry.get(canPlayAtom)).toBe(true)
+		actions.undo()
+		expect(registry.get(localAtom).path).toEqual([turn.path[0]!])
+		expect(registry.get(canPlayAtom)).toBe(false)
+		actions.undo()
+		expect(registry.get(localAtom).path).toEqual([])
+		actions.undo() // nothing left, no change
+		expect(registry.get(localAtom).path).toEqual([])
+	})
+
+	test("play does nothing on a partial path", () => {
+		const { registry, actions, server } = open(customRules({ mode: 10 }))
+		actions.tap(legalTurns(server().game)[0]!.path[0]!)
+		actions.play()
+		expect(server().seq).toBe(0)
+		expect(registry.get(localAtom).queue).toEqual([])
+	})
+})
+
+describe("the source", () => {
+	test("a rejection shows and keeps the path", () => {
+		const registry = AtomRegistry.make()
+		const real = localSource(setupOf(customRules({ mode: 10 })), "A")
+		// A source that turns every turn down, as the Room does with a stale seq.
+		const stub: MatchSource = {
+			...real,
+			submitTurn: () =>
+				handler?.({ _tag: "rejected", error: { _tag: "StaleSeq", expected: 1, got: 0 } }),
+		}
+		let handler: Parameters<MatchSource["subscribe"]>[0] | undefined
+		const actions = connectMatch(registry, {
+			...stub,
+			subscribe: (onEvent) => ((handler = onEvent), real.subscribe(onEvent)),
+		})
+		const turn = legalTurns(registry.get(serverAtom)!.game).find((t) => t.path.length === 2)!
+		turn.path.forEach((p) => actions.tap(p))
+		actions.play()
+		expect(registry.get(localAtom).rejection).toEqual({ _tag: "StaleSeq", expected: 1, got: 0 })
+		expect(registry.get(localAtom).pending).toBe(false)
+		expect(registry.get(localAtom).path).toEqual(turn.path)
+		actions.undo()
+		expect(registry.get(localAtom).rejection).toBeNull()
+	})
+
+	test("input waits for the source to answer a turn", () => {
+		const registry = AtomRegistry.make()
+		const real = localSource(setupOf(customRules({ mode: 10 })), "A")
+		const sent: Array<ReadonlyArray<PointId>> = []
+		// Like the Room: the answer comes later.
+		const actions = connectMatch(registry, { ...real, submitTurn: (path) => void sent.push(path) })
+		const turn = legalTurns(registry.get(serverAtom)!.game).find((t) => t.path.length === 2)!
+		turn.path.forEach((p) => actions.tap(p))
+		actions.play()
+		actions.play() // a double press sends nothing more
+		expect(sent).toEqual([turn.path])
+		expect(registry.get(inputBlockedAtom)).toBe(true)
+		expect(registry.get(canPlayAtom)).toBe(false)
+		actions.undo()
+		actions.tap(turn.path[0]!)
+		expect(registry.get(localAtom).path).toEqual(turn.path)
+
+		real.submitTurn(sent[0]!) // the answer arrives
+		expect(registry.get(localAtom).pending).toBe(false)
+		expect(registry.get(localAtom).queue).toHaveLength(1)
+		expect(registry.get(inputBlockedAtom)).toBe(true) // the animation still blocks
+		actions.stepDone()
+		expect(registry.get(inputBlockedAtom)).toBe(false)
+	})
+
+	test("a late rejection frees input and keeps the path", () => {
+		const registry = AtomRegistry.make()
+		const real = localSource(setupOf(customRules({ mode: 10 })), "A")
+		let handler!: Parameters<MatchSource["subscribe"]>[0]
+		const actions = connectMatch(registry, {
+			...real,
+			subscribe: (onEvent) => ((handler = onEvent), real.subscribe(onEvent)),
+			submitTurn: () => {},
+		})
+		const turn = legalTurns(registry.get(serverAtom)!.game).find((t) => t.path.length === 2)!
+		turn.path.forEach((p) => actions.tap(p))
+		actions.play()
+		expect(registry.get(localAtom).pending).toBe(true)
+		handler({ _tag: "rejected", error: { _tag: "NotPlaying", status: "ended" } })
+		expect(registry.get(localAtom).pending).toBe(false)
+		expect(registry.get(localAtom).path).toEqual(turn.path)
+		expect(registry.get(canPlayAtom)).toBe(true)
+	})
+
+	test("the local source turns down a bad path and a claim with no DAM pending", () => {
+		const events: string[] = []
+		const source = localSource(setupOf(customRules({ mode: 10 })), "A")
+		source.subscribe((e) => events.push(e._tag === "rejected" ? e.error._tag : e._tag))
+		source.submitTurn(["a1", "a2"] as unknown as PointId[])
+		source.claimDam([])
+		expect(events).toEqual(["snapshot", "IllegalTurn", "IllegalDam"])
+	})
+
+	test("DAM lights up for the player who did not miss, and goes out on a move", () => {
+		const { registry, actions, server } = open(customRules({ mode: 10, damPenalty: 1 }))
+		// Play random turns until a capture is missed (klasik rules do not force captures).
+		const random = rng(3)
+		for (let i = 0; i < 300 && !registry.get(damLitAtom) && server().status === "playing"; i++) {
+			const turns = legalTurns(server().game)
+			const turn = turns[Math.floor(random() * turns.length)]!
+			turn.path.forEach((p) => actions.tap(p))
+			actions.play()
+			actions.stepDone()
+		}
+		expect(registry.get(damLitAtom)).toBe(true)
+		const { against } = server().game.pendingDam!
+		expect(server().you).not.toBe(against)
+		const turn = legalTurns(server().game)[0]!
+		turn.path.forEach((p) => actions.tap(p))
+		actions.play()
+		expect(registry.get(damLitAtom)).toBe(false)
+	})
+})

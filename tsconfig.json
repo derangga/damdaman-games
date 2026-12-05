@@ -6,6 +6,7 @@
 		{ "path": "packages/protocol" },
 		{ "path": "packages/renderer" },
 		{ "path": "apps/web" },
+		{ "path": "apps/web/test" },
 		{ "path": "apps/worker" }
 	]
 }
