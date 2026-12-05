@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react"
+import { DevSignIn } from "./DevSignIn"
 import { Link } from "./Link"
 import { MatchScreen } from "./MatchScreen"
 import { routeAtom, routes, screens, useRouteSync, type Route } from "./router"
@@ -21,6 +22,7 @@ export const App = () => {
 				))}
 			</nav>
 			<Screen route={route} />
+			{route === "landing" && import.meta.env.DEV && <DevSignIn />}
 		</main>
 	)
 }

@@ -174,6 +174,7 @@ Every query the app runs is listed here, with the index it uses. A new query nee
 | Extend a session          | When fewer than 7 days are left  | `UPDATE sessions SET expires_at = ? WHERE token_hash = ?`                                           | Primary key             |
 | Find an account           | Sign-in                          | `SELECT user_id FROM accounts WHERE provider = ? AND provider_user_id = ?`                          | Primary key             |
 | Create a user and account | First sign-in                    | Two `INSERT`s in one `batch`                                                                        |                         |
+| Create a dev user         | Dev sign-in, local only          | `INSERT INTO users ...`, with no `accounts` row                                                     |                         |
 | Create a session          | Sign-in                          | `INSERT INTO sessions ...`                                                                          |                         |
 | Delete a session          | Sign-out                         | `DELETE FROM sessions WHERE token_hash = ?`                                                         | Primary key             |
 | Delete expired sessions   | Once a day                       | `DELETE FROM sessions WHERE expires_at < ?`                                                         | `sessions_by_expiry`    |
@@ -197,7 +198,7 @@ To show the opponent's name, the Worker runs one more query for the opponents on
 
 ### Rules for writes
 
-- Writes that belong together go in one `D1Client.batch`, which D1 runs as one transaction. Creating a user with its account, and saving a match with its players, are both batches.
+- Writes that belong together go in one `Db.batch`, which runs D1's `batch` as one transaction. A failed batch writes nothing, so a retry is safe. Creating a user with its account, and saving a match with its players, are both batches.
 - The match save uses `INSERT OR IGNORE`, so a retry from the Room's outbox never adds a duplicate.
 - The Worker stores only the SHA-256 hash of a session token. A leaked database does not leak working sessions.
 - The provider's access token is never stored.

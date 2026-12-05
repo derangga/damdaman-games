@@ -13,7 +13,7 @@ This doc maps each part of [the system design](system-design.md) to a tool, a pa
 | Infrastructure as code and local dev  | Alchemy v2                                                                                          | `alchemy`, `@alchemy.run/cloudflare` | Phase 2       |
 | Backend logic                         | Effect 4                                                                                            | `effect`                             | Phase 2       |
 | Message schemas                       | Effect Schema                                                                                       | `effect`                             | Phase 2       |
-| D1 access                             | Effect SQL for D1                                                                                   | `@effect/sql-d1`                     | Phase 3       |
+| D1 access                             | A small `Db` service over the D1 binding, with `query` and `batch`                                  | `@alchemy.run/cloudflare`            | Phase 3       |
 | Room storage access                   | Effect SQL for Durable Object SQLite                                                                | `@effect/sql-sqlite-do`              | Phase 2       |
 | Rules engine                          | Plain TypeScript, no dependencies                                                                   | `@damdaman/engine`                   | Phase 1       |
 | Frontend build                        | Vite                                                                                                | `vite`                               | Phase 1       |
@@ -69,11 +69,11 @@ damdaman-games/
 │       ├── migrations/       D1 migrations: 0001_init.sql and later
 │       ├── src/
 │       │   ├── index.ts      Worker entry: routes to auth, api and sockets
-│       │   ├── http/         auth.ts, history.ts, socket.ts
+│       │   ├── http/         routes.ts, auth.ts, history.ts, socket.ts
 │       │   ├── objects/      user.ts, matchmaker.ts, room.ts
-│       │   ├── services/     Db, History, RoomStorage, Sockets, Alarm, OAuthConfig
-│       │   └── domain/       errors and the Effect wrapper around the engine
-│       └── test/             service fakes and handler checks, run by bun test
+│       │   ├── services/     db.ts and db-d1.ts (Db), History, RoomStorage, Sockets, Alarm, OAuthConfig
+│       │   └── domain/       auth.ts, ids.ts, errors and the Effect wrapper around the engine
+│       └── test/             service fakes (db-sqlite.ts) and handler checks, run by bun test
 ├── packages/
 │   ├── engine/               the rules, pure functions
 │   │   ├── src/              board.ts, setup.ts, turns.ts, dam.ts, outcome.ts, index.ts
@@ -119,7 +119,10 @@ Each package exports TypeScript source through `exports` in its `package.json`. 
 | ------------------------------------------------------------------ | ---------------------------------------------- |
 | Board, `legalTurns`, `applyTurn`, `claimDam`, `outcome`            | `packages/engine/src`                          |
 | `ClientMsg`, `ServerMsg`, `RulesConfig`, IDs                       | `packages/protocol/src`                        |
-| Sign-in and sessions                                               | `apps/worker/src/http/auth.ts`                 |
+| Route table, and the `/auth/dev` gate                              | `apps/worker/src/http/routes.ts`               |
+| Sign-in and sessions: HTTP handlers                                | `apps/worker/src/http/auth.ts`                 |
+| Sign-in and sessions: user, session and profile queries            | `apps/worker/src/domain/auth.ts`               |
+| ID, session token and token hash generation                        | `apps/worker/src/domain/ids.ts`                |
 | Socket checks and forwarding                                       | `apps/worker/src/http/socket.ts`               |
 | History API                                                        | `apps/worker/src/http/history.ts`              |
 | User object                                                        | `apps/worker/src/objects/user.ts`              |
@@ -234,7 +237,7 @@ Effect 4 keeps some modules under an unstable import path that may change in min
 | Services, layers, errors     | `Effect`, `Layer`, `Context`, `Data`         |
 | Message and storage decoding | `Schema`                                     |
 | Worker HTTP routes           | The HTTP server modules                      |
-| D1 queries                   | `@effect/sql-d1` with the SQL modules        |
+| D1 queries                   | The `Db` service: `query` and `batch`        |
 | Room SQLite queries          | `@effect/sql-sqlite-do` with the SQL modules |
 | Client state                 | Atoms, with `@effect/atom-react`             |
 | Client sockets               | The socket modules                           |

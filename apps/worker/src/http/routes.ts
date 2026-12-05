@@ -1,0 +1,24 @@
+import * as HttpRouter from "effect/http/HttpRouter"
+import * as HttpServerResponse from "effect/http/HttpServerResponse"
+import * as Layer from "effect/Layer"
+import { devSignIn, me, sessionCookie } from "./auth.ts"
+
+/**
+ * Every route the Worker serves. `.env` loads for every stage, so `DEV_AUTH` alone must not open
+ * `/auth/dev`: the route needs `DEV_AUTH` and local dev (`alchemy dev`) together. Without both the
+ * router has no such route, and a request gets 404.
+ */
+export const makeRoutes = (options: {
+	devAuth: boolean
+	localDev: boolean
+	sessionCookieSecure: boolean
+}) => {
+	const cookie = sessionCookie(options.sessionCookieSecure)
+	return Layer.mergeAll(
+		HttpRouter.add("GET", "/api/health", HttpServerResponse.jsonUnsafe({ ok: true })),
+		HttpRouter.add("GET", "/api/me", me(cookie)()),
+		...(options.devAuth && options.localDev
+			? [HttpRouter.add("POST", "/auth/dev", devSignIn(cookie)())]
+			: []),
+	)
+}

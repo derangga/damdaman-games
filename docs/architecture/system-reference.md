@@ -277,6 +277,8 @@ Outside data is decoded with `Schema` where it enters. Inside the system, the ty
 | OAuth callback query and state cookie | `CallbackQuery`, `StateCookie`                            | Back to the landing page with an error                                           |
 | Provider token and profile responses  | `GoogleToken`, `GoogleUser`, `GitHubUser`, `GitHubEmails` | `OAuthFailed` with step `profile`                                                |
 | HTTP query parameters                 | `RoomId`, `HistoryCursor`                                 | 400                                                                              |
+| Dev sign-in body (local only)         | `DevSignInBody`                                           | 400                                                                              |
+| Session cookie on a request           | `SessionToken`                                            | `NotSignedIn`, 401                                                               |
 | D1 rows                               | One row schema for each query                             | Die                                                                              |
 | Durable Object storage JSON           | `GameState`, `MatchSetup`                                 | Die                                                                              |
 | Server message on the client          | `ServerMsg`                                               | Log it, then send `room:sync`                                                    |

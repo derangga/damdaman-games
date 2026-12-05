@@ -94,9 +94,9 @@ Two ways to sign in work locally.
 
 ### Dev sign-in, for most work
 
-Set `DEV_AUTH=true` in `.env`. The landing page then shows a dev sign-in form that takes any display name. It calls `POST /auth/dev`, which creates the user and a session the same way as a real sign-in.
+Set `DEV_AUTH=true` in `.env`. The landing page then shows a dev sign-in form that takes any display name. It calls `POST /auth/dev`, which creates a new user (with no account row) and a session the same way as a real sign-in, then sets the session cookie. `GET /api/me` returns the signed-in user's `userId`, `name` and `avatarUrl`, or 401. Signing in twice with one name makes two users.
 
-`DEV_AUTH` is read only by the local stage. `alchemy.run.ts` never sets it for a deployed stage, and the Worker does not register the `/auth/dev` route without it. A test in `apps/worker/test` checks that a deployed build has no `/auth/dev` route.
+`alchemy deploy` loads `.env` for every stage, so `DEV_AUTH` alone does not open the route. The Worker registers `/auth/dev` only when `DEV_AUTH` is `true` and the stack runs under `alchemy dev` (Alchemy's `ALCHEMY_DEV`). A deployed stage has no such route even with `DEV_AUTH=true` in `.env`. A test in `apps/worker/test` checks that the routes built for a deployed stage answer `POST /auth/dev` with 404. The form itself shows only under Vite's dev server (`import.meta.env.DEV`).
 
 ### Real Google and GitHub sign-in
 
@@ -127,7 +127,7 @@ To test a disconnect, close the match tab in one window and reopen it within 60 
 
 | Variable                                   | Local value                      | Used for                                                                                                                             |
 | ------------------------------------------ | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `DEV_AUTH`                                 | `true`                           | Turns on the dev sign-in route                                                                                                       |
+| `DEV_AUTH`                                 | `true`                           | Turns on the dev sign-in route, under `alchemy dev` only                                                                             |
 | `APP_ORIGIN`                               | `http://localhost:5173`          | The Origin the Worker accepts for sockets, and the base for OAuth callback URLs                                                      |
 | `SESSION_COOKIE_SECURE`                    | `false`                          | Local cookies are `session`, without the `__Host-` prefix and the `Secure` flag. Deployed stages use `__Host-session` with `Secure`. |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | From your local GitHub OAuth app | Real GitHub sign-in                                                                                                                  |
