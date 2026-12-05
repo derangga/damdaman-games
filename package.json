@@ -7,6 +7,7 @@
 	],
 	"scripts": {
 		"dev": "echo 'no dev server yet'",
+		"dev:web": "bun run --cwd apps/web dev",
 		"test": "echo 'no tests yet'",
 		"verify": "echo 'no proofs yet'",
 		"typecheck": "tsc --build",

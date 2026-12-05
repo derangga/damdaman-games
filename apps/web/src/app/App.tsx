@@ -1,0 +1,23 @@
+import { useAtomValue } from "@effect/atom-react"
+import { Link } from "./Link"
+import { routeAtom, routes, screens, useRouteSync, type Route } from "./router"
+
+// Empty screens: each renders its title until its phase builds it.
+const Screen = ({ route }: { route: Route }) => <h1>{screens[route].title}</h1>
+
+export const App = () => {
+	useRouteSync()
+	const route = useAtomValue(routeAtom)
+	return (
+		<main>
+			<nav>
+				{routes.map((to) => (
+					<Link key={to} to={to}>
+						{screens[to].title}
+					</Link>
+				))}
+			</nav>
+			<Screen route={route} />
+		</main>
+	)
+}

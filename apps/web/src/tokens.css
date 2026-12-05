@@ -1,0 +1,113 @@
+/* Phase 0 visual direction: docs/design/visual-direction/Tokens.dc.html and docs/game/motion-and-sound.md */
+:root {
+	--color-sky: #1e66e0;
+	--color-sky-card: #1652b8;
+	--color-sky-deep: #11449e;
+	--color-line: #a8cbfb;
+	--color-text: #ffffff;
+	--color-text-muted: #e6f0ff;
+	--color-sun: #ffd60a;
+	--color-on-sun: #231a00;
+	--color-sun-edge: #b38f00;
+	--color-kite: #ff5a36;
+	--color-on-kite: #2a0800;
+	--color-kite-edge: #b5321a;
+	--color-paper: #ffffff;
+	--color-paper-edge: #9dbbe6;
+	--color-navy: #0b2e66;
+	--color-slate: #174fa0;
+
+	--stone-a: #e8432c;
+	--stone-a-edge: #9e2414;
+	--stone-b: #ffffff;
+	--stone-b-ring: #1d3e8a;
+	--stone-b-edge: #b9c6dc;
+
+	--font-sans: "Fredoka Variable", system-ui, sans-serif;
+	--text-xs: 13px;
+	--text-sm: 14px;
+	--text-md: 16px;
+	--text-lg: 18px;
+	--text-xl: 20px;
+	--text-2xl: 28px;
+	--text-3xl: 40px;
+	--text-hero: 52px;
+	--text-display: 88px;
+
+	--space-1: 4px;
+	--space-2: 8px;
+	--space-3: 12px;
+	--space-4: 16px;
+	--space-5: 24px;
+	--space-6: 32px;
+	--space-7: 40px;
+
+	--radius-sm: 12px;
+	--radius-md: 16px;
+	--radius-lg: 18px;
+	--radius-xl: 22px;
+	--radius-2xl: 28px;
+	--radius-full: 9999px;
+
+	--ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+	--ease-in-out: cubic-bezier(0.37, 0, 0.63, 1);
+	--ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+	--dur-press: 120ms;
+	--dur-ui: 160ms;
+	--dur-burst: 520ms;
+	--dur-path: 900ms;
+	--dur-float: 3.6s;
+	/* Stone moves, from docs/game/motion-and-sound.md */
+	--dur-lift: 140ms;
+	--dur-land: 100ms;
+	--dur-step: 200ms;
+	--dur-hop: 260ms;
+}
+
+html {
+	-webkit-tap-highlight-color: transparent;
+	-webkit-text-size-adjust: 100%;
+	overscroll-behavior: none;
+}
+
+body {
+	margin: 0;
+	background: var(--color-sky);
+	color: var(--color-text);
+	font-family: var(--font-sans);
+	font-size: var(--text-md);
+}
+
+a {
+	color: var(--color-text);
+}
+
+@media (hover: hover) and (pointer: fine) {
+	a:hover {
+		color: var(--color-sun);
+	}
+}
+
+nav a {
+	display: inline-flex;
+	align-items: center;
+	min-height: 44px;
+	padding: 0 var(--space-3);
+}
+
+a:focus-visible {
+	outline: 3px solid var(--color-sun);
+	outline-offset: 3px;
+}
+
+nav {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-3);
+	padding: var(--space-4);
+}
+
+h1 {
+	margin: 0;
+	padding: 0 var(--space-4);
+}
