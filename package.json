@@ -6,8 +6,10 @@
 		"packages/*"
 	],
 	"scripts": {
-		"dev": "echo 'no dev server yet'",
+		"dev": "alchemy dev",
+		"dev:lan": "DEV_LAN=true alchemy dev",
 		"dev:web": "bun run --cwd apps/web dev",
+		"db:reset": "rm -rf .alchemy/local",
 		"test": "bun test",
 		"verify": "bend verification/PROOF.bend --verdict && mkdir -p verification/build && bend verification/model.bend -o verification/build/model.mjs && bun verification/conformance.ts",
 		"typecheck": "tsc --build",
@@ -16,8 +18,13 @@
 		"format:check": "oxfmt --check"
 	},
 	"devDependencies": {
+		"@alchemy.run/cloudflare": "2.0.0-beta.88",
 		"@ast-grep/cli": "0.51.3",
+		"@cloudflare/workers-types": "5.20261203.1",
+		"@effect/platform-node": "4.2.0",
 		"@types/bun": "1.4.5",
+		"alchemy": "2.0.0-beta.88",
+		"effect": "4.2.0",
 		"oxfmt": "0.81.0",
 		"oxlint": "1.96.0",
 		"typescript": "7.0.2"

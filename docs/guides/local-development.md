@@ -75,19 +75,18 @@ Docker and a Cloudflare account are not needed for local development.
    bun run dev
    ```
 
-   The output looks similar to this. The D1 database and the Worker are created locally, then Vite prints its address:
+   The output looks similar to this. Alchemy creates the D1 database and starts the Worker, then starts Vite:
 
    ```
-   ✓ DB (Cloudflare.D1.Database) created (local)
-   ✓ Worker (Cloudflare.Worker) created (local → workerd)
-   • http://localhost:1337
-   VITE ready in 400 ms
-   ➜ Local: http://localhost:5173/
+   [DB] created (local)
+   [Web] ready at http://localhost:5173
+   [Worker] ready at http://localhost:1337
+   { api: 'http://localhost:1337', web: 'http://localhost:5173' }
    ```
 
 4. Open `http://localhost:5173`.
 
-`alchemy dev` applies the D1 migrations in `apps/worker/migrations` each time it starts.
+`alchemy dev` applies the D1 migrations in `apps/worker/migrations` each time it starts. `alchemy.run.ts` runs Vite as a plain dev command (`Command.Dev`), because `Cloudflare.Website.Vite` starts its dev server through `node`, and this repo has none. Vite allows one dev server per project, so stop `bun run dev:web` before `bun run dev`.
 
 ## Sign in locally
 
@@ -140,19 +139,19 @@ Timer lengths come from `Config` in the Worker, with the Phase 0 values as defau
 
 ## Scripts
 
-| Command             | What it does                                                                                    |
-| ------------------- | ----------------------------------------------------------------------------------------------- |
-| `bun run dev`       | Starts `alchemy dev`: workerd with the Worker, objects and local D1, plus the Vite dev server   |
-| `bun run dev:lan`   | The same as `bun run dev`, with Vite listening on all network interfaces so a phone can connect |
-| `bun run dev:web`   | Starts only Vite, for the one-screen game in Phase 1. Needs no Worker.                          |
-| `bun run verify`    | Checks the Bend 2 proofs of the rules, then compares the compiled model with the engine         |
-| `bun run test`      | Runs the handler checks and engine examples with `bun test`                                     |
-| `bun run test:e2e`  | Starts `bun run dev` and runs the Playwright tests, which play matches in two browser contexts  |
-| `bun run typecheck` | Runs `tsc --build` on the whole workspace                                                       |
-| `bun run lint`      | Runs oxlint and the ast-grep rules                                                              |
-| `bun run format`    | Formats the repo with oxfmt. `bun run format:check` only reports differences, for CI.           |
-| `bun run db:reset`  | Deletes the local D1 data and the objects' local storage under `.alchemy/`                      |
-| `bun run deploy`    | Deploys your personal stage with `alchemy deploy`. Needs a Cloudflare account.                  |
+| Command             | What it does                                                                                       |
+| ------------------- | -------------------------------------------------------------------------------------------------- |
+| `bun run dev`       | Starts `alchemy dev`: workerd with the Worker, objects and local D1, plus the Vite dev server      |
+| `bun run dev:lan`   | The same as `bun run dev`, with Vite listening on all network interfaces so a phone can connect    |
+| `bun run dev:web`   | Starts only Vite, for the one-screen game in Phase 1. Needs no Worker.                             |
+| `bun run verify`    | Checks the Bend 2 proofs of the rules, then compares the compiled model with the engine            |
+| `bun run test`      | Runs the handler checks and engine examples with `bun test`                                        |
+| `bun run test:e2e`  | Starts `bun run dev` and runs the Playwright tests, which play matches in two browser contexts     |
+| `bun run typecheck` | Runs `tsc --build` on the whole workspace                                                          |
+| `bun run lint`      | Runs oxlint and the ast-grep rules                                                                 |
+| `bun run format`    | Formats the repo with oxfmt. `bun run format:check` only reports differences, for CI.              |
+| `bun run db:reset`  | Deletes `.alchemy/local`: the local D1 data and the objects' local storage. Alchemy's state stays. |
+| `bun run deploy`    | Deploys your personal stage with `alchemy deploy`. Needs a Cloudflare account.                     |
 
 Claude Code sessions in this repo run a Stop hook (`.claude/settings.json`). It formats the repo and runs lint, and it feeds any lint errors back to Claude. The hook needs `bun` on your PATH, which the Nix shell provides.
 
@@ -178,7 +177,7 @@ The phone is on plain HTTP, so some browser APIs that need a secure context stay
 
 ## Reset local data
 
-Alchemy keeps local D1 data and Durable Object storage under `.alchemy/`. To start from an empty database:
+Alchemy keeps local D1 data and Durable Object storage under `.alchemy/local`. To start from an empty database:
 
 ```sh
 bun run db:reset
@@ -192,5 +191,6 @@ bun run dev
 | The socket closes with 403                           | The page's origin is not in `APP_ORIGIN`                                       | Add the origin to `APP_ORIGIN` and restart `bun run dev`               |
 | Signed in, but the socket closes with 401            | The browser blocked the cookie, often in Safari with a `Secure` cookie on HTTP | Check that `SESSION_COOKIE_SECURE=false` in `.env`                     |
 | Both windows show the same player                    | Both windows share one cookie                                                  | Use a private window or a second browser profile for the second player |
+| `Found another Vite dev process for this project`    | `bun run dev:web` or another Vite is still running                             | Stop it, then run `bun run dev` again                                  |
 | A table is missing in D1                             | A new migration was not applied                                                | Restart `bun run dev`, or run `bun run db:reset`                       |
 | A Room acts on old state after you change its schema | The Room still has storage from before the change                              | Run `bun run db:reset`                                                 |

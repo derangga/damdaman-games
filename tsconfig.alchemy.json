@@ -1,0 +1,12 @@
+{
+	"extends": "./tsconfig.base.json",
+	"compilerOptions": {
+		"composite": true,
+		"outDir": "dist/alchemy",
+		"rootDir": ".",
+		"allowImportingTsExtensions": true,
+		"types": ["bun"]
+	},
+	"files": ["alchemy.run.ts"],
+	"references": [{ "path": "apps/worker" }]
+}

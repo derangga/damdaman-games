@@ -3,7 +3,9 @@
 	"compilerOptions": {
 		"composite": true,
 		"outDir": "dist",
-		"rootDir": "src"
+		"rootDir": "src",
+		"allowImportingTsExtensions": true,
+		"types": ["@cloudflare/workers-types"]
 	},
 	"include": ["src"]
 }

@@ -249,4 +249,4 @@ Set these in the root `package.json` when Phase 1 starts, then change them only 
 - `flake.lock`: the nixpkgs revision that provides Bun and the other tools
 - `effect` and every `@effect/*` package: one exact version
 - `alchemy` and `@alchemy.run/cloudflare`: one exact version
-- `compatibility_date` for the Worker, set in `alchemy.run.ts`
+- `compatibility_date` for the Worker, set as `compatibility.date` in `apps/worker/src/index.ts`
