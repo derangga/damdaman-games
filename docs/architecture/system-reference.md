@@ -1,0 +1,338 @@
+# System reference: Dam-daman
+
+This doc lists the types, messages, timers and services of Dam-daman. [The system design](system-design.md) explains how they work together.
+
+## IDs
+
+IDs are branded strings, so a function that takes a `RoomId` rejects a `UserId` at compile time. The prefix makes IDs easy to spot in logs.
+
+| ID | Format | Made by |
+|---|---|---|
+| `UserId` | `us_` and 16 random bytes in base32 | Worker, at the first sign-in |
+| `RoomId` | `rm_` and 16 random bytes in base32 | Matchmaker, or the inviter's User object |
+| `InviteId` | `iv_` and 16 random bytes in base32 | The inviter's User object |
+| `SessionToken` | 32 random bytes in base64url. D1 stores only its SHA-256 hash. | Worker |
+| `PointId` | `"x,y"`, with x from 0 to 4 and y from 0 to 8. The point must exist on the board for the match mode. | Engine |
+| `Seat` | `"A"` or `"B"`. Seat A starts at the top of the board. | Room |
+| `Seq` | A whole number. It starts at 0 and goes up by 1 with each state change. | Room |
+
+## Records
+
+```ts
+type Mode = 10 | 16
+type PresetName = "klasik" | "wajib-makan" | "raja-terbang"
+
+type RulesConfig = {
+	mode: Mode
+	backwardMove: boolean
+	mustCapture: boolean
+	damPenalty: 0 | 1 | 2 | 3
+	mustContinueJump: boolean
+	king: "oddSteps" | "flying" | "none"
+	promotionTarget: "apex" | "farRow"
+	drawAfterQuietMoves: number
+}
+
+type MatchSetup = { rules: RulesConfig; preset: PresetName | "custom" }
+
+type Stone = { seat: Seat; king: boolean }
+
+type GameState = {
+	rules: RulesConfig
+	board: ReadonlyMap<PointId, Stone> // empty points are absent
+	turn: Seat
+	pendingDam: { against: Seat; count: number } | null
+	quietMoves: number // turns since the last capture or DAM
+	positions: ReadonlyMap<string, number> // position key to times seen
+	ply: number // turns played
+}
+
+type Turn = { seat: Seat; path: ReadonlyArray<PointId> } // 2 or more points
+
+type PlayerCard = {
+	userId: UserId
+	name: string
+	avatarUrl: string | null
+	connected: boolean
+}
+
+type MatchView = {
+	seq: Seq
+	roomId: RoomId
+	setup: MatchSetup
+	seats: { A: PlayerCard; B: PlayerCard }
+	you: Seat
+	game: GameState
+	turnDeadline: number // epoch ms, server time
+	serverNow: number // lets the client work out its clock offset
+	drawOffer: Seat | null
+	status: RoomStatus
+}
+
+type MatchSummary = {
+	roomId: RoomId
+	setup: MatchSetup
+	seats: { A: UserId; B: UserId }
+	firstSeat: Seat
+	result:
+		| { kind: "win"; winner: Seat; reason: WinReason }
+		| { kind: "draw"; reason: DrawReason }
+		| { kind: "aborted" }
+	turns: number
+	startedAt: number
+	endedAt: number
+}
+
+type WinReason = "no_stones" | "no_moves" | "timeout" | "disconnect" | "resign"
+type DrawReason = "quiet_moves" | "repetition" | "agreed"
+```
+
+The number of stones left and the captures available are computed from `board` when needed. They are not stored.
+
+## Variants
+
+| Variant | Values |
+|---|---|
+| `UserStatus` | `idle`, `queued`, `invited`, `accepting`, `inviting`, `in_match`. `accepting` is internal. Clients see it as `invited`. |
+| `InviteStatus` | `pending`, `accepted`, `declined`, `expired`, `cancelled` |
+| `InviteClosedReason` | `declined`, `expired`, `cancelled`, `busy`, `accepted_elsewhere` |
+| `RoomStatus` | `waiting`, `playing`, `ended`, `closed` |
+| `QueueKey` | `mm:{mode}:{preset}`, for example `mm:16:klasik`. There are six. |
+
+## Errors
+
+All errors are tagged values with context.
+
+Domain errors are expected. The user sees a message.
+
+| Error | Raised by | Fields |
+|---|---|---|
+| `IllegalTurn` | Engine, through the Room | `reason`: `not_your_turn`, `not_your_stone`, `bad_path`, `must_capture`, `must_continue_jump`, `backward_step`, `king_step_count` |
+| `IllegalDam` | Engine, through the Room | `reason`: `no_pending_dam`, `wrong_count`, `not_opponent_stone` |
+| `StaleSeq` | Room | `expected`, `got` |
+| `NotPlaying` | Room | `status` |
+| `RematchClosed` | Room | |
+| `StatusConflict` | User object | `current: UserStatus`, `wanted` |
+| `InviteClosed` | User object | `inviteId`, `reason: InviteClosedReason` |
+| `InvalidTarget` | User object | `to` |
+| `Busy` | User object | `userId` |
+| `NotSignedIn` | Worker | |
+| `BadOrigin` | Worker | `origin` |
+| `OAuthFailed` | Worker | `step`: `state_mismatch`, `token_exchange`, `profile`, `email_not_verified` |
+| `ParseError` | Any boundary | The Schema issue |
+
+Platform errors are usually short-lived:
+
+| Error | Raised by |
+|---|---|
+| `RpcFailed` | A call to another Durable Object |
+| `StorageFailed` | Durable Object storage |
+| `D1Failed` | D1 |
+| `ProviderUnavailable` | Google or GitHub |
+
+[Error policy](system-design.md#error-policy) gives the action for each error.
+
+## Engine
+
+`packages/engine` is plain TypeScript. It has no Effect and no I/O. Rule errors come back as values. A throw is always a bug.
+
+```ts
+type Result<A, E> = { ok: true; value: A } | { ok: false; error: E }
+
+board(mode: Mode): Board
+initialState(rules: RulesConfig, first: Seat): GameState
+legalTurns(state: GameState): ReadonlyArray<Turn>
+applyTurn(state: GameState, turn: Turn): Result<TurnOutcome, IllegalTurn>
+claimDam(state: GameState, seat: Seat, points: ReadonlyArray<PointId>): Result<GameState, IllegalDam>
+outcome(state: GameState): Outcome
+positionKey(state: GameState): string
+
+type TurnOutcome = {
+	state: GameState
+	captured: ReadonlyArray<PointId>
+	promoted: boolean
+	missedCapture: boolean
+}
+
+type Outcome =
+	| { kind: "ongoing" }
+	| { kind: "win"; winner: Seat; reason: "no_stones" | "no_moves" }
+	| { kind: "draw"; reason: "quiet_moves" | "repetition" }
+```
+
+| Function | Returns |
+|---|---|
+| `board` | The points, the lines and each point's neighbours for the mode |
+| `initialState` | The start position, with `first` to move |
+| `legalTurns` | Every full legal path for `state.turn`, multi-jumps included |
+| `applyTurn` | The new state, or the first rule the turn breaks |
+| `claimDam` | The state with the named stones removed, or why the claim is invalid |
+| `outcome` | Whether the game goes on, and who won or why it is a draw |
+| `positionKey` | A string that is equal for equal positions with the same player to move |
+
+`applyTurn` sets `missedCapture` when a capture was possible at the start of the turn and the turn captured nothing. It also sets it when the turn stops a multi-jump early, if `mustContinueJump` is false. When `missedCapture` is true and DAM is on, the returned state has `pendingDam` set against the player who moved.
+
+### Laws to prove
+
+These laws hold for every input. Bend 2 proves them (see [Proofs with Bend 2](tech-stack.md#proofs-with-bend-2)).
+
+| Law | Holds for |
+|---|---|
+| The 16-stone board has 37 points, 76 neighbour pairs, and seven points with 8 neighbours | `board(16)` |
+| The 10-stone board has 25 points and 56 neighbour pairs | `board(10)` |
+| Stone counts never go up | Any turn and any DAM claim |
+| `applyTurn` accepts every turn from `legalTurns` | Any reachable state |
+| `applyTurn` does not change its input | Any state and turn |
+| The same state and turn give the same result | Any state and turn |
+
+## Protocol
+
+`packages/protocol` defines one `Schema` tagged union for each direction. The client and the Worker decode with the same schemas.
+
+### Client to server
+
+| Socket | Message | Fields |
+|---|---|---|
+| Lobby | `queue:join` | `mode`, `preset` |
+| Lobby | `queue:leave` | |
+| Lobby | `invite:send` | `to: UserId`, `setup: MatchSetup` |
+| Lobby | `invite:cancel` | `inviteId` |
+| Lobby | `invite:accept` | `inviteId` |
+| Lobby | `invite:decline` | `inviteId` |
+| Room | `room:sync` | |
+| Room | `game:turn` | `seq`, `path` |
+| Room | `game:claim_dam` | `seq`, `points` |
+| Room | `game:resign` | `seq` |
+| Room | `game:offer_draw` | `seq` |
+| Room | `game:answer_draw` | `seq`, `accept: boolean` |
+| Room | `room:rematch` | |
+| Room | `room:leave` | |
+
+### Server to client
+
+| Socket | Message | Fields |
+|---|---|---|
+| Lobby | `lobby:status` | `status`, `invitesIn`, `inviteOut` |
+| Lobby | `match:found` | `roomId`, `opponent: PlayerCard` |
+| Lobby | `invite:received` | `inviteId`, `from: PlayerCard`, `setup`, `expiresAt` |
+| Lobby | `invite:closed` | `inviteId`, `reason` |
+| Lobby | `error` | `tag`, `message` |
+| Room | `room:snapshot` | `view: MatchView` |
+| Room | `game:turn_played` | `seq`, `seat`, `path`, `captured`, `promoted`, `pendingDam`, `turnDeadline` |
+| Room | `game:dam_claimed` | `seq`, `seat`, `points` |
+| Room | `game:draw_offered` | `seq`, `by` |
+| Room | `game:presence` | `seq`, `seat`, `connected`, `reconnectDeadline` |
+| Room | `room:ended` | `seq`, `summary: MatchSummary` |
+| Room | `room:rematch_state` | `seq`, `ready: Seat[]`, `deadline` |
+| Room | `room:moved` | `newRoomId` |
+| Room | `game:rejected` | `seq`, `error`: `IllegalTurn`, `IllegalDam`, `StaleSeq` or `NotPlaying` |
+
+### Socket close codes
+
+| Code | Meaning |
+|---|---|
+| 1008 | Too many bad messages: 10 in one minute |
+| 4001 | The same seat opened a newer socket, for example in another tab |
+| 4003 | The user holds no seat in this room |
+
+### Calls between objects
+
+| Object | Method | Called by | Safe to repeat |
+|---|---|---|---|
+| User | `claim(roomId)` | Matchmaker | Yes, for the same `roomId` |
+| User | `notifyMatch(roomId)` | Room | Yes |
+| User | `deliverInvite(invite)` | Inviter's User object | Yes, for the same `inviteId` |
+| User | `acceptInvite(inviteId, userId)` | Invitee's User object | Yes, returns the same `roomId` |
+| User | `moveRoom(oldId, newId)` | Room | Yes |
+| User | `release(roomId)` | Room | Yes. Does nothing if the user is in another room. |
+| Matchmaker | `join(userId)` | User object | Yes |
+| Matchmaker | `leave(userId)` | User object | Yes |
+| Room | `init(setup, seats, firstSeat)` | Matchmaker, User object, Room | Yes, for the same setup |
+
+## Storage
+
+The tables in D1 and in each Durable Object are in [the database design](database-design.md).
+
+## Timers
+
+Each object sets its one alarm to its earliest deadline.
+
+| Owner | Deadline | Length | When it passes |
+|---|---|---|---|
+| Room | Start | 30 s after `init` | The match ends as aborted if a player never connected. |
+| Room | Turn | 30 s for each turn | The player whose turn it is loses by timeout. |
+| Room | Reconnect, one for each seat | 60 s after the socket closes | That player loses by disconnect. |
+| Room | Rematch | 15 s after the match ends | The room closes and releases both users. |
+| Room | History outbox | At once, then with backoff up to 1 h | The Room writes the summary to D1. |
+| Room | Cleanup | 3 days after the room closes | The Room deletes all its storage. |
+| User | Invite expiry, one for each sent invite | 60 s | The invite expires and both users are told. |
+
+## Trust boundaries
+
+Outside data is decoded with `Schema` where it enters. Inside the system, the types are trusted.
+
+| Where data enters | Schema | When decoding fails |
+|---|---|---|
+| WebSocket message from a client | `ClientMsg` | `game:rejected` or `error`. Close with 1008 after 10 bad messages in one minute. |
+| OAuth callback query and state cookie | `CallbackQuery`, `StateCookie` | Back to the landing page with an error |
+| Provider token and profile responses | `GoogleToken`, `GoogleUser`, `GitHubUser`, `GitHubEmails` | `OAuthFailed` with step `profile` |
+| HTTP query parameters | `RoomId`, `HistoryCursor` | 400 |
+| D1 rows | One row schema for each query | Die |
+| Durable Object storage JSON | `GameState`, `MatchSetup` | Die |
+| Server message on the client | `ServerMsg` | Log it, then send `room:sync` |
+| `localStorage` settings on the client | `Settings` | Use the default settings |
+
+Calls between objects are not decoded again. Both sides ship in the same deployment, and TypeScript checks the call.
+
+## Services
+
+| Service | Used by | Production | Test |
+|---|---|---|---|
+| `Clock` | All | Effect `Clock` | `TestClock` |
+| `Random` | Worker, User, Matchmaker, Room | Web Crypto | Seeded random |
+| `Db` | Worker | D1 binding | SQLite in memory |
+| `History` | Room | D1 binding | In-memory list |
+| `RoomStorage` | Room | `ctx.storage.sql` | SQLite in memory |
+| `UserStorage` | User | `ctx.storage` | In-memory map |
+| `QueueStorage` | Matchmaker | `ctx.storage` | In-memory map |
+| `Sockets` | User, Room | `ctx.getWebSockets(tag)` | A fake that records sent messages |
+| `Alarm` | User, Room | `ctx.storage.setAlarm` | Records the time. The test fires it. |
+| `UserNs`, `RoomNs`, `MatchmakerNs` | Callers of other objects | Durable Object namespace stubs | In-process objects wired to each other |
+| `HttpClient` | Worker | `fetch` | Canned provider responses |
+| `OAuthConfig` | Worker | `Config` from Alchemy secrets | Fixed values |
+
+## Client
+
+### Renderer interface
+
+```ts
+interface Renderer {
+	init(canvas: HTMLCanvasElement | OffscreenCanvas): Promise<void>
+	setBoardTheme(theme: BoardTheme): void
+	setStoneStyle(style: StoneStyle): void
+	setOrientation(you: Seat): void // the player's side is always at the bottom
+	updateStones(stones: ReadonlyArray<StoneInstance>): void
+	showPath(path: ReadonlyArray<PointId>, hints: ReadonlyArray<PointId>): void
+	animate(steps: ReadonlyArray<AnimStep>): Promise<void>
+	pick(x: number, y: number): PointId | null
+	dispose(): void
+}
+```
+
+| Backend | Phase |
+|---|---|
+| Canvas 2D | 1 |
+| WebGL2 | 6 |
+| WebGPU, in a Web Worker with `OffscreenCanvas` | 7 |
+
+### Resources and cleanup
+
+| Resource | Kind | Cleanup |
+|---|---|---|
+| Room socket messages | Stream of decoded `ServerMsg` | Closes when the match screen closes |
+| Lobby socket messages | Stream of decoded `ServerMsg` | Closes at sign-out |
+| Reconnect | Retry after 0.5, 1, 2, then every 4 s, until the 60 s window passes | Stops with its socket |
+| Turn clock display | `requestAnimationFrame` loop | Stops when the match screen closes |
+| Audio context | Opens at the first tap | Closes at sign-out |
+| Renderer | `init` and `dispose` | `dispose` frees GPU resources when the screen closes or the context is lost |
+| Screen wake lock | Held while the room is `playing` | Released when the match ends or the page is hidden |

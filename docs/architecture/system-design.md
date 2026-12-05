@@ -1,0 +1,622 @@
+# System design: Dam-daman
+
+This doc explains how the parts of Dam-daman work together. It covers which part owns each piece of state, how each flow runs, and what the system does when a step fails.
+
+The design is split across five docs:
+
+| Doc | Read it to |
+|---|---|
+| System design (this doc) | Understand the parts, the state machines, the flows and the error policy |
+| [Database design](database-design.md) | See every table in D1 and in the Durable Objects, and the queries that use them |
+| [Tech stack and project structure](tech-stack.md) | See which tool, package and folder each part uses, and why |
+| [Local development](../guides/local-development.md) | Run the whole game on your machine |
+| [System reference](system-reference.md) | Look up types, messages, timers and services |
+
+This design builds on three earlier docs:
+
+- [The rules sheet](../game/rules.md). If this doc and the rules sheet disagree, the rules sheet wins.
+- [The Phase 0 decisions](../decisions/phase-0-decisions.md): timers, flow and look.
+- [The build research](../research/build-research.md): the Cloudflare services, Effect and the board geometry.
+
+## How to read the call graphs
+
+Each flow has a diagram that shows who talks to whom. Under it, a call graph shows each step, what the step needs, and what happens when it fails:
+
+```
+-> step                       R: what the step needs   E: how it fails -> what happens
+  -> a smaller step inside it
+```
+
+A failure gets one of three answers:
+
+- retry: the failure is usually short, so the step runs again
+- escape: the failure is expected and has a known answer, such as a rejected move or an empty page
+- die: the failure is a bug in our own code, so the object stops and Cloudflare restarts it
+
+## Each piece of state has one owner
+
+The backend is one Cloudflare Worker, three kinds of Durable Object, and a D1 database. A Durable Object (an "object" in this doc) is a small server with its own storage. It handles requests for one key, such as one user or one match.
+
+```mermaid
+flowchart LR
+  subgraph Browser
+    Web["Client<br/>apps/web"]
+  end
+  subgraph Cloudflare
+    W["Worker"]
+    U["User object<br/>one per user"]
+    M["Matchmaker object<br/>one per mode and preset"]
+    R["Room object<br/>one per match"]
+    D1[("D1 database")]
+  end
+  Web -- "HTTPS: sign-in, history" --> W
+  Web -- "lobby socket" --> W
+  Web -- "room socket" --> W
+  W -- "forwards lobby socket" --> U
+  W -- "forwards room socket" --> R
+  W -- "users, sessions, history" --> D1
+  U -- "join, leave" --> M
+  M -- "claim" --> U
+  M -- "init" --> R
+  U -- "init, for invites" --> R
+  R -- "notifyMatch, release" --> U
+  R -- "match summary" --> D1
+```
+
+Every piece of state has exactly one owner. Other parts ask the owner and never keep their own copy.
+
+| Part | Owns |
+|---|---|
+| `packages/engine` | Nothing. It is a set of pure rule functions that the client and the Room both run. |
+| `packages/protocol` | The message schemas and `RulesConfig` |
+| Worker | Nothing between requests. It checks sessions and routes sockets. |
+| User object | The user's status, their lobby sockets, and the invites they sent |
+| Matchmaker object | One waiting list |
+| Room object | The board, the turn, the clocks, the room sockets, and the rematch window |
+| D1 | Users, sign-in accounts, sessions, and finished matches |
+| Client | Local settings, the path the player is building, and animation state |
+
+Two rules follow from this table:
+
+- The Room is the only judge of a move. The client runs the same engine to show hints, but the Room's answer always wins.
+- The User object is the only part that changes a user's status. The Matchmaker and the Room ask it to change, and it can refuse.
+
+There is one Matchmaker per mode and preset, such as `mm:16:klasik`, so six in total. The queue only pairs players with the same preset. With one object per preset, each waiting list stays a plain first-in, first-out list.
+
+## State machines
+
+### User status
+
+```mermaid
+stateDiagram-v2
+  [*] --> idle
+  idle --> queued: join the queue
+  queued --> idle: leave the queue
+  queued --> in_match: Matchmaker claims the user
+  idle --> inviting: send an invite
+  inviting --> idle: invite declined, expired or cancelled
+  inviting --> in_match: invite accepted
+  idle --> invited: receive an invite
+  invited --> idle: decline, or every invite closes
+  invited --> queued: join the queue
+  invited --> accepting: accept an invite
+  accepting --> in_match: inviter confirms
+  accepting --> idle: invite already closed
+  in_match --> idle: Room releases the user
+```
+
+A user who is `queued` or `in_match` gets no invites. The sender sees the invite close with the reason `busy`.
+
+A user who is `invited` can hold several invites. To accept one declines the rest with the reason `accepted_elsewhere`. To join the queue declines all of them.
+
+`accepting` is internal. The client still sees `invited`. The [rule for calls between objects](#write-the-in-between-state-before-you-call-another-object) explains why this state exists.
+
+### Invite
+
+```mermaid
+stateDiagram-v2
+  [*] --> pending
+  pending --> accepted: invitee accepts
+  pending --> declined: invitee declines
+  pending --> expired: 60 seconds pass
+  pending --> cancelled: inviter cancels, queues, or accepts another invite
+  accepted --> [*]
+  declined --> [*]
+  expired --> [*]
+  cancelled --> [*]
+```
+
+The inviter's User object owns the invite. It handles accept, decline, cancel and expiry one at a time, so only the first of them can win.
+
+### Room
+
+```mermaid
+stateDiagram-v2
+  [*] --> waiting: init
+  waiting --> playing: both players connect
+  waiting --> ended: 30 seconds pass, match aborted
+  playing --> ended: win, draw, resign, timeout or disconnect
+  ended --> closed: rematch window closes, or a player leaves
+  ended --> closed: both press Rematch, players move to a new room
+  closed --> [*]: storage deleted after 3 days
+```
+
+If a player never connects, the match ends as aborted after 30 seconds and nobody wins. This covers a phone that drops right after the match is found.
+
+### Turn
+
+```mermaid
+stateDiagram-v2
+  state "Turn starts, clock set to 30 s" as start
+  state "DAM button lit" as dam
+  state "Waiting for a move" as wait
+  state "Turn ends" as done
+  [*] --> start
+  start --> dam: the other player missed a capture
+  start --> wait: no DAM is due
+  dam --> wait: player claims DAM and removes stones
+  dam --> done: player moves instead, the DAM chance is gone
+  wait --> done: player moves
+  done --> [*]
+```
+
+A DAM claim does not reset the clock. The claim and the move together must fit in one 30-second turn. If the clock runs out in any state, the player whose turn it is loses.
+
+## Flows
+
+### Sign in
+
+The Worker runs the OAuth code flow with PKCE (Proof Key for Code Exchange) and stores sessions in D1.
+
+```mermaid
+sequenceDiagram
+  participant C as Client
+  participant W as Worker
+  participant P as Google or GitHub
+  participant D as D1
+  C->>W: GET /auth/:provider/start
+  W-->>C: state cookie, redirect to provider
+  C->>P: sign in
+  P-->>C: redirect with code and state
+  C->>W: GET /auth/:provider/callback
+  W->>P: exchange code for token
+  W->>P: fetch profile
+  W->>D: find or create user, create session
+  W-->>C: __Host-session cookie, redirect to /lobby
+```
+
+Failure handling:
+
+```
+-> GET /auth/:provider/callback
+  -> decode the query { code, state }           E: ParseError -> escape, error page
+  -> compare state with the cookie              E: OAuthFailed state_mismatch -> escape, landing page
+  -> exchange the code for a token              R: HttpClient, OAuthConfig   E: ProviderUnavailable -> retry x2, then escape
+  -> fetch and decode the profile               R: HttpClient                E: ParseError -> escape as OAuthFailed profile
+  -> require a verified email                                                E: OAuthFailed email_not_verified -> escape
+  -> find or create the user by provider id     R: Db                        E: D1Failed -> retry x2, then escape 503
+  -> create the session, store the token hash   R: Db, Random, Clock         E: D1Failed -> retry x2, then escape 503
+```
+
+The user is found by provider and provider user id, never by email alone.
+
+### Open a socket
+
+The client opens two sockets:
+
+- The lobby socket, `/ws/lobby`, goes to the user's User object. It stays open while the app is open.
+- The room socket, `/ws/room?id=rm_…`, goes to the Room. It stays open on the match and result screens.
+
+```
+-> GET /ws/lobby or /ws/room?id=
+  -> check the Origin header                    E: BadOrigin -> escape 403
+  -> hash the session cookie, look it up        R: Db, Clock   E: NotSignedIn -> escape 401
+  -> decode the room id (room socket only)                     E: ParseError -> escape 400
+  -> forward the upgrade with x-user-id         R: UserNs or RoomNs
+```
+
+The objects trust the `x-user-id` header because only the Worker can reach them.
+
+A user can have several lobby sockets, one for each tab. The Room allows one socket per seat. A second socket for the same seat replaces the first, and the first closes with code 4001 ("opened in another tab"). A socket from a user who holds no seat closes with code 4003.
+
+### Join the queue
+
+```mermaid
+sequenceDiagram
+  participant A as Player A
+  participant UA as User object A
+  participant MM as Matchmaker mm:16:klasik
+  participant UB as User object B
+  participant R as Room
+  A->>UA: queue:join
+  UA->>UA: status = queued
+  UA->>MM: join(A)
+  Note over MM: B was already waiting
+  MM->>UB: claim(roomId)
+  UB-->>MM: ok, status = in_match
+  MM->>UA: claim(roomId)
+  UA-->>MM: ok, status = in_match
+  MM->>R: init(setup, seats, firstSeat)
+  R->>UA: notifyMatch(roomId)
+  R->>UB: notifyMatch(roomId)
+  UA-->>A: match:found
+```
+
+The `claim` step makes the queue safe. The Matchmaker asks each User object to move from `queued` to `in_match`. If a user left the queue a moment earlier, their User object says no. The Matchmaker then drops only that user and keeps the other at the front of the list.
+
+Failure handling:
+
+```
+-> queue:join { mode, preset }                  (User object)
+  -> decode the message                         E: ParseError -> escape, error message
+  -> require status idle or invited             E: StatusConflict -> escape, error message
+  -> decline every received invite
+  -> write status queued                        R: UserStorage
+  -> Matchmaker.join(userId)                    R: MatchmakerNs   E: RpcFailed -> retry x2, then set idle and escape
+
+-> Matchmaker.join(userId)                      (Matchmaker)
+  -> add to the waiting list, once              R: QueueStorage
+  -> while 2 or more wait, pair the first two
+    -> User.claim(roomId) for each              R: UserNs   E: StatusConflict -> drop that user
+    -> Room.init(setup, seats, firstSeat)       R: RoomNs, Random   E: RpcFailed -> retry x2, then release both and die
+    -> remove both from the list
+```
+
+### Invite a friend
+
+```mermaid
+sequenceDiagram
+  participant A as Player A
+  participant UA as User object A
+  participant UB as User object B
+  participant B as Player B
+  participant R as Room
+  A->>UA: invite:send(to B)
+  UA->>UA: invite pending, status inviting, alarm in 60 s
+  UA->>UB: deliverInvite
+  UB-->>B: invite:received
+  B->>UB: invite:accept
+  UB->>UB: status accepting
+  UB->>UA: acceptInvite(inviteId, B)
+  UA->>UA: invite accepted, status in_match
+  UA->>R: init(setup, seats, firstSeat)
+  UA-->>A: match:found
+  UA-->>UB: roomId
+  UB->>UB: status in_match
+  UB-->>B: match:found
+```
+
+Failure handling:
+
+```
+-> invite:send { to, setup }                    (User object A)
+  -> decode, check the setup fits its mode      E: ParseError -> escape
+  -> require status idle                        E: StatusConflict -> escape
+  -> require that A is not inviting themselves  E: InvalidTarget -> escape
+  -> store the invite, status inviting          R: UserStorage, Clock, Random
+  -> set the alarm for 60 s                     R: Alarm
+  -> UserB.deliverInvite(invite)                R: UserNs   E: RpcFailed -> retry x2, then expire the invite
+                                                            E: Busy -> cancel with the reason busy
+
+-> invite:accept { inviteId }                   (User object B)
+  -> require the invite in B's list             E: InviteClosed -> escape
+  -> write status accepting                     R: UserStorage
+  -> UserA.acceptInvite(inviteId, B)            R: UserNs   E: InviteClosed -> set B idle, escape
+                                                            E: RpcFailed -> retry x2, then set B idle and escape
+  -> write status in_match, decline other invites
+  -> send match:found
+
+-> acceptInvite(inviteId, B)                    (User object A)
+  -> require invite pending and A inviting      E: InviteClosed -> escape
+  -> write invite accepted, status in_match
+  -> Room.init(setup, seats, firstSeat)         R: RoomNs, Random   E: RpcFailed -> retry x2, then set A idle and escape InviteClosed
+  -> send match:found to A, return the roomId
+```
+
+### Write the in-between state before you call another object
+
+A Durable Object handles one event at a time only while it is not waiting on someone else. When it awaits a call to another object, a new event can start in the same object. The diagram shows the bug this causes if B's User object does not save `accepting` first:
+
+```mermaid
+sequenceDiagram
+  participant B as Player B
+  participant UB as User object B
+  participant UA as User object A
+  B->>UB: invite:accept
+  UB->>UA: acceptInvite (UB now waits)
+  B->>UB: queue:join (runs while UB waits)
+  UB->>UB: status still invited, so queue:join succeeds
+  UA-->>UB: accepted, roomId
+  Note over UB: B is now queued and in a match at once
+```
+
+So every handler that calls another object follows three steps:
+
+1. Write the in-between state to storage, such as `accepting`.
+2. Call the other object.
+3. Write the final state.
+
+An event that arrives during step 2 sees the in-between state and refuses. In the example, `queue:join` sees `accepting` and fails with `StatusConflict`.
+
+A call that only reads, or that the other side can safely receive twice, needs no in-between state.
+
+### Play a turn
+
+The client builds the whole path point by point and shows the preview. When the player presses Play, the client sends the full path in one message. The Undo button removes the last point from the path the player is building. It never undoes a move the Room accepted.
+
+```mermaid
+sequenceDiagram
+  participant A as Player A
+  participant R as Room
+  participant B as Player B
+  A->>R: game:turn(seq 41, path)
+  R->>R: check seat, status, seq
+  R->>R: engine applyTurn
+  R->>R: save state, seq 42, new deadline
+  R-->>A: game:turn_played(seq 42)
+  R-->>B: game:turn_played(seq 42)
+```
+
+Failure handling:
+
+```
+-> game:turn { seq, path }                      (Room)
+  -> decode the message                         E: ParseError -> escape, game:rejected
+  -> find the seat for this socket              R: Sockets       E: NoSeat -> die
+  -> require status playing                     E: NotPlaying -> escape, game:rejected
+  -> require seq to match                       E: StaleSeq -> escape, game:rejected
+  -> Engine.applyTurn(state, turn)              E: IllegalTurn -> escape, game:rejected
+  -> in one storage transaction                 R: RoomStorage   E: StorageFailed -> die
+    -> save the state, seq + 1, deadline = now + 30 s
+    -> add the turn to the moves table
+  -> set the alarm to the earliest deadline     R: Alarm, Clock
+  -> send game:turn_played to both seats        R: Sockets
+  -> if the game is over, end the match
+```
+
+Every game action carries the `seq` the client last saw. The Room rejects an action with an old `seq`. A double tap, or a tap made before the last update arrived, can then never apply twice.
+
+When a player receives a draw offer and plays a turn, the offer is dropped.
+
+### Claim DAM
+
+```
+-> game:claim_dam { seq, points }               (Room)
+  -> decode, find the seat, require playing, require seq
+  -> Engine.claimDam(state, seat, points)       E: IllegalDam -> escape, game:rejected
+  -> in one storage transaction, save state and seq + 1   R: RoomStorage   E: StorageFailed -> die
+  -> send game:dam_claimed to both seats
+  -> if the other player has no stones left, end the match
+```
+
+`points` must name exactly as many stones as DAM removes: `damPenalty`, or fewer if the other player has fewer stones left. Every point must hold one of the other player's stones. The turn deadline does not change.
+
+### Disconnect and reconnect
+
+```mermaid
+sequenceDiagram
+  participant A as Player A
+  participant R as Room
+  participant B as Player B
+  A--xR: socket closes
+  R->>R: reconnect deadline for A = now + 60 s
+  R-->>B: game:presence(A away)
+  A->>R: new room socket
+  R->>R: clear the reconnect deadline
+  R-->>A: room:snapshot
+  R-->>B: game:presence(A back)
+```
+
+The turn clock keeps running while a player is away. The match ends at whichever deadline comes first: the turn deadline or the reconnect deadline.
+
+On every connect, the Room sends one `room:snapshot` with the full match. It does not replay the messages the client missed. A snapshot is under 2 KB, and it is always correct, however many messages the client missed. Replay needs the client and the Room to agree on what was missed, which is one more thing that can go wrong. The `moves` table is still kept, for history and future replays.
+
+The client applies a `game:turn_played` only when its `seq` is exactly one more than the last `seq` it holds. Otherwise the client sends `room:sync` and waits for a snapshot.
+
+### Timers fire from one alarm
+
+Each Durable Object has one alarm. The Room keeps a list of deadlines in storage and always sets the alarm to the earliest one.
+
+```
+-> alarm()                                      (Room)
+  -> read the deadline list                     R: RoomStorage, Clock
+  -> for each deadline at or before now
+    -> turn deadline       -> end the match, the other seat wins by timeout
+    -> reconnect deadline  -> end the match, the other seat wins by disconnect
+    -> start deadline      -> end the match as aborted
+    -> rematch deadline    -> close the room
+    -> history outbox      -> write the summary to D1   R: History   E: D1Failed -> retry at the next alarm, backoff up to 1 h
+    -> cleanup deadline    -> delete all storage
+  -> set the alarm to the next deadline, if there is one
+```
+
+Before it acts, the alarm checks each deadline against the saved state. A turn deadline that a move already replaced does nothing. A late or repeated alarm is therefore harmless.
+
+The client draws the clock from `turnDeadline` and the gap between `serverNow` and its own clock. The client clock is only for display. The Room's alarm decides.
+
+The full list of deadlines is in [Timers](system-reference.md#timers).
+
+### End the match and offer a rematch
+
+```mermaid
+sequenceDiagram
+  participant A as Player A
+  participant R as Room
+  participant B as Player B
+  participant D as D1
+  participant U as User objects
+  R->>R: status ended, save summary to the outbox
+  R-->>A: room:ended
+  R-->>B: room:ended
+  R->>D: write the summary
+  A->>R: room:rematch
+  B->>R: room:rematch
+  R->>R: create the new room with init
+  R->>U: moveRoom(old, new)
+  R-->>A: room:moved(newRoomId)
+  R-->>B: room:moved(newRoomId)
+```
+
+Failure handling:
+
+```
+-> endMatch(result)                             (Room)
+  -> in one storage transaction                 R: RoomStorage   E: StorageFailed -> die
+    -> status ended, summary, outbox row, rematch deadline = now + 15 s
+  -> send room:ended to both seats
+  -> write the summary to D1                    R: History       E: D1Failed -> escape, the outbox retries from the alarm
+
+-> room:rematch                                 (Room)
+  -> require status ended, before the deadline  E: RematchClosed -> escape
+  -> mark the seat ready, send room:rematch_state
+  -> if both seats are ready
+    -> Room(newId).init(same setup)             R: RoomNs        E: RpcFailed -> retry x2, then close
+    -> User.moveRoom(oldId, newId) for each     R: UserNs        E: RpcFailed -> retry x2
+    -> send room:moved, close this room
+
+-> room:leave, or the rematch deadline passes
+  -> close the room
+  -> User.release(roomId) for each              R: UserNs        E: RpcFailed -> retry from the alarm
+  -> set the cleanup deadline to now + 3 days
+```
+
+The players stay `in_match` until the rematch window closes. During those 15 seconds, nobody can invite them and they cannot queue, so a rematch never clashes with another match. A player who presses Back to lobby ends the window for both players.
+
+`release` and `moveRoom` check that the user's current room is the one they name. A late call for an old room does nothing.
+
+### Load match history
+
+```
+-> GET /api/history?cursor=                     (Worker)
+  -> check the session                          R: Db   E: NotSignedIn -> escape 401
+  -> decode the cursor                                  E: ParseError -> escape 400
+  -> read 20 matches for this user              R: Db   E: D1Failed -> retry x1, then escape 503
+  -> return the matches and the next cursor
+```
+
+An empty result shows the history screen's empty state.
+
+## Error policy
+
+The flows above each say how a step fails. This table collects the decisions in one place.
+
+| Error | Where | What happens |
+|---|---|---|
+| `IllegalTurn`, `IllegalDam`, `StaleSeq` | Room | Escape. Only the sender gets `game:rejected`, and nothing changes. The client plays the invalid-move sound and keeps the path. |
+| `StatusConflict`, `InviteClosed` | User object | Escape. The sender gets `error` or `invite:closed`. |
+| `ParseError` on a client message | Any socket | Escape. The message is rejected. After 10 bad messages in one minute, the socket closes with code 1008. |
+| `OAuthFailed` | Worker | Escape to the landing page with a plain message |
+| `ProviderUnavailable` | Worker | Retry twice with 200 ms between tries, then escape with "Try again" |
+| `RpcFailed` | Any object | Retry twice with 100 ms between tries, then the escape that the flow names |
+| `D1Failed` during a request | Worker | Retry once, then escape 503 |
+| `D1Failed` in the history write | Room | Escape to the outbox. The alarm retries with a backoff of up to 1 hour. |
+| `StorageFailed` | Any object | Die. Cloudflare restarts the object. Clients reconnect and get a snapshot. |
+| The engine throws | Room | Die. The engine returns rule errors as values, so a throw is a bug. |
+| `ParseError` on our own stored data | Any | Die |
+
+Every call that is retried must be safe to receive twice. `claim`, `init`, `release`, `moveRoom`, `deliverInvite` and `acceptInvite` all check the ids they get, and they give the same answer to a repeat.
+
+## Tests swap the services, not the graph
+
+Each step's `R:` column names a service, such as `RoomStorage` or `Clock`. In production, a service talks to Cloudflare. In tests, the same service is an in-memory fake. The call graph stays the same, and only what sits behind `R:` changes.
+
+Production, play a turn:
+
+```
+-> game:turn                     R: Sockets
+  -> Engine.applyTurn
+  -> save state and the move     R: RoomStorage   E: StorageFailed -> die
+  -> set the alarm               R: Alarm, Clock
+  -> send to both seats          R: Sockets
+```
+
+Tests, play a turn:
+
+```
+-> game:turn                     R: Sockets.recording
+  -> Engine.applyTurn
+  -> save state and the move     R: RoomStorage.memory
+  -> set the alarm               R: Alarm.recording, TestClock
+  -> send to both seats          R: Sockets.recording
+```
+
+With these fakes, `bun test` can play a whole match without Cloudflare. To check a timeout, move `TestClock` forward 30 seconds and fire the alarm. The Playwright tests then run full matches through `alchemy dev`, to check the real bindings.
+
+The engine needs no services at all. Its correctness comes from Bend 2 proofs, described in [Prove the rules, then play real matches](tech-stack.md#prove-the-rules-then-play-real-matches).
+
+In code, the `Effect.gen` body is the happy path from the graph. The `.pipe()` after it handles every error the body can raise:
+
+```ts
+const playTurn = (socket: WebSocket, msg: GameTurn) =>
+	Effect.gen(function* () {
+		const seat = yield* Sockets.seatOf(socket)
+		const room = yield* RoomStorage.load
+		yield* requirePlaying(room)
+		yield* requireSeq(room, msg.seq)
+		const result = yield* Engine.applyTurnE(room.game, { seat, path: msg.path })
+		const next = yield* RoomStorage.commitTurn(room, seat, result)
+		yield* Deadlines.reschedule(next)
+		yield* Sockets.broadcast(turnPlayed(next, seat, result))
+		yield* endIfOver(next)
+	}).pipe(
+		Effect.catchTags({
+			NotPlaying: (e) => Sockets.reply(socket, rejected(e)),
+			StaleSeq: (e) => Sockets.reply(socket, rejected(e)),
+			IllegalTurn: (e) => Sockets.reply(socket, rejected(e)),
+		}),
+		// StorageFailed and NoSeat are left to die.
+	)
+```
+
+`Engine.applyTurnE` turns the engine's `Result` into an Effect with `IllegalTurn` in the error channel. The engine package itself does not use Effect.
+
+Each object builds its Effect runtime once, in its constructor. An object that wakes from hibernation runs its constructor again, so the object never keeps important state only in memory.
+
+## The client
+
+```mermaid
+flowchart TB
+  Net["net/<br/>sockets, decode, seq check"] --> Store["match/<br/>match store"]
+  Engine["packages/engine"] --> Store
+  Store --> Screens["app/<br/>screens and buttons"]
+  Store --> Render["render/<br/>Canvas 2D, then WebGL2 and WebGPU"]
+  Store --> Audio["audio/<br/>Web Audio, ZzFX, Kenney sounds"]
+  Screens -- "player input" --> Store
+  Store -- "game:turn, game:claim_dam" --> Net
+```
+
+The match screen reads one store with two parts:
+
+- `server` is the last `MatchView` from the Room. Only server messages change it.
+- `local` holds the selected stone, the path the player is building, and the animation queue.
+
+The hints come from `Engine.legalTurns(server.game)`, filtered to the paths that start with `local.path`. The Play button is active when `local.path` is a full legal turn. The DAM button lights up on this player's turn when `server.game.pendingDam.against` is the other seat.
+
+When `game:turn_played` arrives, the store updates `server` at once and adds the move to the animation queue. The board plays the queue at the agreed timing: step 200 ms, hop 260 ms, lift 140 ms, land 100 ms. Input stays blocked until the queue is empty, so the picture never falls behind the state.
+
+The renderer sits behind one interface. Canvas 2D implements it in Phase 1, and WebGL2 and WebGPU implement the same interface later. The interface and the list of client resources that need cleanup are in [the system reference](system-reference.md#client). The client's folders are in [the project structure](tech-stack.md#project-structure).
+
+## Build order
+
+| Phase | What this doc's parts become |
+|---|---|
+| 1 | The engine and its Bend 2 proofs, the match store with a local opponent, the Canvas 2D renderer |
+| 2 | The protocol, the Room, the room socket, snapshot sync, play a turn, claim DAM, reconnect |
+| 3 | Sign-in, sessions, socket checks |
+| 4 | The User object, the Matchmaker, the queue, invites, the in-between state rule |
+| 5 | Timers, ending a match, history, rematch |
+| 6 to 8 | The renderer backends, audio, launch work |
+
+## Open questions
+
+These choices are hard to change later.
+
+1. How does a player find a friend to invite? The invite flow needs the friend's `UserId`, but nothing yet says how the sender gets it. There are three options: search by display name, a friend list, or an invite link (`/i/:code`) shared with Web Share. A link also works for friends who are not online yet. But it changes the invite flow: the invite waits for someone to open the link, instead of going to a known user. Recommended: an invite link, because it needs no friend list and no search.
+2. Who moves first in a rematch? Recommended: the player who moved second in the last match.
+3. One Matchmaker per mode and preset. The research has one per mode. This doc uses one per mode and preset, six in total, because the queue only pairs players with the same preset.
+4. Reconnect sends a snapshot only. The research describes both a replay of missed messages and a snapshot. This doc keeps only the snapshot.
+5. Players stay locked for the 15-second rematch window. They cannot get invites or queue until it closes, unless one of them presses Back to lobby.
+6. A 30-second start window. A room that does not see both players connect within 30 seconds of `init` ends as aborted. Nobody wins or loses.
+7. React for the screens. The board and the renderers stay framework-free either way. [The UI framework choice](tech-stack.md#use-react-for-the-screens-and-keep-the-board-framework-free) compares React, no framework, Vue and Solid.
+8. An engine without Effect. The backend uses Effect everywhere except the rules engine. [The engine choice](tech-stack.md#use-effect-for-the-backend-and-keep-the-engine-plain) explains why.
+9. How the Bend 2 proofs connect to the engine: a Bend 2 model next to a TypeScript engine, or the engine itself written in Bend 2 and compiled to JavaScript. [Proofs with Bend 2](tech-stack.md#proofs-with-bend-2) compares the two.

@@ -2,7 +2,7 @@
 
 Copied from the [Claude Doc](https://claude.ai/artifact/LiGVu3rbsqUAHbJTZeM1Ek) on 5 December 2026.
 
-Every move is quick, short and physical, with no animation over 600 ms except the rare win celebration. Each event has one sound, taken from the sound list in [research.md](research.md#sound).
+Every move is quick, short and physical, with no animation over 600 ms except the rare win celebration. Each event has one sound, taken from the sound list in [research.md](../research/build-research.md#sound).
 
 ## Principles
 

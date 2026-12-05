@@ -77,13 +77,13 @@ The 10-piece board is the 16-piece board without its triangles. It keeps the sam
 
 Add unit tests for the counts: 37 points, 76 neighbor pairs, and seven points with 8 neighbors. Then a typo in `LINES` fails the build.
 
-![The 37-point board with the 16-piece starting position](images/board.png)
+![The 37-point board with the 16-piece starting position](../images/board.png)
 
 The square's middle column runs through both triangles and ends at the middle point of each far row. The triangles' sides are the same straight lines as the square's inner diamond.
 
 ## Architecture
 
-![System architecture: one Worker, three Durable Object classes and D1](images/architecture.png)
+![System architecture: one Worker, three Durable Object classes and D1](../images/architecture.png)
 
 The browser talks only to the Worker. The Worker checks the session and passes each socket to the right Durable Object. The objects call each other through RPC (remote procedure calls) and save lasting data to D1.
 
@@ -286,7 +286,7 @@ Each step adds browser APIs in the order the game needs them, so every API you l
 
 Start with design, then build in eight phases. Each phase ends at a gate: something you can play or click through. Rule and UX (user experience) mistakes then show up early, before networking and 3D make them harder to spot.
 
-![Roadmap: nine phases, each with a gate](images/roadmap.png)
+![Roadmap: nine phases, each with a gate](../images/roadmap.png)
 
 1. Phase 0, design: a final rules sheet with 2 or 3 named presets. A user flow: sign in, lobby, invite or queue, match, result, history. Wireframes, then mockups for 7 screens: landing, lobby, match setup, match, result, history, and settings (theme, stones, sound). The look of the four board themes and the stone styles. A sound list (slide, land, capture, multi-jump, turn alert, win, lose) and timing notes for slide, lift and capture. Gate: the match screen mockup works on phone and desktop, and the rules sheet is agreed.
 2. Phase 1, engine and play on one screen: `packages/engine` with `LINES`, setup, `legalMoves`, `applyMove`, and the DAM, king and promotion options. Property tests for rules that must always hold, such as piece counts that only go down. A Canvas 2D board for two players on one screen. Gate: a full game plays to the end, and the tests pass.

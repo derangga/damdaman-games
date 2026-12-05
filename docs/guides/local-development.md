@@ -1,0 +1,192 @@
+# Local development: Dam-daman
+
+The whole game runs on your machine with no Cloudflare account. `alchemy dev` runs the Worker and all three Durable Objects in workerd, the same runtime as production, with a local D1. Vite serves the client with hot reload.
+
+## What runs where
+
+```mermaid
+flowchart LR
+  subgraph Browser["Your browsers"]
+    P1["Player 1<br/>normal window"]
+    P2["Player 2<br/>private window"]
+  end
+  subgraph Dev["bun run dev"]
+    Vite["Vite dev server<br/>localhost:5173"]
+    subgraph Workerd["workerd, started by alchemy dev"]
+      W["Worker<br/>localhost:1337"]
+      DO["User, Matchmaker and Room objects"]
+      D1[("Local D1")]
+    end
+  end
+  P1 --> Vite
+  P2 --> Vite
+  Vite -- "proxies /api, /auth, /ws" --> W
+  W --> DO
+  W --> D1
+  DO --> D1
+```
+
+The browser only talks to `localhost:5173`. Vite forwards `/api`, `/auth` and `/ws` to the Worker. The client and the Worker then share one origin, as in production, so cookies and the Origin check behave the same way.
+
+| Service | Address | Runs in |
+|---|---|---|
+| Client | `http://localhost:5173` | Vite |
+| Worker | `http://localhost:1337` | workerd |
+| User, Matchmaker and Room objects | Inside the Worker | workerd, with SQLite storage |
+| D1 | Inside the Worker | Local SQLite simulator |
+
+## Prerequisites
+
+The recommended setup is Nix. `flake.nix` provides every tool at a pinned version: Bun, Bend 2, ast-grep and the Playwright browsers.
+
+1. Install Nix with flakes turned on.
+2. In the repo folder, run `nix develop`. With direnv installed, run `direnv allow` once instead, and the shell opens each time you enter the folder.
+
+Without Nix, install these by hand:
+
+- Bun, the version named in `packageManager` in the root `package.json`
+- Bend 2, the version named in `flake.nix`
+- Git
+
+Docker and a Cloudflare account are not needed for local development.
+
+## Set up
+
+1. Clone the repo and install the dependencies:
+
+	```sh
+	git clone https://github.com/derangga/damdaman-games
+	cd damdaman-games
+	nix develop
+	bun install
+	```
+
+2. Copy the example environment file:
+
+	```sh
+	cp .env.example .env
+	```
+
+3. Start everything:
+
+	```sh
+	bun run dev
+	```
+
+	The output looks similar to this. The D1 database and the Worker are created locally, then Vite prints its address:
+
+	```
+	✓ DB (Cloudflare.D1.Database) created (local)
+	✓ Worker (Cloudflare.Worker) created (local → workerd)
+	• http://localhost:1337
+	VITE ready in 400 ms
+	➜ Local: http://localhost:5173/
+	```
+
+4. Open `http://localhost:5173`.
+
+`alchemy dev` applies the D1 migrations in `apps/worker/migrations` each time it starts.
+
+## Sign in locally
+
+Two ways to sign in work locally.
+
+### Dev sign-in, for most work
+
+Set `DEV_AUTH=true` in `.env`. The landing page then shows a dev sign-in form that takes any display name. It calls `POST /auth/dev`, which creates the user and a session the same way as a real sign-in.
+
+`DEV_AUTH` is read only by the local stage. `alchemy.run.ts` never sets it for a deployed stage, and the Worker does not register the `/auth/dev` route without it. A test in `apps/worker/test` checks that a deployed build has no `/auth/dev` route.
+
+### Real Google and GitHub sign-in
+
+To test the real OAuth flow, create one OAuth app with each provider, only for local development:
+
+| Provider | Callback URL |
+|---|---|
+| GitHub | `http://localhost:5173/auth/github/callback` |
+| Google | `http://localhost:5173/auth/google/callback` |
+
+Put the client IDs and secrets in `.env`. Never use the production OAuth apps locally, because their callback URLs point to production.
+
+## Play a match with two players
+
+Each player needs their own session cookie, so use two separate browser sessions:
+
+1. Open `http://localhost:5173` in a normal window and sign in as `alice`.
+2. Open the same address in a private window, or in a second browser profile, and sign in as `budi`.
+3. In both windows, pick the same preset and press Play. The Matchmaker pairs them.
+
+To test an invite, send it from `alice` to `budi` in the lobby.
+
+To test a disconnect, close the match tab in one window and reopen it within 60 seconds. To test a timeout, let a turn clock run out.
+
+## Environment variables
+
+`.env.example` lists every variable. `.env` is ignored by Git.
+
+| Variable | Local value | Used for |
+|---|---|---|
+| `DEV_AUTH` | `true` | Turns on the dev sign-in route |
+| `APP_ORIGIN` | `http://localhost:5173` | The Origin the Worker accepts for sockets, and the base for OAuth callback URLs |
+| `SESSION_COOKIE_SECURE` | `false` | Local cookies are `session`, without the `__Host-` prefix and the `Secure` flag. Deployed stages use `__Host-session` with `Secure`. |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | From your local GitHub OAuth app | Real GitHub sign-in |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | From your local Google OAuth app | Real Google sign-in |
+| `TURN_SECONDS` | `30` | Turn length. Set it lower to test timeouts faster. |
+| `RECONNECT_SECONDS` | `60` | Reconnect window |
+
+Timer lengths come from `Config` in the Worker, with the Phase 0 values as defaults. Deployed stages do not set `TURN_SECONDS` or `RECONNECT_SECONDS`, so they always use the defaults.
+
+## Scripts
+
+| Command | What it does |
+|---|---|
+| `bun run dev` | Starts `alchemy dev`: workerd with the Worker, objects and local D1, plus the Vite dev server |
+| `bun run dev:lan` | The same as `bun run dev`, with Vite listening on all network interfaces so a phone can connect |
+| `bun run dev:web` | Starts only Vite, for the one-screen game in Phase 1. Needs no Worker. |
+| `bun run verify` | Checks the Bend 2 proofs of the rules |
+| `bun run test` | Runs the handler checks and engine examples with `bun test` |
+| `bun run test:e2e` | Starts `bun run dev` and runs the Playwright tests, which play matches in two browser contexts |
+| `bun run typecheck` | Runs `tsc --build` on the whole workspace |
+| `bun run lint` | Runs oxlint and the ast-grep rules |
+| `bun run format` | Formats the repo with oxfmt. `bun run format:check` only reports differences, for CI. |
+| `bun run db:reset` | Deletes the local D1 data and the objects' local storage under `.alchemy/` |
+| `bun run deploy` | Deploys your personal stage with `alchemy deploy`. Needs a Cloudflare account. |
+
+## Work on one part at a time
+
+| You are working on | Run | Notes |
+|---|---|---|
+| The rules engine | `bun run verify`, and `bun test --watch packages/engine` | No server needed |
+| The board, screens or sounds | `bun run dev:web` | Uses the one-screen mode with a local opponent |
+| The Worker or an object | `bun run dev`, and `bun test --watch apps/worker` in a second terminal | Alchemy reloads the Worker when you save |
+| A full flow | `bun run dev`, then two browser windows | See [Play a match with two players](#play-a-match-with-two-players) |
+
+## Test on a phone
+
+The Phase 6 gate is a smooth board on a mid-range Android phone, so test on a real phone early.
+
+1. Find your computer's address on the local network, for example `192.168.1.20`.
+2. Start the dev servers with Vite listening on all network interfaces: `bun run dev:lan`.
+3. Add `http://192.168.1.20:5173` to `APP_ORIGIN` in `.env`, separated from the first origin by a comma.
+4. Open `http://192.168.1.20:5173` on the phone.
+
+The phone is on plain HTTP, so some browser APIs that need a secure context stay off: Screen Wake Lock and the Service Worker. To test those, use a deployed stage, or a tunnel such as `cloudflared tunnel --url http://localhost:5173`.
+
+## Reset local data
+
+Alchemy keeps local D1 data and Durable Object storage under `.alchemy/`. To start from an empty database:
+
+```sh
+bun run db:reset
+bun run dev
+```
+
+## Troubleshooting
+
+| What you see | Cause | Fix |
+|---|---|---|
+| The socket closes with 403 | The page's origin is not in `APP_ORIGIN` | Add the origin to `APP_ORIGIN` and restart `bun run dev` |
+| Signed in, but the socket closes with 401 | The browser blocked the cookie, often in Safari with a `Secure` cookie on HTTP | Check that `SESSION_COOKIE_SECURE=false` in `.env` |
+| Both windows show the same player | Both windows share one cookie | Use a private window or a second browser profile for the second player |
+| A table is missing in D1 | A new migration was not applied | Restart `bun run dev`, or run `bun run db:reset` |
+| A Room acts on old state after you change its schema | The Room still has storage from before the change | Run `bun run db:reset` |

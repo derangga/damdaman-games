@@ -6,17 +6,21 @@ The game runs fully on Cloudflare: one Worker, Durable Objects for matches and p
 
 ## Status
 
-Phase 0 (design) is complete. Phase 1 (the rules engine and a two-player board on one screen) is next.
+Phase 0 (design) is complete, and the system design is written. Phase 1 (the rules engine and a two-player board on one screen) is next.
 
 ## Docs
 
-| Doc | What it covers |
+Start with [the docs index](docs/README.md), which lists every doc by folder.
+
+| Folder | What is in it |
 |---|---|
-| [docs/research.md](docs/research.md) | The build plan: rules research, board geometry, architecture, Cloudflare services, Effect, sign-in, rendering, sound, roadmap and risks |
-| [docs/rules.md](docs/rules.md) | The agreed rules sheet: how to play, full rules, rule options and presets |
-| [docs/motion-and-sound.md](docs/motion-and-sound.md) | Animation timing and the sound for every game event |
-| [docs/phase-0-decisions.md](docs/phase-0-decisions.md) | Decisions made in Phase 0: rules, flow, look, motion |
-| [docs/handover/phase-0-design.md](docs/handover/phase-0-design.md) | The prompt that started the Phase 0 design session |
+| [docs/game](docs/game) | The rules sheet, and the motion and sound for each game event |
+| [docs/architecture](docs/architecture) | System design, database design, tech stack and project structure, and the system reference |
+| [docs/guides](docs/guides) | How to run the whole game on your machine |
+| [docs/decisions](docs/decisions) | Decisions agreed at the end of each phase |
+| [docs/research](docs/research) | The build research that the plan started from |
+| [docs/handover](docs/handover) | Prompts that started each design session |
+| [docs/design](docs/design) | Design source files from Claude Design |
 
 ## Design files
 

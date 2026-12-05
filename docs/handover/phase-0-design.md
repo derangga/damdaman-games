@@ -1,6 +1,6 @@
 # Phase 0 handover: design for Dam-daman
 
-The prompt used to start the Phase 0 (design) session. Phase 0 is complete; see [phase-0-decisions.md](../phase-0-decisions.md) for the results.
+The prompt used to start the Phase 0 (design) session. Phase 0 is complete; see [phase-0-decisions.md](../decisions/phase-0-decisions.md) for the results.
 
 ---
 

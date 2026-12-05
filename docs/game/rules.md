@@ -20,7 +20,7 @@ This is the short version shown in the game. It describes the default rules.
 
 The 16-stone board is a 5×5 square with diagonals plus a triangle (gunungan) on each short side: 37 points, 20 straight lines. The 10-stone board is the same square without the triangles: 25 points, 16 lines. Points are named x,y, with x from 0 to 4 and y from 0 to 8.
 
-![Starting positions on both boards](images/starting-positions.png)
+![Starting positions on both boards](../images/starting-positions.png)
 
 The board's middle column runs through both triangles. The triangle sides continue the square's inner diamond, so one capture rule works everywhere on the board.
 
