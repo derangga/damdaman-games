@@ -8,7 +8,7 @@
 	"scripts": {
 		"dev": "echo 'no dev server yet'",
 		"dev:web": "bun run --cwd apps/web dev",
-		"test": "echo 'no tests yet'",
+		"test": "bun test",
 		"verify": "echo 'no proofs yet'",
 		"typecheck": "tsc --build",
 		"lint": "oxlint && ast-grep scan && ast-grep test --skip-snapshot-tests",
@@ -17,6 +17,7 @@
 	},
 	"devDependencies": {
 		"@ast-grep/cli": "0.51.3",
+		"@types/bun": "1.4.5",
 		"oxfmt": "0.81.0",
 		"oxlint": "1.96.0",
 		"typescript": "7.0.2"

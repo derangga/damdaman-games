@@ -2,6 +2,7 @@
 	"files": [],
 	"references": [
 		{ "path": "packages/engine" },
+		{ "path": "packages/engine/test" },
 		{ "path": "packages/protocol" },
 		{ "path": "packages/renderer" },
 		{ "path": "apps/web" },
