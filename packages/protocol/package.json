@@ -4,5 +4,9 @@
 	"type": "module",
 	"exports": {
 		".": "./src/index.ts"
+	},
+	"dependencies": {
+		"@damdaman/engine": "workspace:*",
+		"effect": "4.2.0"
 	}
 }

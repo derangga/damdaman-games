@@ -38,6 +38,10 @@
     },
     "packages/protocol": {
       "name": "@damdaman/protocol",
+      "dependencies": {
+        "@damdaman/engine": "workspace:*",
+        "effect": "4.2.0",
+      },
     },
     "packages/renderer": {
       "name": "@damdaman/renderer",
