@@ -8,7 +8,7 @@ We are starting Phase 1 of Dam-daman: the monorepo, the rules engine with its Be
 
 ## Read first
 
-- `AGENTS.md`, for how to work in this repo.
+- `CLAUDE.md`, for how to work in this repo.
 - `docs/README.md`, then the system design and the tech stack docs in `docs/architecture/`.
 - The three Phase 1 epics: #2 (monorepo and tooling), #3 (rules engine and proofs) and #4 (one-screen play). Each lists its tasks.
 

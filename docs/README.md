@@ -20,11 +20,12 @@ Read these in order the first time.
 | [Tech stack and project structure](architecture/tech-stack.md) | See which tool, package and folder each part uses, and why |
 | [System reference](architecture/system-reference.md) | Look up types, messages, timers and services |
 
-## Run
+## Run and write code
 
 | Doc | Read it to |
 |---|---|
 | [Local development](guides/local-development.md) | Run the whole game on your machine and play two players locally |
+| [Code conventions](guides/code-conventions.md) | Write Effect, Durable Object and engine code the way the design expects |
 
 ## Decisions and background
 
