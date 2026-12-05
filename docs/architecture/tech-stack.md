@@ -144,9 +144,9 @@ The rules engine is the one exception. It stays plain TypeScript for three reaso
 
 The Room wraps the engine in a thin Effect layer, `apps/worker/src/domain/engine.ts`. This layer turns each `Result` into an Effect with a tagged error, so the rest of the backend sees one style.
 
-If you prefer the engine in Effect too, change it before Phase 1 ends. Later, every caller depends on its shape.
+This choice is decided. Changing it later would change the shape every caller depends on.
 
-The engine may also end up written in Bend 2 instead of TypeScript. See [Proofs with Bend 2](#proofs-with-bend-2). The reasons above still hold for that case: the engine stays free of Effect, and the Room wraps it the same way.
+The engine is plain TypeScript, and a Bend 2 model of the rules sits next to it in `verification/`. See [Proofs with Bend 2](#proofs-with-bend-2). The engine stays free of Effect, and the Room wraps it the same way.
 
 ## Use React for the screens and keep the board framework-free
 
@@ -161,7 +161,7 @@ These screens have real UI work: focus handling in dialogs, toasts, lists with e
 | Vue                                        | You know it from Nuxt. `@effect/atom-vue` exists.                                                                                         | Not your daily stack, and fewer libraries for the polish work.                                                                                                                |
 | Solid                                      | Small and fast. `@effect/atom-solid` exists.                                                                                              | A new framework to learn, which is not on this project's learning path.                                                                                                       |
 
-Recommended: React. It costs the least time on the parts of the app that are not the learning goal. The board, the renderers, Web Audio and the other browser APIs stay plain code in any case, so React does not take away any of the browser API work.
+Decided: React. It costs the least time on the parts of the app that are not the learning goal. The board, the renderers, Web Audio and the other browser APIs stay plain code in any case, so React does not take away any of the browser API work.
 
 The app does not need a full framework such as Next.js or Remix. It is a single-page app that the Worker serves as static files, and it has seven routes. A small router on the History API in `apps/web/src/app/router.ts` is enough. Swap in TanStack Router if the routes grow.
 
@@ -203,14 +203,9 @@ Bend 2 is a language with dependent types. A program states laws, and the checke
 
 The laws to prove are in [the system reference](system-reference.md#laws-to-prove). They include: stone counts never go up, every turn from `legalTurns` passes `applyTurn`, and a turn never changes its input state.
 
-There are two ways to connect the proofs to the engine that players run:
+The proofs connect to the engine through a model. `verification/` holds a Bend 2 model of the rules with the proofs, and `packages/engine` stays plain TypeScript, which the client, the Room and a later bot import directly. The model and the TypeScript can drift apart, so every rule change in the engine needs the same change in the model.
 
-| Option                                | How it works                                                                                               | For                                                                                            | Against                                                                                                                           |
-| ------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| A model next to the TypeScript engine | `verification/` holds a Bend 2 model of the rules with the proofs. `packages/engine` stays TypeScript.     | The engine stays plain TypeScript, which the client, the Room and a later bot import directly. | The model and the TypeScript can drift apart. Every engine change needs the same change in the model.                             |
-| The engine written in Bend 2          | `packages/engine` is Bend 2 source, compiled to JavaScript with TypeScript types for the rest of the repo. | The proofs cover the code that players run. Nothing can drift.                                 | Bend 2 is new: its errors are terse, and it has no debugger. The generated JavaScript must be fast enough for hints on every tap. |
-
-This choice is [an open question](system-design.md#open-questions). Make it before the engine grows past the board and the basic moves, because moving the engine to the other option later means a rewrite.
+This is decided, after a spike that built the board and single-step moves in Bend 2, compiled them to JavaScript and timed them from Bun. The measurements and the reasons are in [the decision](../decisions/engine-and-proofs.md). The other option, the engine itself written in Bend 2 and compiled to JavaScript, stays on record there.
 
 ### Handler checks with `bun test`
 

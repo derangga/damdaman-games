@@ -32,6 +32,7 @@ Read these in order the first time.
 | Doc                                                   | Read it to                                                                                                               |
 | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | [Phase 0 decisions](decisions/phase-0-decisions.md)   | See what was agreed in the design phase: rules, flow, look, motion and sound                                             |
+| [Engine and proofs](decisions/engine-and-proofs.md)   | See why the engine is TypeScript with a Bend 2 model next to it, and the spike's timings                                 |
 | [Build research](research/build-research.md)          | Read the research the plan started from: rules sources, board geometry, Cloudflare, Effect, rendering, roadmap and risks |
 | [Phase 0 design handover](handover/phase-0-design.md) | See the prompt that started the Phase 0 design session                                                                   |
 | [Phase 1 build handover](handover/phase-1-build.md)   | Start the Phase 1 build session in Claude Code                                                                           |
@@ -48,10 +49,10 @@ The `.dc.html` files need the Claude Design viewer. The live versions are linked
 
 ## Where a new doc goes
 
-| Kind of doc                                    | Folder                                     |
-| ---------------------------------------------- | ------------------------------------------ |
-| A rule, or how the game looks, moves or sounds | `game/`                                    |
-| How the system is built                        | `architecture/`                            |
-| Steps to do a task, such as deploy or debug    | `guides/`                                  |
-| What a phase agreed                            | `decisions/`, named `phase-N-decisions.md` |
-| A prompt that starts a session                 | `handover/`                                |
+| Kind of doc                                    | Folder                                                 |
+| ---------------------------------------------- | ------------------------------------------------------ |
+| A rule, or how the game looks, moves or sounds | `game/`                                                |
+| How the system is built                        | `architecture/`                                        |
+| Steps to do a task, such as deploy or debug    | `guides/`                                              |
+| What a phase agreed                            | `decisions/`, named `phase-N-decisions.md` or by topic |
+| A prompt that starts a session                 | `handover/`                                            |

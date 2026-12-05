@@ -9,6 +9,7 @@
 		"flake.lock",
 		"flake.nix",
 		"node_modules",
-		"dist"
+		"dist",
+		"verification/spike/model.mjs"
 	]
 }

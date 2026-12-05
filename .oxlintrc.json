@@ -2,5 +2,11 @@
 	"$schema": "./node_modules/oxlint/configuration_schema.json",
 	"plugins": ["typescript", "react", "import"],
 	"categories": { "correctness": "error" },
-	"ignorePatterns": ["**/dist/**", "node_modules", "docs/**/*.dc.html", "docs/**/canvas.json"]
+	"ignorePatterns": [
+		"**/dist/**",
+		"node_modules",
+		"docs/**/*.dc.html",
+		"docs/**/canvas.json",
+		"verification/spike/model.mjs"
+	]
 }
