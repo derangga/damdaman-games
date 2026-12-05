@@ -9,7 +9,10 @@ export type BoardData = {
 	lines: ReadonlyArray<ReadonlyArray<PointId>>
 }
 export type StoneInstance = { point: PointId; seat: Seat; king: boolean }
-/** One move: the stone at `path[0]` ends on the last point and the `captured` points empty. */
+/**
+ * One move: the stone at `path[0]` ends on the last point and the `captured` points empty.
+ * A step with no path (a DAM claim) only removes the `captured` stones.
+ */
 export type AnimStep = { path: ReadonlyArray<PointId>; captured: ReadonlyArray<PointId> }
 
 export interface Renderer {
@@ -18,6 +21,8 @@ export interface Renderer {
 	setBoard(board: BoardData): void
 	setBoardTheme(theme: BoardTheme): void
 	setStoneStyle(style: StoneStyle): void
+	/** With reduced motion every slide and hop is a 120 ms crossfade. Takes effect from the next `animate`. */
+	setReducedMotion(on: boolean): void
 	/** The seat's side goes at the bottom of the screen. */
 	setOrientation(you: Seat): void
 	updateStones(stones: ReadonlyArray<StoneInstance>): void

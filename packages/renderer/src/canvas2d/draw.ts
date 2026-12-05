@@ -74,15 +74,23 @@ export const drawBoard = (c: Ctx, l: Layout, board: BoardData) => {
 	}
 }
 
-/** A dashed yellow ring on a point a stone can land on. */
-export const drawHints = (c: Ctx, l: Layout, hints: ReadonlyArray<PointId>) => {
+/** A dashed yellow ring on a point a stone can land on. A ring around a stone is drawn larger and without the fill. */
+export const drawHints = (
+	c: Ctx,
+	l: Layout,
+	hints: ReadonlyArray<PointId>,
+	occupied: ReadonlySet<PointId> = new Set(),
+) => {
 	const s = l.scale
 	for (const id of hints) {
 		const p = toScreen(l, id)
 		if (!p) continue
-		circle(c, p.x, p.y, s * STONE_R)
-		c.fillStyle = `${SUN}40`
-		c.fill()
+		const stone = occupied.has(id)
+		circle(c, p.x, p.y, s * STONE_R * (stone ? 1.2 : 1))
+		if (!stone) {
+			c.fillStyle = `${SUN}40`
+			c.fill()
+		}
 		c.strokeStyle = INK
 		c.lineWidth = s * 0.072
 		c.stroke()
@@ -145,38 +153,81 @@ const drawCrown = (c: Ctx, x: number, y: number, r: number, look: typeof LOOK.yo
 	c.stroke()
 }
 
+/** How one stone differs from resting on its point. */
+export type Fx = {
+	alpha?: number
+	scale?: number
+	/** CSS pixels the stone floats above its shadow. */
+	rise?: number
+	/** The turn-yellow ring of a selected stone, 0..1. */
+	ring?: number
+}
+
 /** You are white with a navy ring and dot, the opponent is solid red, so the sides differ in shape too. */
-export const drawStones = (c: Ctx, l: Layout, stones: ReadonlyArray<StoneInstance>, you: Seat) => {
-	const r = l.scale * STONE_R
-	for (const st of stones) {
-		const p = toScreen(l, st.point)
-		if (!p) continue
-		const side = stoneLook(st.seat, you)
-		const look = LOOK[side]
-		circle(c, p.x, p.y + r * 0.2, r)
-		c.fillStyle = look.shadow
+export const drawStone = (
+	c: Ctx,
+	l: Layout,
+	st: Pick<StoneInstance, "seat" | "king">,
+	at: { x: number; y: number },
+	you: Seat,
+	{ alpha = 1, scale = 1, rise = 0, ring = 0 }: Fx = {},
+) => {
+	const base = l.scale * STONE_R
+	const r = base * scale
+	const { x } = at
+	const y = at.y - rise
+	const side = stoneLook(st.seat, you)
+	const look = LOOK[side]
+	c.save()
+	c.globalAlpha = alpha
+	// The shadow stays on the ground and widens as the stone floats.
+	circle(c, x, at.y + base * 0.2, base * scale * (1 + rise / (base * 4)))
+	c.fillStyle = look.shadow
+	c.fill()
+	if (ring > 0) {
+		c.globalAlpha = alpha * ring
+		circle(c, x, y, r * 1.22)
+		c.strokeStyle = SUN
+		c.lineWidth = r * 0.16
+		c.stroke()
+		c.globalAlpha = alpha
+	}
+	if (side === "you") {
+		circle(c, x, y, r * 0.88)
+		c.fillStyle = "#FFFFFF"
 		c.fill()
-		if (side === "you") {
-			circle(c, p.x, p.y, r * 0.88)
-			c.fillStyle = "#FFFFFF"
-			c.fill()
-			c.strokeStyle = NAVY
-			c.lineWidth = r * 0.24
-			c.stroke()
-			if (!st.king) {
-				circle(c, p.x, p.y, r * 0.24)
-				c.fillStyle = NAVY
-				c.fill()
-			}
-		} else {
-			circle(c, p.x, p.y, r)
-			c.fillStyle = "#E8432C"
-			c.fill()
-			c.beginPath()
-			c.ellipse(p.x - r * 0.25, p.y - r * 0.4, r * 0.45, r * 0.25, 0, 0, Math.PI * 2)
-			c.fillStyle = "#FFFFFF73"
+		c.strokeStyle = NAVY
+		c.lineWidth = r * 0.24
+		c.stroke()
+		if (!st.king) {
+			circle(c, x, y, r * 0.24)
+			c.fillStyle = NAVY
 			c.fill()
 		}
-		if (st.king) drawCrown(c, p.x, p.y, r, look)
+	} else {
+		circle(c, x, y, r)
+		c.fillStyle = "#E8432C"
+		c.fill()
+		c.beginPath()
+		c.ellipse(x - r * 0.25, y - r * 0.4, r * 0.45, r * 0.25, 0, 0, Math.PI * 2)
+		c.fillStyle = "#FFFFFF73"
+		c.fill()
+	}
+	if (st.king) drawCrown(c, x, y, r, look)
+	c.restore()
+}
+
+/** Every stone but `hidden`, which the caller draws itself. `fx` says how a stone differs from resting. */
+export const drawStones = (
+	c: Ctx,
+	l: Layout,
+	stones: ReadonlyArray<StoneInstance>,
+	you: Seat,
+	fx: ReadonlyMap<PointId, Fx> = new Map(),
+	hidden: PointId | null = null,
+) => {
+	for (const st of stones) {
+		const p = st.point === hidden ? undefined : toScreen(l, st.point)
+		if (p) drawStone(c, l, st, p, you, fx.get(st.point))
 	}
 }

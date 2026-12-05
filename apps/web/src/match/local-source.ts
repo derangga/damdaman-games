@@ -1,6 +1,9 @@
-import { applyTurn, claimDam, initialState, outcome } from "@damdaman/engine"
+import { applyTurn, claimDam, initialState, outcome, presetRules } from "@damdaman/engine"
 import type { PointId, Seat } from "@damdaman/engine"
 import type { MatchEvent, MatchSetup, MatchSource, MatchView, PlayerCard } from "./types"
+
+/** Klasik with 16 stones, the preset the lobby offers first. */
+export const defaultSetup: MatchSetup = { rules: presetRules("klasik", 16), preset: "klasik" }
 
 const card = (seat: Seat): PlayerCard => ({
 	userId: `local-${seat}`,

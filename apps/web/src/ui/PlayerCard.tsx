@@ -1,0 +1,42 @@
+import type { ReactNode } from "react"
+import { TimerRing } from "./TimerRing"
+import type { Clock } from "./TimerRing"
+import "./card.css"
+
+/** Plain props, so this imports nothing from a screen. `captured` is the caller's row of taken stones. */
+export const PlayerCard = ({
+	seat,
+	name,
+	left,
+	captured,
+	clock,
+	label,
+}: {
+	seat: "A" | "B"
+	name: string
+	left: number
+	captured: ReactNode
+	/** The ring and seconds of the player to move. Null for the other seat. */
+	clock: Clock | null
+	/** What the other seat shows: "Waiting", or the result once the match ends. */
+	label: string | null
+}) => (
+	<section
+		className="card"
+		data-active={clock !== null}
+		data-seat={seat}
+		aria-label={`${name}, ${left} stones left`}
+	>
+		<div className="avatar" data-seat={seat} aria-hidden="true">
+			{seat}
+		</div>
+		<div className="card-body">
+			<div className="card-name">
+				{name}
+				<span className="card-left">{left} left</span>
+			</div>
+			{captured}
+		</div>
+		{clock ? <TimerRing {...clock} /> : label ? <span className="pill">{label}</span> : null}
+	</section>
+)

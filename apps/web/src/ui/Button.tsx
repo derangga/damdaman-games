@@ -1,0 +1,84 @@
+import type { ButtonHTMLAttributes, ReactNode } from "react"
+import "./button.css"
+
+type Props = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "type" | "className" | "children">
+
+const Base = ({
+	variant,
+	children,
+	...props
+}: Props & { variant: "play" | "dam" | "undo" | "cancel"; children: ReactNode }) => (
+	<button type="button" className={`gb gb-${variant}`} {...props}>
+		{children}
+	</button>
+)
+
+const StoneIcon = () => (
+	<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+		<circle cx="8" cy="8" r="7" fill="#E8432C" stroke="#9E2414" strokeWidth="1" />
+	</svg>
+)
+
+const Badge = ({ count }: { count: number }) => (
+	<span className="badge">
+		<StoneIcon />×{count}
+	</span>
+)
+
+/** The white Play button. `badge` is the number of stones the move captures. */
+const Play = ({ badge, label = "Play", ...props }: Props & { badge?: number; label?: string }) => (
+	<Base variant="play" {...props}>
+		<svg
+			width="22"
+			height="22"
+			viewBox="0 0 24 24"
+			fill="none"
+			stroke="currentColor"
+			strokeWidth="3"
+			strokeLinecap="round"
+			strokeLinejoin="round"
+			aria-hidden="true"
+		>
+			<path d="M5 12.5 10 17.5 19 7" />
+		</svg>
+		{label}
+		{badge ? <Badge count={badge} /> : null}
+	</Base>
+)
+
+/** Icon only, so the label is required. */
+const Undo = (props: Props & { "aria-label": string }) => (
+	<Base variant="undo" {...props}>
+		<svg
+			width="24"
+			height="24"
+			viewBox="0 0 24 24"
+			fill="none"
+			stroke="currentColor"
+			strokeWidth="2"
+			strokeLinecap="round"
+			strokeLinejoin="round"
+			aria-hidden="true"
+		>
+			<path d="M9 14 4 9l5-5" />
+			<path d="M4 9h11a5 5 0 0 1 0 10h-3" />
+		</svg>
+	</Base>
+)
+
+/** Kite red with the stones it takes. Disabled it shows as a dashed outline. */
+const DAM = ({ badge = 3, ...props }: Props & { badge?: number }) => (
+	<Base variant="dam" {...props}>
+		<span className="gb-dam-label">DAM</span>
+		{props.disabled ? null : <Badge count={badge} />}
+	</Base>
+)
+
+/** Leaves DAM picking. Sits where DAM sits and looks like Undo. */
+const Cancel = (props: Props) => (
+	<Base variant="cancel" {...props}>
+		Cancel
+	</Base>
+)
+
+export const Button = { Play, Undo, DAM, Cancel }

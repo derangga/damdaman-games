@@ -17,6 +17,15 @@ const emptyLocal: Local = { path: [], queue: [], rejection: null, pending: false
 /** The last view from the source. Only source events change it. */
 export const serverAtom = Atom.keepAlive(Atom.make<MatchView | null>(null))
 export const localAtom = Atom.keepAlive(Atom.make<Local>(emptyLocal))
+/**
+ * The view the board has finished showing: the server view, held back while the queue animates.
+ * The cards, the clock and the result follow this one, so nothing is told before the board has played it.
+ */
+export const settledAtom = Atom.keepAlive(Atom.make<MatchView | null>(null))
+export const settledOutcomeAtom = Atom.readable((get) => {
+	const settled = get(settledAtom)
+	return settled ? outcome(settled.game) : null
+})
 
 /** Legal turns of the player to move, only while this client may move. */
 const turnsAtom = Atom.readable((get) => {
@@ -85,6 +94,7 @@ export const connectMatch = (registry: AtomRegistry.AtomRegistry, source: MatchS
 		switch (event._tag) {
 			case "snapshot":
 				registry.set(serverAtom, event.view)
+				registry.set(settledAtom, event.view)
 				registry.set(localAtom, emptyLocal)
 				break
 			case "played":
@@ -102,6 +112,7 @@ export const connectMatch = (registry: AtomRegistry.AtomRegistry, source: MatchS
 		}
 	}
 	registry.set(serverAtom, null)
+	registry.set(settledAtom, null)
 	registry.set(localAtom, emptyLocal)
 	const unsubscribe = source.subscribe(onEvent)
 
@@ -134,7 +145,11 @@ export const connectMatch = (registry: AtomRegistry.AtomRegistry, source: MatchS
 			source.claimDam(points)
 		},
 		/** The board finished playing the first step of the queue. */
-		stepDone: () => setLocal((local) => ({ ...local, queue: local.queue.slice(1) })),
+		stepDone: () => {
+			setLocal((local) => ({ ...local, queue: local.queue.slice(1) }))
+			if (registry.get(localAtom).queue.length === 0)
+				registry.set(settledAtom, registry.get(serverAtom))
+		},
 		dispose: unsubscribe,
 	}
 }

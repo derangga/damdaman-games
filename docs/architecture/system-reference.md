@@ -313,17 +313,18 @@ type BoardTheme = "toy"
 type StoneStyle = "glossy" | "paper" | "random"
 type BoardData = { points: ReadonlyArray<PointId>; lines: ReadonlyArray<ReadonlyArray<PointId>> } // the engine's board(mode) fits
 type StoneInstance = { point: PointId; seat: Seat; king: boolean }
-type AnimStep = { path: ReadonlyArray<PointId>; captured: ReadonlyArray<PointId> } // one move: the stone at path[0] ends on the last point
+type AnimStep = { path: ReadonlyArray<PointId>; captured: ReadonlyArray<PointId> } // one move: the stone at path[0] ends on the last point; an empty path (a DAM claim) only removes the captured stones
 
 interface Renderer {
 	init(canvas: HTMLCanvasElement | OffscreenCanvas): Promise<void>
 	setBoard(board: BoardData): void // the drawing fits the bounding box of the points, so mode 10 has no triangles
 	setBoardTheme(theme: BoardTheme): void
 	setStoneStyle(style: StoneStyle): void
+	setReducedMotion(on: boolean): void // on: every slide and hop is a 120 ms crossfade, with no pause, land or float; applies from the next animate
 	setOrientation(you: Seat): void // the player's side is always at the bottom
 	updateStones(stones: ReadonlyArray<StoneInstance>): void
 	showPath(path: ReadonlyArray<PointId>, hints: ReadonlyArray<PointId>): void
-	animate(steps: ReadonlyArray<AnimStep>): Promise<void>
+	animate(steps: ReadonlyArray<AnimStep>): Promise<void> // plays the steps in order: step 200 ms, hop 260 ms, then land 100 ms; resolves when the last one ends
 	pick(x: number, y: number): PointId | null // CSS pixels from the canvas's top left; null when no point is within half a step
 	dispose(): void
 }

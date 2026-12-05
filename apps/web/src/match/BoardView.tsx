@@ -1,0 +1,117 @@
+import { board } from "@damdaman/engine"
+import type { PointId } from "@damdaman/engine"
+import { createCanvas2DRenderer } from "@damdaman/renderer"
+import type { AnimStep as RenderStep, Renderer, StoneInstance } from "@damdaman/renderer"
+import { useAtomValue } from "@effect/atom-react"
+import { useEffect, useRef, useState } from "react"
+import { useReducedMotion } from "../ui/useReducedMotion"
+import { hintsAtom, localAtom } from "./store"
+import type { MatchActions } from "./store"
+import type { AnimStep, MatchView } from "./types"
+
+/** The renderer's step: a DAM claim has no path and only removes stones. */
+const renderStep = (step: AnimStep): RenderStep =>
+	step.kind === "turn"
+		? { path: step.path, captured: step.captured }
+		: { path: [], captured: step.points }
+
+const stonesOf = (view: MatchView): StoneInstance[] =>
+	[...view.game.board].map(([point, { seat, king }]) => ({ point, seat, king }))
+
+/**
+ * The canvas. It shows the game's stones except while the queue animates: the animation ends on the new position.
+ * Local play seats A at the bottom for the whole match: `view.you` follows the player to move there.
+ */
+export const BoardView = ({
+	view,
+	actions,
+	picks,
+	onTap,
+}: {
+	view: MatchView
+	actions: MatchActions
+	/** Stones marked while calling DAM. Null when not calling. */
+	picks: ReadonlyArray<PointId> | null
+	onTap: (point: PointId) => void
+}) => {
+	const canvas = useRef<HTMLCanvasElement>(null)
+	const [renderer, setRenderer] = useState<Renderer | null>(null)
+	const [failure, setFailure] = useState<string | null>(null)
+	const reduced = useReducedMotion()
+	const { path, queue, pending } = useAtomValue(localAtom)
+	const hints = useAtomValue(hintsAtom)
+	const mode = view.setup.rules.mode
+	const animating = queue.length > 0
+	const head = queue[0]
+
+	useEffect(() => {
+		const target = canvas.current
+		if (!target) return
+		const next = createCanvas2DRenderer()
+		let live = true
+		next.init(target).then(
+			() => {
+				if (!live) return
+				next.setBoard(board(mode))
+				next.setOrientation("A")
+				next.setStoneStyle("glossy")
+				setRenderer(next)
+			},
+			(error: unknown) => {
+				if (live) setFailure(error instanceof Error ? error.message : "The board could not start.")
+			},
+		)
+		return () => {
+			live = false
+			next.dispose()
+			setRenderer(null)
+		}
+	}, [mode])
+
+	useEffect(() => renderer?.setReducedMotion(reduced), [renderer, reduced])
+
+	const picking = picks !== null
+	// Picks pop with the DAM step, so the stones are put back only when picking ends.
+	useEffect(() => {
+		if (renderer && !animating) renderer.updateStones(stonesOf(view))
+	}, [renderer, view, animating, picking])
+
+	useEffect(() => {
+		renderer?.showPath(picks ? [] : path, picks ?? hints)
+	}, [renderer, path, hints, picks])
+
+	useEffect(() => {
+		if (!renderer || !head) return
+		let live = true
+		renderer.animate([renderStep(head)]).then(() => live && actions.stepDone())
+		return () => {
+			live = false
+		}
+	}, [renderer, head, actions])
+
+	const onPointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
+		if (!renderer) return
+		const rect = event.currentTarget.getBoundingClientRect()
+		const point = renderer.pick(event.clientX - rect.left, event.clientY - rect.top)
+		if (point) onTap(point as PointId)
+	}
+
+	return (
+		<div className="board" data-picking={picking}>
+			<canvas
+				ref={canvas}
+				role="img"
+				aria-label="Dam-daman board"
+				aria-busy={animating || pending}
+				onPointerDown={onPointerDown}
+			/>
+			{failure ? (
+				<p className="board-note" role="alert">
+					The board could not start: {failure}
+				</p>
+			) : renderer ? null : (
+				<div className="board-skeleton" aria-hidden="true" />
+			)}
+		</div>
+	)
+}

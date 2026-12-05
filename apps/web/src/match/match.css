@@ -1,0 +1,167 @@
+/* The board, its captured stones, the status line, the buttons and the end banner. */
+.board {
+	grid-area: board;
+	position: relative;
+	min-height: 0;
+	border-radius: var(--radius-xl);
+}
+.board canvas {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	display: block;
+	touch-action: manipulation;
+	-webkit-user-select: none;
+	user-select: none;
+}
+/* Calling DAM: the board says the next taps pick stones. */
+.board[data-picking="true"] {
+	outline: 3px dashed var(--color-sun);
+	outline-offset: 2px;
+}
+.board-note {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	margin: 0;
+	padding: var(--space-5);
+	text-align: center;
+	background: var(--color-sky-card);
+	border-radius: var(--radius-xl);
+	font-weight: 600;
+}
+.board-skeleton {
+	position: absolute;
+	inset: 0;
+	margin: auto;
+	height: 100%;
+	max-width: 100%;
+	aspect-ratio: 0.55;
+	border-radius: var(--radius-2xl);
+	background: var(--color-sky-card);
+	pointer-events: none;
+}
+.skeleton {
+	border-radius: var(--radius-lg);
+	background: var(--color-sky-card);
+}
+.card-skeleton {
+	height: 66px;
+}
+.actions-skeleton {
+	height: 100px;
+}
+.board-skeleton,
+.skeleton {
+	animation: pulse 1.2s ease-in-out infinite alternate;
+}
+@keyframes pulse {
+	to {
+		opacity: 0.6;
+	}
+}
+.captured {
+	display: flex;
+	flex-wrap: nowrap;
+	overflow: hidden;
+	align-items: center;
+	gap: 2px;
+	min-height: 14px;
+	margin-top: 2px;
+	font-size: 11px;
+	color: var(--color-text-muted);
+}
+.captured-label {
+	flex: none;
+	white-space: nowrap;
+	margin-right: 3px;
+}
+.dot {
+	box-sizing: border-box;
+	flex: none;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+}
+.dot[data-seat="A"] {
+	background: var(--stone-b);
+	border: 2px solid var(--stone-b-ring);
+}
+.dot[data-seat="B"] {
+	background: var(--stone-a);
+	border: 1px solid var(--stone-a-edge);
+}
+
+/* Status and buttons */
+.actions {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+}
+.status {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--space-2);
+	min-height: 24px;
+	margin: 0;
+	font-weight: 700;
+	font-size: var(--text-md);
+	text-align: center;
+}
+.status-dot {
+	flex: none;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: var(--color-text-muted);
+}
+.status[data-tone="dam"] .status-dot {
+	background: var(--color-sun);
+}
+.status[data-tone="problem"] {
+	color: var(--color-sun);
+}
+.status[data-tone="problem"] .status-dot {
+	background: var(--color-kite);
+}
+.buttons {
+	display: flex;
+	gap: 10px;
+}
+.buttons .gb-dam,
+.buttons .gb-cancel {
+	flex: 1;
+}
+.buttons .gb-play {
+	flex: 1.1;
+}
+
+.banner {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: var(--space-2);
+	padding: var(--space-4);
+	border-radius: var(--radius-lg);
+	background: var(--color-sky-deep);
+	box-shadow: 0 0 0 2px var(--color-sun);
+	text-align: center;
+}
+.banner h2 {
+	margin: 0;
+	font-size: var(--text-2xl);
+}
+.banner p {
+	margin: 0 0 var(--space-2);
+	color: var(--color-text-muted);
+}
+@media (prefers-reduced-motion: reduce) {
+	.board-skeleton,
+	.skeleton {
+		animation: none;
+	}
+}
