@@ -1,0 +1,45 @@
+import { useAtomSet } from "@effect/atom-react"
+import { Atom } from "effect/reactivity"
+import { useCallback, useEffect } from "react"
+
+export const screens = {
+	landing: { path: "/", title: "Dam-daman" },
+	lobby: { path: "/lobby", title: "Lobby" },
+	setup: { path: "/setup", title: "Match setup" },
+	match: { path: "/match", title: "Match" },
+	result: { path: "/result", title: "Result" },
+	history: { path: "/history", title: "History" },
+	settings: { path: "/settings", title: "Settings" },
+} as const
+
+export type Route = keyof typeof screens
+
+export const routes = Object.keys(screens) as Route[]
+
+// An unknown path shows the landing screen.
+const routeOf = (path: string): Route =>
+	routes.find((route) => screens[route].path === path) ?? "landing"
+
+export const routeAtom = Atom.make<Route>(routeOf(window.location.pathname))
+
+/** Keeps routeAtom in step with the browser's back and forward buttons. */
+export const useRouteSync = () => {
+	const setRoute = useAtomSet(routeAtom)
+	useEffect(() => {
+		const onPopState = () => setRoute(routeOf(window.location.pathname))
+		window.addEventListener("popstate", onPopState)
+		return () => window.removeEventListener("popstate", onPopState)
+	}, [setRoute])
+}
+
+export const useNavigate = () => {
+	const setRoute = useAtomSet(routeAtom)
+	return useCallback(
+		(route: Route) => {
+			if (screens[route].path !== window.location.pathname)
+				window.history.pushState(null, "", screens[route].path)
+			setRoute(route)
+		},
+		[setRoute],
+	)
+}
