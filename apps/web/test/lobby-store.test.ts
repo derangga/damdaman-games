@@ -327,13 +327,13 @@ describe("openLobby", () => {
 })
 
 describe("sound", () => {
-	test("mutedAtom starts from storage and writes back", () => {
-		storage.set("damdaman:muted", "true")
+	test("mutedAtom starts from the saved settings and writes back to them", () => {
+		storage.set("damdaman:settings", JSON.stringify({ muted: true }))
 		const registry = AtomRegistry.make()
 		expect(registry.get(mutedAtom)).toBe(true)
 		registry.set(mutedAtom, false)
 		expect(registry.get(mutedAtom)).toBe(false)
-		expect(storage.get("damdaman:muted")).toBe("false")
+		expect(JSON.parse(storage.get("damdaman:settings") ?? "null").muted).toBe(false)
 	})
 
 	test("mutedAtom is off by default", () => {

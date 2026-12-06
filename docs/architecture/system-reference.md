@@ -324,7 +324,7 @@ Outside data is decoded with `Schema` where it enters. Inside the system, the ty
 | Durable Object storage JSON           | `GameState`, `MatchSetup`, `StoredStatus`, `InviteIn`, `InviteOutRow`, `Deadline`, `StoredProfile`, `Waiting` | Die                                                                                                                                       |
 | Server message on the client          | `ServerMsg`                                                                                                   | Log it, then send `room:sync`                                                                                                             |
 | Dev match response on the client      | `{ roomId: RoomId }`                                                                                          | The dev panel shows that the match could not start                                                                                        |
-| `localStorage` settings on the client | `Settings`                                                                                                    | Use the default settings                                                                                                                  |
+| `localStorage` settings on the client | `Settings`                                                                                                    | Use the default of each field that does not decode, and all of them when the text is not JSON. See Settings under Client.                 |
 
 Calls between objects are not decoded again. Both sides ship in the same deployment, and TypeScript checks the call.
 
@@ -439,6 +439,23 @@ A turn by the seat that did not offer a draw drops the offer, as the Room does. 
 ### Result screen
 
 An online match that has ended shows `app/Result.tsx` in place of the board, on the same `/match?room=` route and the same socket, so the rematch buttons can talk to the Room. The `result` route in the router stays an empty stub for that reason. The screen shows the headline (a crowned stone with sparks when the player won, still under reduced motion), stones captured and left for each player, and the setup and move count. Kings made, DAM calls and the match length from the mockup are not shown: the client has no count of them, and `summary.startedAt` is the room's creation, up to 30 s early. The rematch zone follows `rematchStatus` (`match/rematch.ts`): `open` with a 15 s ring counted down from the Room's `deadline` on this client's clock, `waiting` after this player pressed, `starting` once both did, `closed` when the deadline passes, the Room says so, or the room is `closed`, and `pending` until the Room has said anything. Rematch is on only in `open` with a live socket. Back to lobby sends `room:leave` and goes to the lobby. `room:moved` replaces the URL with the new room and opens its socket in the same screen. The local game keeps its banner and its own Play again.
+
+### Settings
+
+`settings/settings.ts` keeps what a player chose on this device. Nothing here goes over the network, and the opponent never sees it. The `Settings` schema is saved as JSON under the one `localStorage` key `damdaman:settings`, written at once on every change.
+
+| Field           | Type                                                          | Default  |
+| --------------- | ------------------------------------------------------------- | -------- |
+| `theme`         | `BoardTheme`                                                  | `toy`    |
+| `randomTheme`   | boolean: draw a theme for each match instead of using `theme` | `false`  |
+| `stoneStyle`    | `glossy`, `paper` or `random`                                 | `glossy` |
+| `effectsVolume` | number from 0 to 1 (the screen shows percents)                | `0.8`    |
+| `musicVolume`   | number from 0 to 1                                            | `0.4`    |
+| `muted`         | boolean: Mute everything                                      | `false`  |
+
+Reading falls back one field at a time: a missing key, a wrong type, a number outside 0 to 1 or an unknown theme gives that field's default and keeps the others. Text that is not a JSON object gives every default. A browser that throws on `localStorage` (private mode) gives the defaults, and a write that throws keeps the choice in `settingsAtom` until the page closes. The old build saved only `damdaman:muted`; when no settings are saved yet, that value is read once into `muted`, and the first change saves the whole `Settings`. `mutedAtom`, `effectsVolumeAtom` and `musicVolumeAtom` are views of `settingsAtom` that write through to it, so `AudioLevels` and the invite sound read the same source.
+
+The match screen reads the settings once when `BoardView` makes its renderer: it sets the stone style and the theme, which `pickTheme` draws at random when `randomTheme` is on, so a match keeps one theme. The settings screen has its own renderer for a live preview of a fixed position, and changes its theme (with the 200 ms crossfade) and stone style as the player chooses.
 
 ### Lobby socket
 

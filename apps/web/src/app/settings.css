@@ -1,22 +1,304 @@
+/* The settings screen, from docs/design/screens/Settings.dc.html and Settings-desktop.dc.html. Phone first: the preview sits above one column; on a desktop the preview stays beside the choices. */
+.settings {
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	width: 100%;
+	max-width: 640px;
+	margin-inline: auto;
+	padding: var(--space-3) var(--space-4) var(--space-5);
+}
+.settings h1 {
+	padding: 0;
+	font-size: var(--text-xl);
+	font-weight: 700;
+}
+.settings-main {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+}
+
+/* The board preview */
+.settings-preview {
+	position: relative;
+	height: 200px;
+	border-radius: var(--radius-xl);
+	background: var(--color-sky-card);
+	overflow: hidden;
+}
+.settings-preview canvas {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	display: block;
+}
+.settings-preview-note {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	margin: 0;
+	font-weight: 600;
+}
+
+/* A group of radios under a legend */
+.settings-group {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+.settings-group legend {
+	float: left;
+	width: 100%;
+	margin-bottom: var(--space-3);
+	padding: 0;
+	font-size: 15px;
+	font-weight: 600;
+	letter-spacing: 0.02em;
+	color: var(--color-text-muted);
+}
+
+/* Theme tiles: the native radio fills the tile, so taps, arrow keys and screen readers work. */
+.settings-themes {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 10px;
+}
+.settings-theme {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	border-radius: var(--radius-md);
+	background: var(--color-sky-card);
+	overflow: hidden;
+	cursor: pointer;
+	touch-action: manipulation;
+}
+.settings-theme input,
+.settings-style input {
+	position: absolute;
+	opacity: 0;
+	inset: 0;
+	margin: 0;
+	cursor: pointer;
+}
+.settings-theme:has(input:checked) {
+	box-shadow: 0 0 0 3px var(--color-sun);
+}
+.settings-theme:has(input:focus-visible),
+.settings-style:has(input:focus-visible) {
+	outline: 3px solid var(--color-sun);
+	outline-offset: 3px;
+}
+.settings-swatch {
+	height: 70px;
+}
+.settings-theme-label {
+	padding: 6px 8px 8px;
+	font-size: var(--text-xs);
+	font-weight: 600;
+	line-height: 1.2;
+}
+.settings-theme-check {
+	position: absolute;
+	top: 6px;
+	right: 6px;
+	display: none;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	border-radius: 50%;
+	background: var(--color-sun);
+	color: var(--color-on-sun);
+}
+.settings-theme:has(input:checked) .settings-theme-check {
+	display: flex;
+}
+
+/* Stone style pills */
+.settings-styles {
+	display: flex;
+	gap: var(--space-2);
+}
+.settings-style {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	box-sizing: border-box;
+	height: 44px;
+	padding: 0 14px;
+	border: 2px solid var(--color-line);
+	border-radius: var(--radius-full);
+	font-size: 15px;
+	font-weight: 500;
+	cursor: pointer;
+	touch-action: manipulation;
+}
+.settings-style svg {
+	display: none;
+}
+.settings-style:has(input:checked) {
+	border-color: var(--color-paper);
+	background: var(--color-paper);
+	color: var(--color-navy);
+	font-weight: 600;
+}
+.settings-style:has(input:checked) svg {
+	display: block;
+}
+
+/* Sound */
+.settings-sound {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	padding: 10px 14px;
+	border-radius: var(--radius-xl);
+	background: var(--color-sky-card);
+}
+.settings-slider {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	font-weight: 600;
+}
+.settings-slider-head {
+	display: flex;
+	justify-content: space-between;
+}
+.settings-percent {
+	font-weight: 500;
+	font-variant-numeric: tabular-nums;
+	color: var(--color-text-muted);
+}
+.settings-slider input {
+	width: 100%;
+	height: 32px;
+	margin: 0;
+	accent-color: var(--color-sun);
+}
+.settings-slider input:focus-visible {
+	outline: 3px solid var(--color-sun);
+	outline-offset: 3px;
+}
+
+/* A switch: a checkbox you can focus, drawn as a track. */
+.settings-switch {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-3);
+	min-height: 48px;
+	font-weight: 600;
+	cursor: pointer;
+	touch-action: manipulation;
+}
+.settings-switch input {
+	position: absolute;
+	opacity: 0;
+	inset: 0;
+	margin: 0;
+	cursor: pointer;
+}
+.settings-track {
+	position: relative;
+	flex: none;
+	width: 56px;
+	height: 32px;
+	border-radius: var(--radius-full);
+	background: var(--color-sky-deep);
+	transition: background-color var(--dur-ui) ease;
+}
+.settings-track::after {
+	content: "";
+	position: absolute;
+	top: 3px;
+	left: 3px;
+	width: 26px;
+	height: 26px;
+	border-radius: 50%;
+	background: var(--color-paper);
+	transition: transform var(--dur-ui) var(--ease-out);
+}
+.settings-switch input:checked + .settings-track {
+	background: var(--color-sun);
+}
+.settings-switch input:checked + .settings-track::after {
+	transform: translateX(24px);
+	background: var(--color-on-sun);
+}
+.settings-switch:has(input:focus-visible) .settings-track {
+	outline: 3px solid var(--color-sun);
+	outline-offset: 3px;
+}
+
 .settings-account {
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-3);
 	max-width: 380px;
-	padding: var(--space-4);
 }
 .settings-account p {
 	margin: 0;
 }
-.settings-switch {
-	display: flex;
-	align-items: center;
-	gap: var(--space-3);
-	min-height: 44px;
-	font-weight: 600;
+
+@media (hover: hover) and (pointer: fine) {
+	.settings-theme:not(:has(input:checked)):hover {
+		background: var(--color-sky-deep);
+	}
+	.settings-style:not(:has(input:checked)):hover {
+		background: var(--color-sky-deep);
+	}
 }
-.settings-switch input {
-	width: 24px;
-	height: 24px;
-	accent-color: var(--color-sun);
+@media (prefers-reduced-motion: reduce) {
+	.settings-track,
+	.settings-track::after {
+		transition: none;
+	}
+}
+
+@media (min-width: 900px) {
+	.settings {
+		display: grid;
+		grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+		grid-template-areas: "title title" "main preview";
+		align-items: start;
+		gap: var(--space-5) var(--space-6);
+		max-width: 1200px;
+		padding: var(--space-6) var(--space-7);
+	}
+	.settings h1 {
+		grid-area: title;
+		font-size: var(--text-3xl);
+	}
+	.settings-main {
+		grid-area: main;
+		gap: var(--space-4);
+	}
+	.settings-preview {
+		grid-area: preview;
+		position: sticky;
+		top: var(--space-4);
+		height: 440px;
+	}
+	.settings-themes {
+		gap: var(--space-3);
+	}
+	.settings-swatch {
+		height: 96px;
+	}
+	.settings-theme-label {
+		font-size: var(--text-md);
+	}
 }

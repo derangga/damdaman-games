@@ -2,8 +2,9 @@ import { board } from "@damdaman/engine"
 import type { PointId, Seat } from "@damdaman/engine"
 import { createRenderer } from "@damdaman/renderer"
 import type { AnimStep as RenderStep, Renderer, StoneInstance } from "@damdaman/renderer"
-import { useAtomValue } from "@effect/atom-react"
-import { useEffect, useRef, useState } from "react"
+import { RegistryContext, useAtomValue } from "@effect/atom-react"
+import { useContext, useEffect, useRef, useState } from "react"
+import { pickTheme, settingsAtom } from "../settings/settings"
 import { useReducedMotion } from "../ui/useReducedMotion"
 import { hintsAtom, localAtom } from "./store"
 import type { MatchActions } from "./store"
@@ -40,6 +41,7 @@ export const BoardView = ({
 	const canvas = useRef<HTMLCanvasElement>(null)
 	const [renderer, setRenderer] = useState<Renderer | null>(null)
 	const [failure, setFailure] = useState<string | null>(null)
+	const registry = useContext(RegistryContext)
 	const reduced = useReducedMotion()
 	const { path, queue, pending } = useAtomValue(localAtom)
 	const hints = useAtomValue(hintsAtom)
@@ -53,6 +55,11 @@ export const BoardView = ({
 			return
 		}
 		const created = createRenderer()
+		// The player's own look, read once for this match: Random picks its theme here, so a re-render never rerolls it.
+		// Both calls come before `init`, so the first picture is not a fade.
+		const settings = registry.get(settingsAtom)
+		created.setBoardTheme(pickTheme(settings))
+		created.setStoneStyle(settings.stoneStyle)
 		let live = true
 		const start = async () => {
 			try {
@@ -65,7 +72,6 @@ export const BoardView = ({
 			}
 			if (live) {
 				created.setBoard(board(mode))
-				created.setStoneStyle("glossy")
 				setRenderer(created)
 			}
 		}
@@ -75,7 +81,7 @@ export const BoardView = ({
 			created.dispose()
 			setRenderer(null)
 		}
-	}, [mode])
+	}, [mode, registry])
 
 	useEffect(() => renderer?.setReducedMotion(reduced), [renderer, reduced])
 	useEffect(() => renderer?.setOrientation(orientation), [renderer, orientation])
