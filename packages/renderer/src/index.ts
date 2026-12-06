@@ -8,13 +8,21 @@ export type {
 	StoneInstance,
 	StoneStyle,
 } from "./renderer"
-import type { Backend, BoardTheme, Renderer, StoneStyle } from "./renderer"
+import type { BoardTheme, Renderer, StoneStyle } from "./renderer"
 import { createCanvas2DRenderer } from "./canvas2d/canvas2d"
 import { observeSize } from "./shared/observe"
-import { createWebGL2Renderer, supportsWebGL2 } from "./webgl2/webgl2"
+import { startBackend } from "./shared/start-backend"
+import { createWebGL2Renderer } from "./webgl2/webgl2"
+import { createWebGPURenderer, supportsWebGPU } from "./webgpu/webgpu"
 import { createWorkerRenderer } from "./worker/worker-renderer"
 
-export { createCanvas2DRenderer, createWebGL2Renderer, createWorkerRenderer }
+export {
+	createCanvas2DRenderer,
+	createWebGL2Renderer,
+	createWebGPURenderer,
+	createWorkerRenderer,
+	supportsWebGPU,
+}
 export type { WorkerRenderer } from "./worker/worker-renderer"
 export { layout, pick, toScreen } from "./shared/layout"
 export type { Layout } from "./shared/layout"
@@ -28,17 +36,19 @@ const isElement = (canvas: HTMLCanvasElement | OffscreenCanvas): canvas is HTMLC
 
 /**
  * Draws in a dedicated worker when the canvas can hand over its control and the browser has workers, so a busy main
- * thread does not drop board frames. Inside the worker the choice is WebGL2 when a context can be made, else Canvas 2D.
- * Otherwise it draws on the main thread with the same choice, and sizes the backend from the canvas's CSS box.
+ * thread does not drop board frames. The choice, in the worker or on the main thread, is WebGPU when a device can be had,
+ * else WebGL2 when a context can be made, else Canvas 2D. On the main thread it sizes the backend from the canvas's CSS box.
  * The choice is made in `init`, before the canvas gets a context of either kind. Call `init` first: the other methods
  * do nothing before it, except the theme and the style, which wait for it.
  */
 export const createRenderer = (): Renderer => {
 	let backend: Renderer | null = null
 	let stopObserving: (() => void) | null = null
+	let attempt = 0
 	let theme: BoardTheme = "toy"
 	let style: StoneStyle = "glossy"
 	const stop = () => {
+		attempt++
 		stopObserving?.()
 		stopObserving = null
 		backend?.dispose()
@@ -47,6 +57,7 @@ export const createRenderer = (): Renderer => {
 	return {
 		async init(canvas) {
 			stop()
+			const mine = attempt
 			if (
 				isElement(canvas) &&
 				"transferControlToOffscreen" in canvas &&
@@ -58,11 +69,13 @@ export const createRenderer = (): Renderer => {
 				worker.setStoneStyle(style)
 				return worker.init(canvas)
 			}
-			const main: Backend = supportsWebGL2() ? createWebGL2Renderer() : createCanvas2DRenderer()
+			const main = await startBackend(canvas, theme, style)
+			if (mine !== attempt) {
+				return main.dispose() // `dispose` or a newer `init` came while this one was starting
+			}
 			backend = main
-			main.setBoardTheme(theme)
+			main.setBoardTheme(theme) // a change made while it started; the same value is a no-op
 			main.setStoneStyle(style)
-			await main.init(canvas)
 			if (isElement(canvas)) {
 				stopObserving = observeSize(canvas, (width, height, dpr) => main.resize(width, height, dpr))
 			}

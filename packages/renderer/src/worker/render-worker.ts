@@ -1,7 +1,6 @@
 // The worker entry: it owns the canvas and runs a backend. The page keeps the pointer and the DOM.
 import type { Backend } from "../renderer"
-import { createCanvas2DRenderer } from "../canvas2d/canvas2d"
-import { createWebGL2Renderer, supportsWebGL2 } from "../webgl2/webgl2"
+import { startBackend } from "../shared/start-backend"
 import type { ToMain, ToWorker } from "./protocol"
 
 const post = (message: ToMain) => postMessage(message)
@@ -24,27 +23,13 @@ Object.assign(globalThis, {
 
 let backend: Backend | null = null
 
-/** WebGL2 if it starts, else Canvas 2D on the same canvas. A canvas whose context is taken makes the second try fail. */
 const start = async (message: Extract<ToWorker, { type: "init" }>) => {
-	const makers = supportsWebGL2()
-		? [createWebGL2Renderer, createCanvas2DRenderer]
-		: [createCanvas2DRenderer]
-	let failure = "No renderer could start"
-	for (const make of makers) {
-		let next: Backend | null = null
-		try {
-			next = make()
-			next.setBoardTheme(message.theme) // before `init`, so the first picture is not a fade
-			next.setStoneStyle(message.style)
-			await next.init(message.canvas)
-			backend = next
-			return post({ type: "ready" })
-		} catch (error) {
-			next?.dispose()
-			failure = error instanceof Error ? error.message : String(error)
-		}
+	try {
+		backend = await startBackend(message.canvas, message.theme, message.style)
+		post({ type: "ready" })
+	} catch (error) {
+		post({ type: "failed", message: error instanceof Error ? error.message : String(error) })
 	}
-	post({ type: "failed", message: failure })
 }
 
 // Everything waits for `init`, so a message sent right behind it never reaches a backend that is not ready.

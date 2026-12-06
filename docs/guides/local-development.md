@@ -184,12 +184,25 @@ Claude Code sessions in this repo run a Stop hook (`.claude/settings.json`). It 
 
 ## Work on one part at a time
 
-| You are working on           | Run                                                                    | Notes                                                               |
-| ---------------------------- | ---------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| The rules engine             | `bun run verify`, and `bun test --watch packages/engine`               | No server needed                                                    |
-| The board, screens or sounds | `bun run dev:web`                                                      | Uses the one-screen mode with a local opponent                      |
-| The Worker or an object      | `bun run dev`, and `bun test --watch apps/worker` in a second terminal | Alchemy reloads the Worker when you save                            |
-| A full flow                  | `bun run dev`, then two browser windows                                | See [Play a match with two players](#play-a-match-with-two-players) |
+| You are working on           | Run                                                                     | Notes                                                               |
+| ---------------------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| The rules engine             | `bun run verify`, and `bun test --watch packages/engine`                | No server needed                                                    |
+| The board, screens or sounds | `bun run dev:web`                                                       | Uses the one-screen mode with a local opponent                      |
+| The Worker or an object      | `bun run dev`, and `bun test --watch apps/worker` in a second terminal  | Alchemy reloads the Worker when you save                            |
+| A full flow                  | `bun run dev`, then two browser windows                                 | See [Play a match with two players](#play-a-match-with-two-players) |
+| A renderer backend           | `bun packages/renderer/dev/serve.ts`, then open `http://localhost:3111` | See [Compare the renderer backends](#compare-the-renderer-backends) |
+
+### Compare the renderer backends
+
+The renderer dev page draws both boards with one backend. With no `?backend` it draws in a worker, choosing WebGPU, then WebGL2, then Canvas 2D. `?backend=webgpu`, `?backend=webgl2` or `?backend=canvas2d` forces that backend on the main thread. `?theme=` and `?style=` pick the look. `?still` shows a fixed position with no animation, and the page sets `data-ready` on `<html>` once the picture is steady.
+
+The Phase 7 gate checks that WebGPU and WebGL2 draw the same picture. Use a browser with WebGPU and the same window size for both:
+
+1. Screenshot `http://localhost:3111/?backend=webgpu&still&theme=toy&style=glossy` after `html[data-ready]` appears.
+2. Screenshot the same URL with `backend=webgl2`.
+3. Run `bun packages/renderer/dev/compare.ts webgpu.png webgl2.png`. It prints the mean difference and the share of pixels that differ by more than 16 of 255. It exits 1 when more than 1% differ (`--max=` changes the limit).
+
+Repeat for each theme and for `style=paper`. On macOS, `agent-browser --webgpu` takes the screenshots headless. To check the fallback, start Chrome with `--disable-features=WebGPUService,WebGPU`: the default page must draw the same picture as WebGL2, with no console error.
 
 ## Test on a phone
 

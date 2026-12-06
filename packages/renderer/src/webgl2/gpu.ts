@@ -1,51 +1,18 @@
-import { drawStone } from "../canvas2d/draw"
-import { newCanvas } from "../shared/canvas"
+import { paintAtlas } from "../shared/atlas"
 import type { AnyCanvas } from "../shared/canvas"
-import type { Layout } from "../shared/layout"
-import { STONE_R, SUN, TILES, tileLook } from "../shared/look"
+import type { DrawArgs, GpuLayer } from "../shared/gpu-backend"
+import { SUN } from "../shared/look"
 import { STONE_STYLES } from "../shared/style"
 import type { ResolvedStyle } from "../shared/style"
 import { lathe, STONE_PROFILE } from "../shared/lathe"
-import type { Mat4 } from "../shared/mat4"
 import { MAX_INSTANCES, STRIDE } from "../shared/instances"
 import { BOARD_FRAG, BOARD_VERT, SHADOW_FRAG, SHADOW_VERT, STONE_FRAG, STONE_VERT } from "./shaders"
 
-const TILE = 192 // pixels per cell of the look atlas
 const SEGMENTS = 32
 
 const rgb = (hex: string): [number, number, number] => {
 	const n = Number.parseInt(hex.slice(1), 16)
 	return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]
-}
-
-/** The stone seen from above in each look, painted by the Canvas 2D `drawStone`: you, opponent, you king, opponent king. */
-const paintAtlas = (style: ResolvedStyle): AnyCanvas => {
-	const atlas = newCanvas(TILE * 2, TILE * 2)
-	const c = atlas.getContext("2d")
-	if (!c) {
-		throw new Error("Canvas 2D is not available")
-	}
-	const base = TILE * 0.47
-	// drawStone reads only the scale of a layout.
-	const l: Layout = {
-		scale: base / STONE_R,
-		positions: new Map(),
-		frame: { x: 0, y: 0, w: 0, h: 0, radius: 0, depth: 0 },
-		triangles: [],
-	}
-	for (let tile = 0; tile < TILES; tile++) {
-		const [x, y] = [(tile % 2) * TILE, Math.floor(tile / 2) * TILE]
-		c.save()
-		c.beginPath()
-		c.rect(x, y, TILE, TILE)
-		c.clip()
-		const { look, king } = tileLook(tile)
-		// With you as "B", seat B has the you look and seat A the opponent look.
-		const seat = look === "you" ? "B" : "A"
-		drawStone(c, l, { seat, king }, { x: x + TILE / 2, y: y + TILE / 2 }, "B", {}, style)
-		c.restore()
-	}
-	return atlas
 }
 
 const compile = (gl: WebGL2RenderingContext, vert: string, frag: string) => {
@@ -73,19 +40,8 @@ const compile = (gl: WebGL2RenderingContext, vert: string, frag: string) => {
 	return program
 }
 
-export type DrawArgs = {
-	viewProj: Mat4
-	size: { width: number; height: number }
-	/** Draw the overlay texture over the stones. */
-	overlay: boolean
-	/** The stone radius at scale 1, in CSS pixels. */
-	base: number
-	instances: Float32Array
-	count: number
-}
-
 /** Every GL object the renderer owns. Make a new one after the context is restored. */
-export const createGpu = (gl: WebGL2RenderingContext, style: ResolvedStyle) => {
+export const createGpu = (gl: WebGL2RenderingContext, style: ResolvedStyle): GpuLayer => {
 	const undo: Array<() => void> = []
 	const buffer = (data: Float32Array, usage: number) => {
 		const b = gl.createBuffer()
@@ -128,7 +84,7 @@ export const createGpu = (gl: WebGL2RenderingContext, style: ResolvedStyle) => {
 		gl.vertexAttribPointer(location, size, gl.FLOAT, false, stride, offset)
 		gl.vertexAttribDivisor(location, divisor)
 	}
-	const upload = (t: WebGLTexture, source: TexImageSource) => {
+	const upload = (t: WebGLTexture, source: AnyCanvas) => {
 		gl.bindTexture(gl.TEXTURE_2D, t)
 		gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
 		gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source)
@@ -191,9 +147,9 @@ export const createGpu = (gl: WebGL2RenderingContext, style: ResolvedStyle) => {
 		/** Paints the stone atlas again in `next`, and sets the shadow and the shading to match. */
 		setStyle: paintStyle,
 		/** The board canvas becomes the board texture, drawn under the stones. */
-		uploadBoard: (source: TexImageSource) => upload(boardTexture, source),
+		uploadBoard: (source: AnyCanvas) => upload(boardTexture, source),
 		/** The hints canvas becomes the overlay texture, drawn over the stones. */
-		uploadOverlay: (source: TexImageSource) => upload(overlayTexture, source),
+		uploadOverlay: (source: AnyCanvas) => upload(overlayTexture, source),
 		/** One frame: the board quad, the shadow discs and the stones, each stone set in one instanced draw, then the overlay quad. */
 		draw: ({ viewProj, size, overlay, base, instances, count }: DrawArgs) => {
 			gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight)
@@ -247,4 +203,3 @@ export const createGpu = (gl: WebGL2RenderingContext, style: ResolvedStyle) => {
 		},
 	}
 }
-export type Gpu = ReturnType<typeof createGpu>

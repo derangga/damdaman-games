@@ -1,5 +1,12 @@
 import { describe, expect, test } from "bun:test"
-import { invert, lookAt, multiply, perspective, transformPoint } from "../src/shared/mat4"
+import {
+	depthZeroToOne,
+	invert,
+	lookAt,
+	multiply,
+	perspective,
+	transformPoint,
+} from "../src/shared/mat4"
 
 const identity = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
 const near = (actual: ArrayLike<number>, expected: ArrayLike<number>, digits = 5) => {
@@ -43,5 +50,12 @@ describe("mat4", () => {
 		// At 60 degrees and aspect 1.5, the top edge is tan(30) up and the right edge 1.5 times that.
 		const edge = Math.tan(Math.PI / 6) * 10
 		near(transformPoint(proj, 1.5 * edge, edge, -10).slice(0, 2), [1, 1])
+	})
+
+	test("depthZeroToOne maps the near plane to 0 and the far plane to 1, and leaves x and y alone", () => {
+		const zo = depthZeroToOne(proj)
+		near(transformPoint(zo, 0, 0, -0.5), [0, 0, 0])
+		near(transformPoint(zo, 0, 0, -40), [0, 0, 1])
+		near(transformPoint(zo, 3, 2, -10).slice(0, 2), transformPoint(proj, 3, 2, -10).slice(0, 2))
 	})
 })

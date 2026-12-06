@@ -1,10 +1,13 @@
 // Visual check for the renderer backends. Run: bun packages/renderer/dev/serve.ts
-// Add ?backend=webgl2 or ?backend=canvas2d to force a main-thread backend. With ?backend=worker, or none, the board is
-// drawn in a worker where the browser allows it, and "Block main thread" shows the worker kept drawing.
+// Add ?backend=webgpu, ?backend=webgl2 or ?backend=canvas2d to force a main-thread backend. With ?backend=worker, or
+// none, the board is drawn in a worker where the browser allows it, and "Block main thread" shows the worker kept
+// drawing. Add ?still for the fixed start position with its path and hints and no animation: take the screenshot when
+// <html data-ready> is set. The gate compares ?backend=webgpu&still with ?backend=webgl2&still, see docs/guides/local-development.md, "Compare the renderer backends".
 import {
 	createCanvas2DRenderer,
 	createRenderer,
 	createWebGL2Renderer,
+	createWebGPURenderer,
 	createWorkerRenderer,
 } from "../src/index"
 import { THEME_IDS, THEMES } from "../src/index"
@@ -12,11 +15,15 @@ import type { BoardData, BoardTheme, Renderer, Seat, StoneInstance, StoneStyle }
 import { observeSize } from "../src/shared/observe"
 import { board10, board16, startStones } from "../test/boards"
 
-const forced = { webgl2: createWebGL2Renderer, canvas2d: createCanvas2DRenderer }
+const forced = {
+	webgpu: createWebGPURenderer,
+	webgl2: createWebGL2Renderer,
+	canvas2d: createCanvas2DRenderer,
+}
 const backend = new URLSearchParams(location.search).get("backend")
 /** A renderer for a canvas. `size` is set when the page must feed it the size, `frames` when it draws in a worker. */
 const create = (canvas: HTMLCanvasElement) => {
-	if (backend === "webgl2" || backend === "canvas2d") {
+	if (backend === "webgpu" || backend === "webgl2" || backend === "canvas2d") {
 		const main = forced[backend]()
 		return {
 			r: main as Renderer,
@@ -35,6 +42,7 @@ const STYLES: ReadonlyArray<StoneStyle> = ["glossy", "paper", "random"]
 const params = new URLSearchParams(location.search)
 const startTheme = THEME_IDS.find((id) => id === params.get("theme")) ?? "toy"
 const startStyle = STYLES.find((id) => id === params.get("style")) ?? "glossy"
+const still = params.has("still")
 
 /** One theme picker and one style picker for a canvas. Each changes only its own renderer. */
 const addPicks = (id: string, r: Renderer) => {
@@ -112,6 +120,12 @@ const show = async (id: string, b: BoardData, you: Seat) => {
 
 await show("b16", board16, "B")
 await show("b10", board10, "A")
+if (still) {
+	// The lift of the path's first stone takes 140 ms, so wait it out before the page says it is steady.
+	setTimeout(() => {
+		document.documentElement.dataset.ready = ""
+	}, 500)
+}
 
 // A slide, then a hop over a stone that the first move clears a landing for.
 document.querySelector("#play")?.addEventListener("click", () => {
