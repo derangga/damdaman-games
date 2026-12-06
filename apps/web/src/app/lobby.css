@@ -86,6 +86,7 @@
 .invite-who {
 	flex: 1;
 	min-width: 0;
+	overflow-wrap: anywhere;
 }
 .invite-title {
 	font-weight: 700;
@@ -169,7 +170,14 @@
 	min-height: 88px;
 }
 .lobby-play-title {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
 	font-size: var(--text-2xl);
+}
+.lobby-play-title svg {
+	width: 26px;
+	height: 26px;
 }
 .lobby-play-sub {
 	font-size: 15px;
@@ -210,13 +218,142 @@
 	}
 }
 
+/* The play card and the panel under it. Phones keep the card alone: their design has no recent matches. */
+.lobby-grid,
+.lobby-main {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+}
+.lobby-recent {
+	display: none;
+}
+.lobby-recent h2 {
+	margin: 0;
+	font-size: var(--text-lg);
+	font-weight: 600;
+	color: var(--color-text-muted);
+}
+.lobby-recent ul {
+	margin: var(--space-2) 0 0;
+	padding: 0;
+	list-style: none;
+}
+.lobby-recent-row {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	padding: var(--space-2);
+	border-radius: var(--radius-md);
+	text-decoration: none;
+}
+@media (hover: hover) and (pointer: fine) {
+	.lobby-recent-row:hover {
+		background: var(--color-sky-deep);
+	}
+}
+.lobby-recent-text {
+	flex: 1;
+	min-width: 0;
+}
+.lobby-recent-who {
+	font-size: var(--text-md);
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+.lobby-recent-detail {
+	font-size: var(--text-sm);
+	color: var(--color-text-muted);
+	font-variant-numeric: tabular-nums;
+}
+
 @media (min-width: 900px) {
-	.lobby,
 	.setup {
 		padding-top: var(--space-6);
 	}
+	.lobby {
+		max-width: 1200px;
+		gap: var(--space-5);
+		padding: var(--space-7);
+	}
+	.lobby-welcome {
+		font-size: var(--text-lg);
+	}
 	.lobby-name {
 		font-size: var(--text-3xl);
+	}
+	.lobby-grid {
+		display: grid;
+		grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+		gap: var(--space-5);
+	}
+	.lobby-main {
+		gap: var(--space-5);
+	}
+	.lobby-play .gb {
+		gap: 6px;
+		min-height: 200px;
+		border-radius: 28px;
+	}
+	.lobby-play-title {
+		gap: var(--space-3);
+		font-size: var(--text-hero);
+	}
+	.lobby-play-title svg {
+		width: 48px;
+		height: 48px;
+	}
+	.lobby-play-sub {
+		font-size: var(--text-xl);
+	}
+	.lobby-recent {
+		display: block;
+		padding: 20px;
+		border-radius: var(--radius-xl);
+		background: var(--color-sky-card);
+	}
+
+	/* An invite that reaches the player is one row: who, the ring, Decline, Accept. */
+	.invite-row {
+		flex-direction: row;
+		align-items: center;
+		gap: var(--space-4);
+		padding: 20px;
+		border-radius: 24px;
+	}
+	.invite-row .invite-head {
+		flex: 1;
+		min-width: 0;
+		gap: var(--space-4);
+	}
+	.invite-row .lobby-avatar {
+		width: 52px;
+		height: 52px;
+		font-size: 19px;
+	}
+	.invite-row .invite-title {
+		font-size: var(--text-xl);
+	}
+	.invite-row .invite-sub {
+		font-size: var(--text-md);
+	}
+	.invite-row .ring {
+		width: 52px;
+		height: 52px;
+	}
+	.invite-row .ring-seconds {
+		font-size: 15px;
+	}
+	.invite-row .invite-actions > .gb {
+		flex: none;
+		min-height: 56px;
+		font-size: var(--text-lg);
+	}
+	.invite-row .invite-actions > .gb:first-child {
+		width: 140px;
+	}
+	.invite-row .invite-actions > .gb:last-child {
+		width: 160px;
 	}
 	/* The shell's header shows the player. */
 	.lobby-header .lobby-avatar {

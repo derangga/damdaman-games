@@ -3,6 +3,10 @@ import { useAtom, useAtomValue } from "@effect/atom-react"
 import { useEffect, useState } from "react"
 import { fetchMe } from "../auth/api"
 import type { Me } from "../auth/api"
+import { detailLabel, opponentLabel } from "../history/format"
+import { OutcomeChip } from "../history/OutcomeChip"
+import { recentOf } from "../history/recent"
+import { useHistory } from "../history/use-history"
 import { openInvite } from "../lobby/api"
 import { takePendingInvite } from "../lobby/link"
 import { useLobby } from "../lobby/store"
@@ -12,6 +16,7 @@ import { Alert } from "./Alert"
 import { DevPanel } from "./DevMatch"
 import { Avatar } from "./Avatar"
 import { InviteCard, InviteLinkCard } from "./InviteCards"
+import { Link } from "./Link"
 import { can, connectionMessage, openMessage } from "./lobby-messages"
 import { lastRoomAtom, useOpenMatch } from "./room"
 import { useNavigate } from "./router"
@@ -31,6 +36,66 @@ const Waiting = ({ canLeave, onLeave }: { canLeave: boolean; onLeave: () => void
 		</Button.Slate>
 	</section>
 )
+
+/** The play triangle, the same one the shell's Play tab uses. */
+const PlayIcon = () => (
+	<svg
+		viewBox="0 0 24 24"
+		fill="none"
+		stroke="currentColor"
+		strokeWidth="2.2"
+		strokeLinecap="round"
+		strokeLinejoin="round"
+		aria-hidden="true"
+	>
+		<path d="M7 5l12 7-12 7z" fill="currentColor" />
+	</svg>
+)
+
+/** How many matches the lobby lists. The History screen has the rest. */
+const RECENT_COUNT = 3
+
+/** The last matches, each linking to History. Nothing shows while they load, when the request fails, or when there are none. Phones do not show it: CSS hides it below 900px. */
+const RecentMatches = () => {
+	const { entries } = useHistory()
+	// Fixed at mount: "Today" and "Yesterday" do not need to tick while the lobby is open.
+	const [now] = useState(() => Date.now())
+	const recent = recentOf(entries, RECENT_COUNT)
+	if (recent.length === 0) {
+		return null
+	}
+	return (
+		<section className="lobby-recent" aria-labelledby="lobby-recent-title">
+			<h2 id="lobby-recent-title">Recent matches</h2>
+			<ul>
+				{recent.map((entry) => (
+					<li key={entry.roomId}>
+						<Link to="history" className="lobby-recent-row">
+							<OutcomeChip outcome={entry.outcome} />
+							<div className="lobby-recent-text">
+								<div className="lobby-recent-who">{opponentLabel(entry)}</div>
+								<div className="lobby-recent-detail">{detailLabel(entry, now)}</div>
+							</div>
+							<svg
+								width="20"
+								height="20"
+								viewBox="0 0 24 24"
+								fill="none"
+								stroke="currentColor"
+								strokeWidth="2.2"
+								strokeLinecap="round"
+								strokeLinejoin="round"
+								aria-hidden="true"
+							>
+								<path d="M9 5l7 7-7 7" />
+							</svg>
+						</Link>
+					</li>
+				))}
+			</ul>
+		</section>
+	)
+}
 
 /** What the player can do next: wait in the queue, return to a match, or start one. */
 const Action = ({
@@ -68,7 +133,10 @@ const Action = ({
 	return (
 		<div className="lobby-play">
 			<SunButton disabled={!allowed.queue && !allowed.invite} onClick={onPlay}>
-				<span className="lobby-play-title">Play</span>
+				<span className="lobby-play-title">
+					<PlayIcon />
+					Play
+				</span>
 				<span className="lobby-play-sub">Pick rules, then find a match</span>
 			</SunButton>
 		</div>
@@ -146,14 +214,20 @@ export const Lobby = () => {
 				/>
 			)}
 
-			<Action
-				status={state.status}
-				room={room}
-				allowed={allowed}
-				onLeave={actions.leaveQueue}
-				onReturn={openMatch}
-				onPlay={() => navigate("setup")}
-			/>
+			{/* From 900px up this is the design's two columns; the right one is Friends online, which invite links replaced. */}
+			<div className="lobby-grid">
+				<div className="lobby-main">
+					<Action
+						status={state.status}
+						room={room}
+						allowed={allowed}
+						onLeave={actions.leaveQueue}
+						onReturn={openMatch}
+						onPlay={() => navigate("setup")}
+					/>
+					<RecentMatches />
+				</div>
+			</div>
 
 			{import.meta.env.DEV && <DevPanel />}
 		</div>

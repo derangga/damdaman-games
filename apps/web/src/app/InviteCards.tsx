@@ -26,7 +26,7 @@ export const InviteCard = ({
 }) => {
 	const seconds = secondsLeft(invite.expiresAt, useNow())
 	return (
-		<section className="invite-card" aria-label={`Invite from ${invite.from.name}`}>
+		<section className="invite-card invite-row" aria-label={`Invite from ${invite.from.name}`}>
 			<div className="invite-head">
 				<Avatar name={invite.from.name} seat="B" />
 				<div className="invite-who">
