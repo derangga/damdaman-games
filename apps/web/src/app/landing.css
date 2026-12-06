@@ -1,15 +1,83 @@
-/* Landing, from docs/design/screens/Landing.dc.html and Landing-desktop.dc.html. The floating boards are left out. */
+/* Landing, from docs/design/screens/Landing.dc.html and Landing-desktop.dc.html. */
 .landing {
 	box-sizing: border-box;
 	min-height: 100dvh;
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-4);
+	gap: var(--space-3);
 	padding: max(var(--space-3), env(safe-area-inset-top, 0px)) var(--space-4)
 		max(var(--space-4), env(safe-area-inset-bottom, 0px));
 }
+.landing-wordmark {
+	display: none;
+}
+.landing-grid,
+.landing-copy {
+	display: flex;
+	flex-direction: column;
+	flex: 1;
+	gap: var(--space-3);
+}
+.landing-boards {
+	position: relative;
+	flex: none;
+	width: 100%;
+	max-width: 358px; /* the artboard's content width; the boards below are its offsets as shares of this box */
+	aspect-ratio: 358 / 350;
+	margin-inline: auto;
+}
+.landing-board {
+	position: absolute;
+	aspect-ratio: 255 / 455;
+}
+.landing-board-toy {
+	left: 16.76%;
+	top: 1.71%;
+	width: 50.28%;
+	transform: rotate(-7deg);
+}
+.landing-board-kite {
+	left: 41.9%;
+	top: 5.14%;
+	width: 47.49%;
+	transform: rotate(9deg);
+}
+.landing-drift {
+	width: 100%;
+	height: 100%;
+	will-change: transform;
+}
+.landing-drift-a {
+	animation: float-a 3.6s var(--ease-in-out) infinite alternate;
+}
+.landing-drift-b {
+	animation: float-b 4.4s var(--ease-in-out) -1.8s infinite alternate;
+}
+@keyframes float-a {
+	from {
+		transform: translateY(0) rotate(-1deg);
+	}
+	to {
+		transform: translateY(-10px) rotate(1.2deg);
+	}
+}
+@keyframes float-b {
+	from {
+		transform: translateY(-4px) rotate(1deg);
+	}
+	to {
+		transform: translateY(8px) rotate(-1.4deg);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.landing-drift {
+		animation: none;
+	}
+}
+.landing-more {
+	display: none;
+}
 .landing-hero {
-	margin-block: auto;
 	text-align: center;
 	display: flex;
 	flex-direction: column;
@@ -37,6 +105,7 @@
 	gap: var(--space-3);
 	width: 100%;
 	max-width: 380px;
+	margin-top: auto;
 	margin-inline: auto;
 }
 .landing-error {
@@ -59,7 +128,77 @@
 	font-size: var(--text-md);
 }
 @media (min-width: 900px) {
+	.landing {
+		min-height: max(100dvh, 900px);
+		gap: 0;
+		padding: 0;
+	}
+	.landing-wordmark {
+		display: flex;
+		align-items: center;
+		height: 72px;
+		padding-inline: var(--space-7);
+		font-size: 26px;
+		font-weight: 700;
+	}
+	.landing-grid {
+		width: 100%;
+		max-width: 1240px;
+		margin-inline: auto;
+		box-sizing: border-box;
+		padding-inline: var(--space-7);
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+		gap: var(--space-7);
+		align-items: center;
+	}
+	.landing-copy {
+		grid-column: 1;
+		grid-row: 1;
+		flex: none;
+		max-width: 520px;
+		gap: 14px;
+	}
+	.landing-boards {
+		grid-column: 2;
+		grid-row: 1;
+		max-width: 540px; /* the artboard's block: both boards fit in it, and it shrinks with the column */
+		aspect-ratio: 540 / 640;
+		margin-inline: 0;
+	}
+	.landing-board-toy {
+		left: 7.41%;
+		top: 4.69%;
+		width: 55.56%;
+	}
+	.landing-board-kite {
+		left: 48.15%;
+		top: 9.38%;
+		width: 51.85%;
+	}
+	.landing-hero {
+		text-align: left;
+		gap: 14px;
+	}
 	.landing-hero h1 {
-		font-size: var(--text-display);
+		font-size: 96px;
+		line-height: 0.95;
+		letter-spacing: -0.02em;
+	}
+	.landing-hero .landing-tagline {
+		margin-top: 0;
+		font-size: 32px;
+	}
+	.landing-hero p:last-child {
+		margin-bottom: var(--space-3);
+		font-size: 20px;
+	}
+	.landing-more {
+		display: inline;
+	}
+	.landing-actions {
+		margin-top: 0;
+		margin-inline: 0;
+		gap: var(--space-3);
 	}
 }
