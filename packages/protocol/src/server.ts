@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { SocketError } from "./errors"
-import { InviteId, PointId, RoomId, Seat, Seq, UserId } from "./ids"
+import { InviteId, PointId, RoomId, Seat, Seq } from "./ids"
 import {
 	InviteClosedReason,
 	MatchSetup,
@@ -20,10 +20,10 @@ export const InviteIn = Schema.Struct({
 })
 export type InviteIn = typeof InviteIn.Type
 
-/** The invite this user sent. The doc leaves its shape open: the client already knows the invitee's card, so `to` is an id. */
+/** The invite this user sent. `to` is null until someone opens the invite link, then the opener's card. */
 export const InviteOut = Schema.Struct({
 	inviteId: InviteId,
-	to: UserId,
+	to: Schema.NullOr(PlayerCard),
 	setup: MatchSetup,
 	expiresAt: Schema.Int,
 })

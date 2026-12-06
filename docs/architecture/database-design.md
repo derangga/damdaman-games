@@ -293,10 +293,14 @@ The User object stores a few keys in its key-value storage. No query needs more 
 | Key          | Value                                                               |
 | ------------ | ------------------------------------------------------------------- |
 | `status`     | `{ status: UserStatus, roomId?: RoomId, inviteId?: InviteId }`      |
-| `invitesOut` | A list of `{ inviteId, to, setup, status, expiresAt }`              |
+| `invitesOut` | A list of `{ inviteId, to, setup, status, reason?, expiresAt }`     |
 | `invitesIn`  | A list of `{ inviteId, from, expiresAt }`                           |
 | `profile`    | `{ name, avatarUrl }`, copied from D1 and refreshed at each sign-in |
 | `deadlines`  | A list of `{ inviteId, at }` for invite expiry                      |
+
+In `invitesOut`, `to` is null while the invite link is unopened. When someone opens the link, `to` becomes the opener's `PlayerCard` (the same card the lobby sends as `inviteOut.to`), and `expiresAt` moves to 60 seconds from then. Before that, `expiresAt` is 10 minutes after the invite was made. The link is `/i/:userId/:inviteId`, and it names the User object that holds the invite, so no D1 table maps links to users.
+
+`reason` is set when the invite closes, to the `InviteClosed` reason (an accepted invite has none). Opening a closed link answers with it, or with `expired` when the invite is no longer in the list.
 
 Closed invites are removed from `invitesOut` and `invitesIn` after 1 hour. A User object never grows past a few kilobytes.
 
@@ -323,8 +327,7 @@ Every read from D1 or from object storage goes through a Schema for that row or 
 
 These come with later features. They are listed so that today's tables leave room for them.
 
-| Table                                               | Feature                                                                                         |
-| --------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `ratings(user_id, mode, rating, games, updated_at)` | Ratings, one row for each user and mode                                                         |
-| `invite_links(code, user_id, setup, expires_at)`    | Invite links, if that option is chosen in [the open questions](system-design.md#open-questions) |
-| Replays in R2                                       | Full move lists as JSON, keyed by `room_id`                                                     |
+| Table                                               | Feature                                     |
+| --------------------------------------------------- | ------------------------------------------- |
+| `ratings(user_id, mode, rating, games, updated_at)` | Ratings, one row for each user and mode     |
+| Replays in R2                                       | Full move lists as JSON, keyed by `room_id` |

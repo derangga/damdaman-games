@@ -11,7 +11,7 @@ export const ClientMsg = Schema.TaggedUnion({
 	// Lobby
 	"queue:join": { mode: Mode, preset: PresetName },
 	"queue:leave": {},
-	"invite:send": { to: UserId, setup: MatchSetup },
+	"invite:send": { setup: MatchSetup },
 	"invite:cancel": { inviteId: InviteId },
 	"invite:accept": { inviteId: InviteId },
 	"invite:decline": { inviteId: InviteId },
@@ -26,3 +26,7 @@ export const ClientMsg = Schema.TaggedUnion({
 	"room:leave": {},
 })
 export type ClientMsg = typeof ClientMsg.Type
+
+/** The body of `POST /api/invites/open`: the signed-in player opens the invite link `/i/:from/:inviteId`. */
+export const OpenInvite = Schema.Struct({ from: UserId, inviteId: InviteId })
+export type OpenInvite = typeof OpenInvite.Type

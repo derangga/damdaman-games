@@ -69,6 +69,13 @@ type MatchView = {
 	status: RoomStatus
 }
 
+type InviteOut = {
+	inviteId: InviteId
+	to: PlayerCard | null // null until someone opens the link
+	setup: MatchSetup
+	expiresAt: number // epoch ms: 10 minutes after the link is made, then 60 seconds after it is opened
+}
+
 type MatchSummary = {
 	roomId: RoomId
 	setup: MatchSetup
@@ -115,7 +122,8 @@ Domain errors are expected. The user sees a message.
 | `RematchClosed`  | Room                     |                                                                                                                                   |
 | `StatusConflict` | User object              | `current: UserStatus`, `wanted`                                                                                                   |
 | `InviteClosed`   | User object              | `inviteId`, `reason: InviteClosedReason`                                                                                          |
-| `InvalidTarget`  | User object              | `to`                                                                                                                              |
+| `InvalidTarget`  | User object              | `userId`. The opener of an invite link is its own inviter.                                                                        |
+| `InviteTaken`    | User object              | `inviteId`. Someone else already opened this invite link.                                                                         |
 | `Busy`           | User object              | `userId`                                                                                                                          |
 | `NotSignedIn`    | Worker                   |                                                                                                                                   |
 | `BadOrigin`      | Worker                   | `origin`                                                                                                                          |
@@ -196,30 +204,40 @@ These laws hold for every input. Bend 2 proves them (see [Proofs with Bend 2](te
 
 ### Client to server
 
-| Socket | Message            | Fields                            |
-| ------ | ------------------ | --------------------------------- |
-| Lobby  | `queue:join`       | `mode`, `preset`                  |
-| Lobby  | `queue:leave`      |                                   |
-| Lobby  | `invite:send`      | `to: UserId`, `setup: MatchSetup` |
-| Lobby  | `invite:cancel`    | `inviteId`                        |
-| Lobby  | `invite:accept`    | `inviteId`                        |
-| Lobby  | `invite:decline`   | `inviteId`                        |
-| Room   | `room:sync`        |                                   |
-| Room   | `game:turn`        | `seq`, `path`                     |
-| Room   | `game:claim_dam`   | `seq`, `points`                   |
-| Room   | `game:resign`      | `seq`                             |
-| Room   | `game:offer_draw`  | `seq`                             |
-| Room   | `game:answer_draw` | `seq`, `accept: boolean`          |
-| Room   | `room:rematch`     |                                   |
-| Room   | `room:leave`       |                                   |
+| Socket | Message            | Fields                   |
+| ------ | ------------------ | ------------------------ |
+| Lobby  | `queue:join`       | `mode`, `preset`         |
+| Lobby  | `queue:leave`      |                          |
+| Lobby  | `invite:send`      | `setup: MatchSetup`      |
+| Lobby  | `invite:cancel`    | `inviteId`               |
+| Lobby  | `invite:accept`    | `inviteId`               |
+| Lobby  | `invite:decline`   | `inviteId`               |
+| Room   | `room:sync`        |                          |
+| Room   | `game:turn`        | `seq`, `path`            |
+| Room   | `game:claim_dam`   | `seq`, `points`          |
+| Room   | `game:resign`      | `seq`                    |
+| Room   | `game:offer_draw`  | `seq`                    |
+| Room   | `game:answer_draw` | `seq`, `accept: boolean` |
+| Room   | `room:rematch`     |                          |
+| Room   | `room:leave`       |                          |
 
 `path` and `points` hold at most 37 points, as many as the 16-stone board has. A longer array is a bad message.
+
+`invite:send` has no invitee. The client builds the invite link from the `inviteOut` in the reply: `${origin}/i/${userId}/${inviteId}`.
+
+### HTTP routes for invites
+
+| Route                    | Body                                     | Answers                                                                                                                                                                                                                                                                               |
+| ------------------------ | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/invites/open` | `OpenInvite`: `from: UserId`, `inviteId` | 204. `InviteClosed` is 404 with `{ error: "InviteClosed", reason }`: `reason` is `expired` for an unknown or pruned invite and `busy` when the opener is not `idle` or `invited`. `InvalidTarget` is 400. `InviteTaken` is 409. A delivery that still fails after the retries is 503. |
+
+The player who opens an invite link calls this route after signing in. The Worker checks the Origin and the session like every route, loads the opener's `PlayerCard` from D1, and calls `openInvite` on the inviter's User object. `/i/:userId/:inviteId` itself is a web page route, not an API route.
 
 ### Server to client
 
 | Socket | Message              | Fields                                                                      |
 | ------ | -------------------- | --------------------------------------------------------------------------- |
-| Lobby  | `lobby:status`       | `status`, `invitesIn`, `inviteOut`                                          |
+| Lobby  | `lobby:status`       | `status`, `invitesIn`, `inviteOut: InviteOut \| null`                       |
 | Lobby  | `match:found`        | `roomId`, `opponent: PlayerCard`                                            |
 | Lobby  | `invite:received`    | `inviteId`, `from: PlayerCard`, `setup`, `expiresAt`                        |
 | Lobby  | `invite:closed`      | `inviteId`, `reason`                                                        |
@@ -245,17 +263,20 @@ These laws hold for every input. Bend 2 proves them (see [Proofs with Bend 2](te
 
 ### Calls between objects
 
-| Object     | Method                           | Called by                     | Safe to repeat                                                  |
-| ---------- | -------------------------------- | ----------------------------- | --------------------------------------------------------------- |
-| User       | `claim(roomId)`                  | Matchmaker                    | Yes, for the same `roomId`                                      |
-| User       | `notifyMatch(roomId)`            | Room                          | Yes                                                             |
-| User       | `deliverInvite(invite)`          | Inviter's User object         | Yes, for the same `inviteId`                                    |
-| User       | `acceptInvite(inviteId, userId)` | Invitee's User object         | Yes, returns the same `roomId`                                  |
-| User       | `moveRoom(oldId, newId)`         | Room                          | Yes                                                             |
-| User       | `release(roomId)`                | Room                          | Yes. Does nothing if the user is in another room.               |
-| Matchmaker | `join(userId)`                   | User object                   | Yes                                                             |
-| Matchmaker | `leave(userId)`                  | User object                   | Yes                                                             |
-| Room       | `init(setup, seats, firstSeat)`  | Matchmaker, User object, Room | Yes, for the same setup. Another one fails with `InitConflict`. |
+| Object     | Method                                    | Called by                     | Safe to repeat                                                  |
+| ---------- | ----------------------------------------- | ----------------------------- | --------------------------------------------------------------- |
+| User       | `claim(roomId)`                           | Matchmaker                    | Yes, for the same `roomId`                                      |
+| User       | `notifyMatch(roomId)`                     | Room                          | Yes                                                             |
+| User       | `openInvite(inviteId, opener)`            | Worker                        | Yes, for the same opener. A repeat runs `deliverInvite` again.  |
+| User       | `deliverInvite(invite)`                   | Inviter's User object         | Yes, for the same `inviteId`                                    |
+| User       | `declineInvite(inviteId, userId, reason)` | Invitee's User object         | Yes. Does nothing if the invite is already closed.              |
+| User       | `closeInvite(inviteId, reason)`           | Inviter's User object         | Yes. Does nothing if the invitee no longer holds the invite.    |
+| User       | `acceptInvite(inviteId, userId)`          | Invitee's User object         | Yes, returns the same `roomId`                                  |
+| User       | `moveRoom(oldId, newId)`                  | Room                          | Yes                                                             |
+| User       | `release(roomId)`                         | Room                          | Yes. Does nothing if the user is in another room.               |
+| Matchmaker | `join(userId)`                            | User object                   | Yes                                                             |
+| Matchmaker | `leave(userId)`                           | User object                   | Yes                                                             |
+| Room       | `init(setup, seats, firstSeat)`           | Matchmaker, User object, Room | Yes, for the same setup. Another one fails with `InitConflict`. |
 
 ## Storage
 
@@ -265,15 +286,15 @@ The tables in D1 and in each Durable Object are in [the database design](databas
 
 Each object sets its one alarm to its earliest deadline.
 
-| Owner | Deadline                                | Length                               | When it passes                                         |
-| ----- | --------------------------------------- | ------------------------------------ | ------------------------------------------------------ |
-| Room  | Start                                   | 30 s after `init`                    | The match ends as aborted if a player never connected. |
-| Room  | Turn                                    | 30 s for each turn                   | The player whose turn it is loses by timeout.          |
-| Room  | Reconnect, one for each seat            | 60 s after the socket closes         | That player loses by disconnect.                       |
-| Room  | Rematch                                 | 15 s after the match ends            | The room closes and releases both users.               |
-| Room  | History outbox                          | At once, then with backoff up to 1 h | The Room writes the summary to D1.                     |
-| Room  | Cleanup                                 | 3 days after the room closes         | The Room deletes all its storage.                      |
-| User  | Invite expiry, one for each sent invite | 60 s                                 | The invite expires and both users are told.            |
+| Owner | Deadline                               | Length                                        | When it passes                                                                  |
+| ----- | -------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------- |
+| Room  | Start                                  | 30 s after `init`                             | The match ends as aborted if a player never connected.                          |
+| Room  | Turn                                   | 30 s for each turn                            | The player whose turn it is loses by timeout.                                   |
+| Room  | Reconnect, one for each seat           | 60 s after the socket closes                  | That player loses by disconnect.                                                |
+| Room  | Rematch                                | 15 s after the match ends                     | The room closes and releases both users.                                        |
+| Room  | History outbox                         | At once, then with backoff up to 1 h          | The Room writes the summary to D1.                                              |
+| Room  | Cleanup                                | 3 days after the room closes                  | The Room deletes all its storage.                                               |
+| User  | Invite expiry, one for the open invite | 10 min unopened, then 60 s after it is opened | The invite expires. The inviter is told, and so is the invitee if there is one. |
 
 The Worker has one timer, a cron trigger and not an alarm: "Delete expired sessions" runs daily at 03:00 UTC (`0 3 * * *`). A failure is logged and the next day retries.
 
@@ -287,6 +308,7 @@ Outside data is decoded with `Schema` where it enters. Inside the system, the ty
 | OAuth callback query and state cookie | `CallbackQuery`, `StateCookie`                              | `OAuthFailed` with step `state_mismatch`, back on the landing page. A query with `error` is step `denied`.                                |
 | Provider token and profile responses  | `TokenResponse`, `GoogleUser`, `GitHubUser`, `GitHubEmails` | `OAuthFailed` with step `profile`                                                                                                         |
 | HTTP query parameters                 | `RoomId`, `HistoryCursor`                                   | 400                                                                                                                                       |
+| Open-invite request body              | `OpenInvite`                                                | 400                                                                                                                                       |
 | Dev sign-in body (local only)         | `DevSignInBody`                                             | 400                                                                                                                                       |
 | Dev match body (local only)           | `DevMatchBody`                                              | 400                                                                                                                                       |
 | Session cookie on a request           | `SessionToken`                                              | `NotSignedIn`, 401                                                                                                                        |

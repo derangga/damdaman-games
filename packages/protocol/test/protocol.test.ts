@@ -25,6 +25,7 @@ import {
 	ClientMsg,
 	GameState,
 	InviteId,
+	OpenInvite,
 	PointId,
 	RoomId,
 	ServerMsg,
@@ -99,7 +100,7 @@ const summary = {
 const clientWire: Record<string, Record<string, unknown>> = {
 	"queue:join": { mode: 16, preset: "klasik" },
 	"queue:leave": {},
-	"invite:send": { to: other, setup },
+	"invite:send": { setup },
 	"invite:cancel": { inviteId: invite },
 	"invite:accept": { inviteId: invite },
 	"invite:decline": { inviteId: invite },
@@ -116,7 +117,7 @@ const serverWire: Record<string, Record<string, unknown>> = {
 	"lobby:status": {
 		status: "invited",
 		invitesIn: [inviteFields],
-		inviteOut: { inviteId: invite, to: other, setup, expiresAt: 1_700_000_060_000 },
+		inviteOut: { inviteId: invite, to: card, setup, expiresAt: 1_700_000_060_000 },
 	},
 	"match:found": { roomId: room, opponent: card },
 	"invite:received": inviteFields,
@@ -205,6 +206,38 @@ describe("rejection errors", () => {
 			const rejected = wire(`{"_tag":"game:rejected","seq":1,"error":${error}}`)
 			expect(() => Schema.decodeUnknownSync(ServerMsg)(rejected)).toThrow()
 		}
+	})
+})
+
+describe("invite link", () => {
+	const setupJson = JSON.stringify(setup)
+
+	test("invite:send takes a setup and drops any invitee", () => {
+		const decode = Schema.decodeUnknownSync(ClientMsg)
+		expect(() => decode(wire(`{"_tag":"invite:send","setup":${setupJson}}`))).not.toThrow()
+		const withTo = decode(wire(`{"_tag":"invite:send","setup":${setupJson},"to":"${other}"}`))
+		expect(withTo).not.toHaveProperty("to")
+		expect(() => decode(wire(`{"_tag":"invite:send","to":"${other}"}`))).toThrow()
+	})
+
+	test("lobby:status carries inviteOut.to as null until the link is opened", () => {
+		const status = (to: string) =>
+			wire(
+				`{"_tag":"lobby:status","status":"inviting","invitesIn":[],"inviteOut":{"inviteId":"${invite}","to":${to},"setup":${setupJson},"expiresAt":1700000600000}}`,
+			)
+		const decode = Schema.decodeUnknownSync(ServerMsg)
+		expect(() => decode(status("null"))).not.toThrow()
+		expect(() => decode(status(`"${other}"`))).toThrow()
+	})
+
+	test("OpenInvite is the inviter's id and the invite id", () => {
+		const decode = Schema.decodeUnknownSync(OpenInvite)
+		const body = (from: string, inviteId: string) =>
+			wire(`{"from":"${from}","inviteId":"${inviteId}"}`)
+		expect<unknown>(decode(body(user, invite))).toEqual({ from: user, inviteId: invite })
+		expect(() => decode(body(user, room))).toThrow()
+		expect(() => decode(body(invite, invite))).toThrow()
+		expect(() => decode(wire(`{"from":"${user}"}`))).toThrow()
 	})
 })
 

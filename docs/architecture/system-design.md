@@ -93,8 +93,8 @@ stateDiagram-v2
   idle --> queued: join the queue
   queued --> idle: leave the queue
   queued --> in_match: Matchmaker claims the user
-  idle --> inviting: send an invite
-  inviting --> idle: invite declined, expired or cancelled
+  idle --> inviting: create an invite link
+  inviting --> idle: invite declined, expired, cancelled or busy
   inviting --> in_match: invite accepted
   idle --> invited: receive an invite
   invited --> idle: decline, or every invite closes
@@ -105,9 +105,11 @@ stateDiagram-v2
   in_match --> idle: Room releases the user
 ```
 
-A user who is `queued` or `in_match` gets no invites. The sender sees the invite close with the reason `busy`.
+A user who is not `idle` or `invited` gets no invites. When a player who is `queued`, `accepting`, `inviting` or `in_match` opens an inviter's link, the inviter sees the invite close with the reason `busy`, and the opener is told to finish what they are doing first.
 
-A user who is `invited` can hold several invites. To accept one declines the rest with the reason `accepted_elsewhere`. To join the queue declines all of them.
+A user who is `inviting` has an invite link out. The link may still be unopened, or opened and waiting for an answer. While A is `inviting`, A cannot join the queue. A cancels the link first.
+
+A user who is `invited` can hold several invites. To accept one declines the rest with the reason `accepted_elsewhere`. To join the queue declines all of them with the reason `declined`.
 
 `accepting` is internal. The client still sees `invited`. The [rule for calls between objects](#write-the-in-between-state-before-you-call-another-object) explains why this state exists.
 
@@ -118,15 +120,17 @@ stateDiagram-v2
   [*] --> pending
   pending --> accepted: invitee accepts
   pending --> declined: invitee declines
-  pending --> expired: 60 seconds pass
-  pending --> cancelled: inviter cancels, queues, or accepts another invite
+  pending --> expired: 10 minutes pass unopened, or 60 seconds pass after the link is opened
+  pending --> cancelled: inviter cancels, or the opener is busy
   accepted --> [*]
   declined --> [*]
   expired --> [*]
   cancelled --> [*]
 ```
 
-The inviter's User object owns the invite. It handles accept, decline, cancel and expiry one at a time, so only the first of them can win.
+The inviter's User object owns the invite. It handles open, accept, decline, cancel and expiry one at a time, so only the first of them can win.
+
+`pending` has two parts. At first no one has opened the link, and the invite has no invitee (`to` is empty). The first player who opens the link becomes the invitee, and the invite stays `pending` with a new deadline of 60 seconds. Nobody else can open it after that.
 
 ### Room
 
@@ -278,7 +282,7 @@ Failure handling:
 -> queue:join { mode, preset }                  (User object)
   -> decode the message                         E: ParseError -> escape, error message
   -> require status idle or invited             E: StatusConflict -> escape, error message
-  -> decline every received invite
+  -> UserX.declineInvite(inviteId, userId, declined) for each received invite   R: UserNs   E: RpcFailed -> retry x2, then leave that invite to expire
   -> write status queued                        R: UserStorage
   -> Matchmaker.join(userId)                    R: MatchmakerNs   E: RpcFailed -> retry x2, then set idle and escape
 
@@ -292,16 +296,25 @@ Failure handling:
 
 ### Invite a friend
 
+A player invites a friend with a link. A creates the link, and the invite waits for someone to open it. The link is `${origin}/i/${A's userId}/${inviteId}`. It names the inviter, so the Worker reaches A's User object without a lookup table.
+
 ```mermaid
 sequenceDiagram
   participant A as Player A
   participant UA as User object A
-  participant UB as User object B
   participant B as Player B
+  participant W as Worker
+  participant UB as User object B
   participant R as Room
-  A->>UA: invite:send(to B)
-  UA->>UA: invite pending, status inviting, alarm in 60 s
+  A->>UA: invite:send(setup)
+  UA->>UA: invite pending with no invitee, status inviting, alarm in 10 min
+  UA-->>A: lobby:status (inviteOut)
+  A-->>B: share the link
+  B->>W: open /i/A/inviteId, then POST /api/invites/open
+  W->>UA: openInvite(inviteId, B)
+  UA->>UA: invitee B, alarm reset to 60 s
   UA->>UB: deliverInvite
+  UA-->>A: lobby:status (inviteOut.to is B)
   UB-->>B: invite:received
   B->>UB: invite:accept
   UB->>UB: status accepting
@@ -314,32 +327,112 @@ sequenceDiagram
   UB-->>B: match:found
 ```
 
+If B is signed out when the link opens, B lands on the landing page and signs in. Before the client sends a signed-out player to `/auth/:provider/start`, it saves the `/i/...` path in `sessionStorage`. After sign-in lands on `/lobby`, the client reads the path and clears it. It navigates there only if the path is a same-origin path that matches `/i/<UserId>/<InviteId>`, so the saved value can never become an open redirect. The OAuth flow does not change. The `POST` happens only after B is signed in, so the Worker never sees an unsigned open.
+
 Failure handling:
 
 ```
--> invite:send { to, setup }                    (User object A)
+-> invite:send { setup }                        (User object A)
   -> decode, check the setup fits its mode      E: ParseError -> escape
   -> require status idle                        E: StatusConflict -> escape
-  -> require that A is not inviting themselves  E: InvalidTarget -> escape
-  -> store the invite, status inviting          R: UserStorage, Clock, Random
-  -> set the alarm for 60 s                     R: Alarm
-  -> UserB.deliverInvite(invite)                R: UserNs   E: RpcFailed -> retry x2, then expire the invite
-                                                            E: Busy -> cancel with the reason busy
+  -> store the invite with no invitee, status inviting   R: UserStorage, Clock, Random
+  -> set the alarm for 10 min                   R: Alarm
+  -> send lobby:status with inviteOut           R: Sockets
+
+-> POST /api/invites/open { from, inviteId }    (Worker)
+  -> check the Origin header                    E: BadOrigin -> escape 403
+  -> hash the session cookie, look it up        R: Db, Clock   E: NotSignedIn -> escape 401
+  -> decode the body as OpenInvite                              E: ParseError -> escape 400
+  -> load B's PlayerCard                        R: Db          E: D1Failed -> retry x1, then escape 503
+  -> User(from).openInvite(inviteId, opener)    R: UserNs      E: InviteClosed -> escape 404 { error: "InviteClosed", reason }
+                                                               E: InvalidTarget -> escape 400
+                                                               E: InviteTaken -> escape 409
+                                                               E: RpcFailed -> retry x2, then escape 503
+  -> 204
+
+-> openInvite(inviteId, opener)                 (User object A)
+  -> find the invite, require it pending        E: InviteClosed expired -> escape (an unknown or pruned inviteId, or a from with no such invite)
+                                                E: InviteClosed with the reason it closed with -> escape
+  -> require that the opener is not A           E: InvalidTarget -> escape
+  -> require no other invitee                   E: InviteTaken -> escape
+  -> if there is no invitee yet                 R: UserStorage, Clock, Alarm
+    -> store the opener as the invitee, expiresAt = now + 60 s, reset the alarm for 60 s
+  -> UserB.deliverInvite(invite)                R: UserNs   E: Busy -> cancel the invite with the reason busy, escape InviteClosed busy
+                                                            E: RpcFailed -> retry x2, then expire the invite and escape RpcFailed
+  -> send lobby:status with inviteOut.to = B    R: Sockets
+
+-> deliverInvite(invite)                        (User object B)
+  -> if B already holds this invite, return
+  -> require status idle or invited             E: Busy -> escape
+  -> store the invite, status invited           R: UserStorage
+  -> send invite:received                       R: Sockets
 
 -> invite:accept { inviteId }                   (User object B)
   -> require the invite in B's list             E: InviteClosed -> escape
   -> write status accepting                     R: UserStorage
   -> UserA.acceptInvite(inviteId, B)            R: UserNs   E: InviteClosed -> set B idle, escape
                                                             E: RpcFailed -> retry x2, then set B idle and escape
-  -> write status in_match, decline other invites
+  -> write status in_match
+  -> UserX.declineInvite(inviteId, B, accepted_elsewhere) for each other invite   R: UserNs   E: RpcFailed -> retry x2, then leave that invite to expire
   -> send match:found
 
 -> acceptInvite(inviteId, B)                    (User object A)
   -> require invite pending and A inviting      E: InviteClosed -> escape
+  -> require B is the invitee                   E: InviteClosed -> escape
   -> write invite accepted, status in_match
   -> Room.init(setup, seats, firstSeat)         R: RoomNs, Random   E: RpcFailed -> retry x2, then set A idle and escape InviteClosed
   -> send match:found to A, return the roomId
 ```
+
+A creates an invite only from `idle`, and every invite A sent stays under A's User object. A second `invite:send` while A is `inviting` fails with `StatusConflict`, so A has one open link at a time.
+
+A link that nobody opens expires after 10 minutes. After someone opens it, the invite has 60 seconds for that player to answer. Both are deadlines on A's alarm, and the second replaces the first. If the link is unknown, expired, closed or cancelled, opening it answers 404 with the reason (`expired` for an unknown or pruned invite), and the client shows "This invite is no longer open". If the opener is busy, the answer is 404 with the reason `busy`, and the client tells the opener to finish their match or leave the queue first. If A's call to the opener's User object still fails after the retries, A expires the invite and the answer is 503.
+
+An invite goes to the first player who opens the link. A second player gets `InviteTaken` and the client shows "This invite was opened by someone else". The same player who opens the link twice, for example by reloading, runs `deliverInvite` again. B returns early if it already holds the invite, so B never gets two `invite:received`, and a repeat after a crash between "store the invitee" and "deliver" finishes the delivery.
+
+Cancel and expiry:
+
+```
+-> invite:cancel { inviteId }                   (User object A)
+  -> require the invite pending                 E: InviteClosed -> escape
+  -> write invite cancelled, status idle        R: UserStorage
+  -> clear the invite's deadline                R: Alarm
+  -> if the invite has an invitee
+    -> UserB.closeInvite(inviteId, cancelled)   R: UserNs   E: RpcFailed -> retry x2, then leave B's copy to fail on accept with InviteClosed
+  -> send invite:closed to A                    R: Sockets
+
+-> alarm()                                      (User object A)
+  -> read the deadline list                     R: UserStorage, Clock
+  -> for each deadline at or before now whose invite is still pending and has that expiresAt
+    -> write invite expired, status idle
+    -> if the invite has an invitee
+      -> UserB.closeInvite(inviteId, expired)   R: UserNs   E: RpcFailed -> retry x2, then leave B's copy to fail on accept with InviteClosed
+    -> send invite:closed to A                  R: Sockets
+  -> set the alarm to the next deadline, if there is one
+
+-> closeInvite(inviteId, reason)                (User object B)
+  -> if B does not hold the invite, return
+  -> remove it from B's list, set B idle if no invites remain and B is not accepting   R: UserStorage
+  -> send invite:closed to B                    R: Sockets
+```
+
+A cancel before anyone opens the link has no invitee, so nobody else is told. A deadline that the open step replaced, or whose invite already closed, does nothing. `closeInvite` is safe to repeat. `closeInvite` is how B learns that A closed the invite. The `busy` cancel in `openInvite` skips `closeInvite`, because the busy user never held the invite. An expire after a failed delivery runs the same steps as the alarm, `closeInvite` included.
+
+Decline:
+
+```
+-> invite:decline { inviteId }                  (User object B)
+  -> require the invite in B's list             E: InviteClosed -> escape
+  -> remove it from B's list, set B idle if no invites remain   R: UserStorage
+  -> UserA.declineInvite(inviteId, B, declined) R: UserNs   E: RpcFailed -> retry x2, then leave A's invite to expire
+
+-> declineInvite(inviteId, B, reason)           (User object A)
+  -> if the invite is not pending, or B is not its invitee, do nothing
+  -> close the invite with the reason, set A idle   R: UserStorage
+  -> send invite:closed                         R: Sockets
+```
+
+Joining the queue and accepting another invite call the same `declineInvite`, with the reasons `declined` and `accepted_elsewhere`. A repeat finds the invite closed and does nothing.
 
 ### Write the in-between state before you call another object
 
@@ -554,7 +647,8 @@ The flows above each say how a step fails. This table collects the decisions in 
 | Error                                   | Where       | What happens                                                                                                                                                                        |
 | --------------------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `IllegalTurn`, `IllegalDam`, `StaleSeq` | Room        | Escape. Only the sender gets `game:rejected`, and nothing changes. The client plays the invalid-move sound and keeps the path.                                                      |
-| `StatusConflict`, `InviteClosed`        | User object | Escape. The sender gets `error` or `invite:closed`.                                                                                                                                 |
+| `StatusConflict`, `InviteClosed`        | User object | Escape. The sender gets `error` or `invite:closed`. Opening a closed link answers 404.                                                                                              |
+| `InvalidTarget`, `InviteTaken`          | User object | Escape. The opener's request fails: `InvalidTarget` answers 400 and `InviteTaken` answers 409.                                                                                      |
 | `ParseError` on a client message        | Any socket  | Escape. The message is rejected, and the sender gets an `error` message with `tag: "ParseError"`. After 10 bad messages in one minute, the socket closes with code 1008.            |
 | `OAuthFailed`                           | Worker      | Escape to the landing page with a plain message                                                                                                                                     |
 | `RateLimited`                           | Worker      | Escape. `start` answers 429, and `callback` redirects to the landing page with `rate_limited`.                                                                                      |
@@ -570,7 +664,7 @@ The flows above each say how a step fails. This table collects the decisions in 
 | The engine throws                       | Room        | Die. The engine returns rule errors as values, so a throw is a bug.                                                                                                                 |
 | `ParseError` on our own stored data     | Any         | Die                                                                                                                                                                                 |
 
-Every call that is retried must be safe to receive twice. `claim`, `init`, `release`, `moveRoom`, `deliverInvite` and `acceptInvite` all check the ids they get, and they give the same answer to a repeat.
+Every call that is retried must be safe to receive twice. `claim`, `init`, `release`, `moveRoom`, `openInvite`, `deliverInvite`, `declineInvite`, `closeInvite` and `acceptInvite` all check the ids they get, and they give the same answer to a repeat.
 
 ## Tests swap the services, not the graph
 
@@ -669,7 +763,13 @@ The renderer sits behind one interface. Canvas 2D implements it in Phase 1, and 
 
 These choices are hard to change later. A question that starts with "Decided:" is settled. The others are open.
 
-1. How does a player find a friend to invite? The invite flow needs the friend's `UserId`, but nothing yet says how the sender gets it. There are three options: search by display name, a friend list, or an invite link (`/i/:code`) shared with Web Share. A link also works for friends who are not online yet. But it changes the invite flow: the invite waits for someone to open the link, instead of going to a known user. Recommended: an invite link, because it needs no friend list and no search.
+1. Decided: a player finds a friend with an invite link, shared with Web Share or copied. The three options compare like this:
+   - Search by name. Privacy: it shows display names to strangers, and names are not unique, so a search can pick the wrong person. Effort: a search endpoint, an index and a rule for duplicate names. Friends not online: an invite lasts 60 seconds, so an offline friend misses it.
+   - Friend list. Privacy: the best of the three, because only friends see each other. Effort: the most, with friend requests, accepts, removal, blocking and a table. Friends not online: the friend sees the invite only if it waits in their inbox.
+   - Invite link. Privacy: no names are exposed, and only people who get the link can open it. Effort: the least, with no friend list, no search and no table. Friends not online: the link waits for 10 minutes and works when the friend arrives, even after a sign-in.
+
+   The link takes the least work, exposes no names and reaches friends who are not online yet. Its cost: the invite waits for someone to open the link instead of going to a known user. [Invite a friend](#invite-a-friend) has the flow.
+
 2. Decided: the player who moved second in the last match moves first in the rematch.
 3. Decided: one Matchmaker per mode and preset, six in total, because the queue only pairs players with the same preset.
 4. Decided: reconnect sends a snapshot only, with no replay of missed messages.
