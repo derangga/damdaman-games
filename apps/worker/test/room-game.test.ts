@@ -13,7 +13,6 @@ import {
 	GameState as GameStateSchema,
 	IllegalDam,
 	IllegalTurn,
-	MatchSummary,
 	NotPlaying,
 	ServerMsg,
 	StaleSeq,
@@ -23,7 +22,6 @@ import { alice, budi, messages, roomHarness, seats, setup } from "./room-fakes.t
 import type { FakeSocket } from "./room-fakes.ts"
 
 const GameJson = Schema.fromJsonString(GameStateSchema)
-const SummaryJson = Schema.fromJsonString(MatchSummary)
 
 const client = ClientMsg.cases
 const server = ServerMsg.cases
@@ -74,6 +72,8 @@ const playing = async (game?: GameState) => {
 		state: h.sqlite.query("SELECT * FROM state").get(),
 		moves: h.sqlite.query("SELECT * FROM moves").all(),
 		outbox: h.sqlite.query("SELECT * FROM outbox").all(),
+		matches: h.d1.sqlite.query("SELECT room_id, turns, ended_at FROM matches").all(),
+		players: h.d1.sqlite.query("SELECT seat FROM match_players ORDER BY seat").all(),
 	})
 	const game_ = () =>
 		Schema.decodeUnknownSync(GameJson)(
@@ -163,8 +163,16 @@ describe("a full match through the handlers", () => {
 			// Every move is stored, and the state holds no clock or offer.
 			expect(t.stored().moves).toHaveLength(log(t.a).length)
 			expect(t.stored().state).toMatchObject({ turn_deadline: null, draw_offer: null })
-			const [outbox] = t.stored().outbox as Array<{ summary: string; attempts: number }>
-			expect(Schema.decodeUnknownSync(SummaryJson)(outbox!.summary)).toEqual(ended.summary)
+			// The summary went to D1 at once, so the outbox is empty.
+			expect(t.stored().outbox).toEqual([])
+			expect(t.stored().matches).toEqual([
+				{
+					room_id: ended.summary.roomId,
+					turns: ended.summary.turns,
+					ended_at: ended.summary.endedAt,
+				},
+			])
+			expect(t.stored().players).toEqual([{ seat: "A" }, { seat: "B" }])
 
 			// The match is over: another action is NotPlaying.
 			await t.room.send(t.sockets[final.turn], client["game:resign"].make({ seq: t.seq() }))
@@ -482,7 +490,8 @@ describe("game:resign", () => {
 		}
 		expect(t.stored().status).toEqual({ status: "ended" })
 		expect(t.stored().state).toMatchObject({ seq: 2, turn_deadline: null, draw_offer: null })
-		expect(t.stored().outbox).toHaveLength(1)
+		expect(t.stored().outbox).toEqual([])
+		expect(t.stored().matches).toHaveLength(1)
 	})
 
 	test("after the end every action is NotPlaying with the current seq", async () => {

@@ -6,12 +6,15 @@ import { Effect, Layer, Schema } from "effect"
 import { AppConfig } from "../config.ts"
 import { Database } from "../database.ts"
 import { InitConflict, layerRoom, RoomMethods } from "../domain/room.ts"
+import { userBinding, userNs } from "../namespaces.ts"
 import { layerAlarm } from "../services/alarm.ts"
 import { layerD1 } from "../services/db-d1.ts"
+import { layerHistoryDb } from "../services/history.ts"
 import { layerDb } from "../services/profiles.ts"
 import { layerSql } from "../services/room-storage.ts"
 import type { Seats } from "../services/room-storage.ts"
 import { layerDurableObject } from "../services/sockets-do.ts"
+import { UserNs } from "../services/user-ns.ts"
 
 /** What a caller of the Room sees: the RPC methods. The socket handlers are called by the runtime. */
 export interface RoomRpc {
@@ -31,20 +34,26 @@ export default Room.make(
 		// A bad config value is a deploy bug, so it dies.
 		const config = yield* AppConfig.pipe(Effect.orDie)
 		const d1 = yield* Cloudflare.D1.QueryDatabase(yield* Database)
+		// The Room calls the User, and the User calls the Room: `userBinding` is how the cycle is cut.
+		const users = yield* userBinding
 		const state = yield* Cloudflare.DurableObjectState
 		// Runs again at every wake from hibernation: the tables are created if missing, the rest is read from storage.
 		return Effect.gen(function* () {
 			const storage = state.raw.storage
+			// `raw` only reads the Worker env. Its RuntimeContext requirement is a type artifact, so the cast is safe.
+			// oxlint-disable-next-line typescript/no-unsafe-type-assertion
+			const db = layerD1(d1.raw as Effect.Effect<D1Database>)
 			const services = Layer.mergeAll(
 				layerSql({
 					exec: (sql, params = []) => storage.sql.exec(sql, ...params).toArray(),
 					transaction: (run) => storage.transactionSync(run),
+					deleteAll: () => storage.deleteAll(),
 				}),
 				layerDurableObject(state.raw),
 				layerAlarm(storage),
-				// `raw` only reads the Worker env. Its RuntimeContext requirement is a type artifact, so the cast is safe.
-				// oxlint-disable-next-line typescript/no-unsafe-type-assertion
-				layerDb.pipe(Layer.provide(layerD1(d1.raw as Effect.Effect<D1Database>))),
+				layerDb.pipe(Layer.provide(db)),
+				layerHistoryDb.pipe(Layer.provide(db)),
+				Layer.succeed(UserNs, userNs(users)),
 			)
 			// The Worker addresses the Room by name, and the name is the room id.
 			const roomId = yield* Schema.decodeUnknownEffect(RoomId)(state.raw.id.name).pipe(Effect.orDie)

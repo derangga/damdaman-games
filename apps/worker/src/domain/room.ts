@@ -8,8 +8,11 @@ import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import { Profiles } from "../services/profiles.ts"
 import type { Profile } from "../services/profiles.ts"
 import { Alarm } from "../services/alarm.ts"
+import type { D1Failed } from "../services/db.ts"
+import { History } from "../services/history.ts"
 import { RoomStorage } from "../services/room-storage.ts"
 import type { RoomState, Seats } from "../services/room-storage.ts"
+import { UserNs } from "../services/user-ns.ts"
 import { Sockets } from "../services/sockets.ts"
 import type { Socket } from "../services/sockets.ts"
 import { applyTurnE, claimDamE } from "./engine.ts"
@@ -30,6 +33,25 @@ export const CLOSE = {
 
 /** "Timers": a player who never connects ends the match as aborted 30 s after `init`. */
 export const START_SECONDS = 30
+
+/** "Timers": the window for a rematch after the match ends. */
+export const REMATCH_SECONDS = 15
+
+/** "Timers": a closed room deletes its storage 3 days later. */
+export const CLEANUP_SECONDS = 3 * 24 * 60 * 60
+
+/** A `User.release` that failed is tried again this long after. The first try is made at once, and this far ahead is the alarm that covers a crash. */
+export const RELEASE_RETRY_MS = 10_000
+
+/** A cleanup that finds the D1 write or a release unfinished moves this much later. */
+export const CLEANUP_RETRY_MS = 60 * 60 * 1000
+
+const OUTBOX_BACKOFF_BASE_MS = 10_000
+export const OUTBOX_BACKOFF_MAX_MS = 60 * 60 * 1000
+
+/** The wait before the next D1 write, after `attempts` writes have failed: 10 s, 20 s, 40 s and so on, up to 1 h. */
+export const outboxBackoff = (attempts: number) =>
+	Math.min(OUTBOX_BACKOFF_MAX_MS, OUTBOX_BACKOFF_BASE_MS * 2 ** attempts)
 
 export const MAX_BAD_MESSAGES = 10
 export const BAD_MESSAGE_WINDOW_MS = 60_000
@@ -268,15 +290,51 @@ const requireTurnable = Effect.fn("room.requireTurnable")(function* (seq: number
 	return room
 })
 
+/** Counts the failed write and moves the outbox deadline out by the backoff. */
+const retryOutboxLater = Effect.fn("room.retryOutboxLater")(function* (error: D1Failed) {
+	const storage = yield* RoomStorage
+	const stored = yield* storage.outbox
+	if (Option.isNone(stored)) {
+		return
+	}
+	const { attempts } = stored.value
+	const retryAt = (yield* Clock.currentTimeMillis) + outboxBackoff(attempts)
+	yield* Effect.logWarning("history write failed", { attempts: attempts + 1, retryAt, error })
+	yield* storage.retryOutbox(attempts + 1, retryAt)
+})
+
 /**
- * Ends the match in one storage transaction, which drops the start, turn and reconnect deadlines, then sets the
- * alarm to what is left and tells both seats with `room:ended`.
- * Seam for the end-of-match work: the rematch deadline and the D1 history write from the outbox hook in here.
+ * The summary reaches D1 from the outbox row. A failed write is saved for the alarm, which tries again after a backoff
+ * that doubles up to 1 h, so the match is never lost and a repeat adds nothing (`INSERT OR IGNORE`). Does nothing when
+ * D1 has the summary already.
+ */
+const flushOutbox = Effect.fn("room.flushOutbox")(
+	function* () {
+		const storage = yield* RoomStorage
+		const stored = yield* storage.outbox
+		if (Option.isNone(stored)) {
+			return
+		}
+		yield* History.use((history) => history.save(stored.value.summary))
+		yield* storage.clearOutbox
+	},
+	(effect) =>
+		effect.pipe(
+			Effect.catchTag("D1Failed", (e) => retryOutboxLater(e)),
+			Effect.andThen(rearm()),
+		),
+)
+
+/**
+ * Ends the match in one storage transaction, which drops the start, turn and reconnect deadlines and saves the summary
+ * with the outbox and rematch deadlines, then sets the alarm, tells both seats with `room:ended`, and tries the D1
+ * write at once.
  */
 const endMatch = Effect.fn("room.endMatch")(function* (result: MatchSummary["result"]) {
 	const storage = yield* RoomStorage
 	const { meta, state } = yield* requireRoom
 	const seq = state.seq + 1
+	const endedAt = yield* Clock.currentTimeMillis
 	const summary: MatchSummary = {
 		roomId: meta.roomId,
 		setup: meta.setup,
@@ -286,11 +344,70 @@ const endMatch = Effect.fn("room.endMatch")(function* (result: MatchSummary["res
 		turns: state.game.ply,
 		// shortcut: no `playing` timestamp is stored, so the start is the room's creation, up to 30 s early (the start deadline); add a column if the history screen needs it exact.
 		startedAt: meta.createdAt,
-		endedAt: yield* Clock.currentTimeMillis,
+		endedAt,
 	}
-	yield* storage.endMatch(seq, summary)
+	// The outbox deadline is one backoff step ahead, so the alarm only writes when the inline try below failed or died.
+	yield* storage.endMatch(seq, summary, {
+		rematchAt: endedAt + REMATCH_SECONDS * 1000,
+		outboxAt: endedAt + outboxBackoff(0),
+	})
 	yield* rearm()
 	yield* broadcast(ServerMsg.cases["room:ended"].make({ seq, summary }))
+	yield* flushOutbox()
+})
+
+/**
+ * One seat's `User.release`. Answers whether it went through. Any failure, a defect included, is logged and answers
+ * false, so the other seat is still tried and the alarm tries this one again.
+ */
+const releaseSeat = Effect.fn("room.releaseSeat")(
+	function* (userId: UserId, roomId: RoomId) {
+		yield* UserNs.use((users) => users.release(userId, roomId))
+		return true
+	},
+	(effect, userId, roomId) =>
+		effect.pipe(
+			Effect.catchCause((cause) =>
+				Effect.logWarning("release failed", { roomId, userId, cause }).pipe(Effect.as(false)),
+			),
+		),
+)
+
+/**
+ * `User.release` for both seats. Both are always tried, and a call that is repeated does nothing ("Calls between
+ * objects"). The `release` deadline stays, set to the retry time, until both have answered.
+ */
+const releaseBoth = Effect.fn("room.releaseBoth")(function* () {
+	const storage = yield* RoomStorage
+	const { meta } = yield* requireRoom
+	const released = yield* Effect.forEach(["A", "B"] as const, (seat) =>
+		releaseSeat(meta.seats[seat], meta.roomId),
+	)
+	yield* released.every(Boolean)
+		? storage.dropDeadline({ kind: "release", at: 0 })
+		: storage.putDeadline({
+				kind: "release",
+				at: (yield* Clock.currentTimeMillis) + RELEASE_RETRY_MS,
+			})
+	yield* rearm()
+})
+
+/**
+ * Closes an ended room: status `closed`, the rematch window over, the cleanup deadline 3 days away, and the users
+ * released. Anything but `ended` does nothing, so the rematch deadline and a repeat can both call it (the `room:leave`
+ * work of #48 will call it too).
+ */
+const closeRoom = Effect.fn("room.closeRoom")(function* () {
+	const storage = yield* RoomStorage
+	const { meta } = yield* requireRoom
+	if (meta.status !== "ended") {
+		return
+	}
+	const now = yield* Clock.currentTimeMillis
+	yield* storage.close(now + CLEANUP_SECONDS * 1000, now + RELEASE_RETRY_MS)
+	// The `release` row is one retry step ahead, so a crash before the calls below leaves an alarm that makes them.
+	yield* rearm()
+	yield* releaseBoth()
 })
 
 /**
@@ -432,7 +549,7 @@ const reject = Effect.fn("room.reject")(
 // A client message the Room has no part in.
 const ignore = () => Effect.void
 
-/** `game:*` actions. `room:rematch` and `room:leave` come with the end-of-match work. */
+/** `game:*` actions. `room:rematch` and `room:leave` come with the rematch work. */
 const routeToGame = Effect.fn("room.routeToGame")(
 	function* (
 		memory: RoomMemory,
@@ -446,7 +563,7 @@ const routeToGame = Effect.fn("room.routeToGame")(
 			"game:resign": (resignation) => resign(seat, resignation),
 			"game:offer_draw": (offer) => offerDraw(seat, offer),
 			"game:answer_draw": (answer) => answerDraw(memory, seat, answer),
-			// The end-of-match work
+			// The rematch work
 			"room:rematch": ignore,
 			"room:leave": ignore,
 			// The User and the Matchmaker handle these, not the Room.
@@ -555,7 +672,10 @@ const webSocketClose = Effect.fn("room.webSocketClose")(
  * The alarm: each deadline at or before now is checked against the saved match, in time order, and the match is read
  * again for each one, because an earlier one may have ended it. A deadline that the saved state no longer backs
  * (a turn a move replaced, a reconnect the seat answered, a start after play began, anything after the end) is
- * dropped and changes nothing, so a late or repeated alarm is harmless. Then the alarm is set to what is left.
+ * dropped and changes nothing, so a late or repeated alarm is harmless. The end-of-match deadlines work the same way:
+ * rematch closes an ended room, outbox writes the summary to D1, release calls `User.release` again, and cleanup
+ * empties the storage of a closed room once D1 has the match and both users are released. Then the alarm is set to what
+ * is left.
  */
 const alarm = Effect.fn("room.alarm")(
 	function* () {
@@ -586,6 +706,34 @@ const alarm = Effect.fn("room.alarm")(
 						? endMatch({ kind: "win", winner: other(deadline.seat), reason: "disconnect" })
 						: storage.dropDeadline(deadline)
 					break
+				case "rematch":
+					yield* meta.status === "ended" ? closeRoom() : storage.dropDeadline(deadline)
+					break
+				case "outbox":
+					yield* Option.isSome(yield* storage.outbox)
+						? flushOutbox()
+						: storage.dropDeadline(deadline)
+					break
+				case "release":
+					yield* meta.status === "closed" ? releaseBoth() : storage.dropDeadline(deadline)
+					break
+				case "cleanup":
+					if (meta.status !== "closed") {
+						yield* storage.dropDeadline(deadline)
+					} else if (
+						Option.isSome(yield* storage.outbox) ||
+						(yield* storage.deadlines).some((held) => held.kind === "release")
+					) {
+						// The match is not in D1 or a player is not released yet, so the storage is still needed.
+						yield* storage.putDeadline({ kind: "cleanup", at: now + CLEANUP_RETRY_MS })
+					} else {
+						yield* storage.deleteAll
+						// This instance lives on, so it gets empty tables back: a late event finds no match instead of no table.
+						yield* storage.migrate
+						// Older compatibility dates keep the alarm through `deleteAll`.
+						return yield* (yield* Alarm).set(Option.none())
+					}
+					break
 				default:
 					return yield* Effect.die(
 						`Unhandled deadline: ${JSON.stringify(deadline satisfies never)}`,
@@ -611,6 +759,8 @@ const make = Effect.fn("room.make")(function* (options: {
 		Context.add(Alarm, yield* Alarm),
 		Context.add(Sockets, yield* Sockets),
 		Context.add(Profiles, yield* Profiles),
+		Context.add(History, yield* History),
+		Context.add(UserNs, yield* UserNs),
 	)
 	yield* storage.migrate.pipe(Effect.orDie)
 	const memory: RoomMemory = {
@@ -624,14 +774,14 @@ const make = Effect.fn("room.make")(function* (options: {
 		fetch: connect(memory).pipe(Effect.provideContext(services)),
 		webSocketMessage: (socket: Socket, data: string | ArrayBuffer): Effect.Effect<void> =>
 			webSocketMessage(memory, socket, data).pipe(Effect.provideContext(services)),
-		/** The Durable Object's alarm: the start, turn and reconnect deadlines. */
+		/** The Durable Object's alarm: every deadline of the Room. */
 		alarm: () => alarm().pipe(Effect.provideContext(services)),
 		webSocketClose: (socket: Socket, _code: number, _reason: string, _wasClean: boolean) =>
 			webSocketClose(memory, socket).pipe(Effect.provideContext(services)),
 	}
 })
 
-/** The Room's methods. `layerRoom` builds them over RoomStorage, Alarm, Sockets and Profiles. */
+/** The Room's methods. `layerRoom` builds them over RoomStorage, Alarm, Sockets, Profiles, History and UserNs. */
 export class RoomMethods extends Context.Service<
 	RoomMethods,
 	Effect.Success<ReturnType<typeof make>>

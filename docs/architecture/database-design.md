@@ -263,7 +263,7 @@ CREATE TABLE IF NOT EXISTS moves (
 );
 
 CREATE TABLE IF NOT EXISTS deadlines (
-	kind TEXT NOT NULL,             -- start, turn, reconnect, rematch, outbox, cleanup
+	kind TEXT NOT NULL,             -- start, turn, reconnect, rematch, outbox, release, cleanup
 	seat TEXT NOT NULL DEFAULT '',  -- set for reconnect, empty otherwise
 	at INTEGER NOT NULL,
 	PRIMARY KEY (kind, seat)
@@ -282,7 +282,11 @@ A turn writes `state`, replaces the `turn` deadline row (the same time as `turn_
 
 A socket that closes while the match is playing inserts the seat's `reconnect` row and bumps `seq` in one transaction. The seat's next connect deletes that row and bumps `seq` in one transaction. Both bumps carry a `game:presence` message.
 
-`endMatch` sets `meta.status = 'ended'`, bumps `seq`, empties `turn_deadline` and `draw_offer`, deletes the `start`, `turn` and `reconnect` rows, and inserts the `outbox` row, all in one transaction.
+`endMatch` sets `meta.status = 'ended'`, bumps `seq`, empties `turn_deadline` and `draw_offer`, deletes the `start`, `turn` and `reconnect` rows, inserts the `outbox` row, and saves the `rematch` deadline (15 s after the end) and the `outbox` deadline (10 s after the end, the first backoff step, so the alarm does not race the write that `endMatch` makes at once), all in one transaction.
+
+The `outbox` row holds the summary until D1 has taken it. Writing it to D1 is "Save a finished match". When the write succeeds, the row and the `outbox` deadline are deleted in one transaction. When it fails, `attempts` goes up by one and the `outbox` deadline moves to the next try, in one transaction. The wait is 10 s × 2^(failures before this one), up to 1 hour: 10 s after the first failure, 20 s after the second, 40 s after the third. A permanent D1 error, such as a foreign-key failure after a user deletion, retries every hour forever. This is a known limit: user deletion does not exist yet.
+
+Closing the room (the rematch deadline, and a player leaving once #48 adds it) sets `meta.status = 'closed'`, deletes the `rematch` row, and saves the `cleanup` deadline (3 days later) and the `release` deadline (10 s from now, so the calls made at once come first), in one transaction. The `release` row is the mark that a `User.release` call has not answered yet. Its time is the next try, 10 s after a failure or after a crash, and the row is deleted when both calls have answered. The `cleanup` deadline waits 1 hour more while an `outbox` row or a `release` row is left.
 
 The `game` column stores the whole `GameState` as JSON, so the Room reads one row to rebuild the match after hibernation. The board has at most 37 points, so the JSON stays well under 2 KB.
 

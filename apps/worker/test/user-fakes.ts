@@ -171,19 +171,22 @@ export const fakeMatchmakerNs = (options: { failFirst?: number } = {}) => {
 
 /**
  * `UserNs` that records each call. `fetch` answers 200. The first `failFirst` calls of any kind fail with
- * `RpcFailed`. A failed call is recorded too, like a request that reached the object and lost the answer.
+ * `RpcFailed`, and then the first `dieFirst` calls die with a defect. A failed call is recorded too, like a request
+ * that reached the object and lost the answer.
  */
-export const fakeUserNs = (options: { failFirst?: number } = {}) => {
+export const fakeUserNs = (options: { failFirst?: number; dieFirst?: number } = {}) => {
 	let failures = options.failFirst ?? 0
+	let defects = options.dieFirst ?? 0
 	const calls: Array<{ method: string; userId: string; args: ReadonlyArray<unknown> }> = []
 	/** The headers of each forwarded request, in the order of the `fetch` entries of `calls`. */
 	const headers: Array<Record<string, string>> = []
 	const attempt = (method: string, userId: UserId, args: ReadonlyArray<unknown> = []) =>
 		Effect.suspend(() => {
 			calls.push({ method, userId, args })
-			return failures-- > 0
-				? Effect.fail(new RpcFailed({ target: userId, message: "the User did not answer" }))
-				: Effect.void
+			if (failures-- > 0) {
+				return Effect.fail(new RpcFailed({ target: userId, message: "the User did not answer" }))
+			}
+			return defects-- > 0 ? Effect.die("the User threw") : Effect.void
 		})
 	const layer = Layer.succeed(UserNs, {
 		fetch: (userId, request) =>

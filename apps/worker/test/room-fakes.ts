@@ -8,6 +8,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as TestClock from "effect/testing/TestClock"
 import { layerRoom, RoomMethods } from "../src/domain/room.ts"
 import { D1Failed } from "../src/services/db.ts"
+import { layerHistoryDb } from "../src/services/history.ts"
 import { Profiles } from "../src/services/profiles.ts"
 import type { Profile } from "../src/services/profiles.ts"
 import { RoomNs, RpcFailed } from "../src/services/room-ns.ts"
@@ -15,7 +16,8 @@ import { layerSql } from "../src/services/room-storage.ts"
 import type { Seats, SqlRunner } from "../src/services/room-storage.ts"
 import { encodeServerMsg, Sockets } from "../src/services/sockets.ts"
 import type { Socket } from "../src/services/sockets.ts"
-import { fakeAlarm } from "./user-fakes.ts"
+import { memoryDb } from "./db-sqlite.ts"
+import { fakeAlarm, fakeUserNs } from "./user-fakes.ts"
 
 const id = <T extends string>(prefix: string, letter: string) =>
 	`${prefix}${letter.repeat(26)}` as T
@@ -38,6 +40,14 @@ export const memoryRoomSql = () => {
 				)
 				.all(...params),
 		transaction: (run) => sqlite.transaction(run)(),
+		// The real `deleteAll` empties the object's SQLite, tables included.
+		deleteAll: () => {
+			sqlite
+				.query<{ name: string }, []>("SELECT name FROM sqlite_master WHERE type = 'table'")
+				.all()
+				.forEach(({ name }) => sqlite.run(`DROP TABLE ${name}`))
+			return Promise.resolve()
+		},
 	}
 	return { sqlite, runner }
 }
@@ -134,6 +144,12 @@ const encodeClient = Schema.encodeSync(Schema.fromJsonString(ClientMsg))
 export const roomHarness = (
 	options: {
 		failProfiles?: number
+		/** The first this many D1 writes of the match history fail. */
+		failD1?: number
+		/** The first this many `User.release` calls fail. */
+		failReleases?: number
+		/** After those, this many `User.release` calls die with a defect. */
+		dieReleases?: number
 		duringProfileLoad?: () => Promise<unknown>
 		turnSeconds?: number
 		reconnectSeconds?: number
@@ -147,7 +163,20 @@ export const roomHarness = (
 	})
 	const clock = testClock(1_700_000_000_000)
 	const alarm = fakeAlarm()
-	const services = Layer.mergeAll(layerSql(sql.runner), sockets.layer, profiles.layer, alarm.layer)
+	// The D1 of the match history, with the two players already signed up.
+	const d1 = memoryDb({ failFirst: options.failD1 })
+	for (const userId of [alice, budi]) {
+		d1.sqlite.run("INSERT INTO users (id, display_name, created_at) VALUES (?, 'p', 0)", [userId])
+	}
+	const users = fakeUserNs({ failFirst: options.failReleases, dieFirst: options.dieReleases })
+	const services = Layer.mergeAll(
+		layerSql(sql.runner),
+		sockets.layer,
+		profiles.layer,
+		alarm.layer,
+		layerHistoryDb.pipe(Layer.provide(d1.layer)),
+		users.layer,
+	)
 	const run = <A, E>(effect: Effect.Effect<A, E>) => clock.runtime.runPromise(effect)
 	const runExit = <A, E>(effect: Effect.Effect<A, E>) => clock.runtime.runPromiseExit(effect)
 	const build = async () => {
@@ -199,7 +228,7 @@ export const roomHarness = (
 			sendFrame,
 		}
 	}
-	return { ...sql, sockets, profiles, clock, alarm, build }
+	return { ...sql, sockets, profiles, clock, alarm, d1, users, build }
 }
 
 /**

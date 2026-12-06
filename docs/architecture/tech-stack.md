@@ -73,7 +73,7 @@ damdaman-games/
 │       │   ├── http/         routes.ts, auth.ts, oauth.ts, dev-match.ts, history.ts, invites.ts, socket.ts, respond.ts
 │       │   ├── objects/      user.ts, matchmaker.ts, room.ts
 │       │   ├── oauth/        one module per provider: github.ts, google.ts
-│       │   ├── services/     db.ts and db-d1.ts (Db), rate-limit.ts (RateLimiter), profiles.ts (Profiles), room-storage.ts (RoomStorage), user-storage.ts (UserStorage), sockets.ts and sockets-do.ts (Sockets), room-ns.ts (RoomNs), user-ns.ts (UserNs), matchmaker-ns.ts (MatchmakerNs), queue-storage.ts (QueueStorage), rpc-retry.ts (the retry for `RpcFailed`), alarm.ts (Alarm), History
+│       │   ├── services/     db.ts and db-d1.ts (Db), rate-limit.ts (RateLimiter), profiles.ts (Profiles), history.ts (History), room-storage.ts (RoomStorage), user-storage.ts (UserStorage), sockets.ts and sockets-do.ts (Sockets), room-ns.ts (RoomNs), user-ns.ts (UserNs), matchmaker-ns.ts (MatchmakerNs), queue-storage.ts (QueueStorage), rpc-retry.ts (the retry for `RpcFailed`), alarm.ts (Alarm)
 │       │   └── domain/       auth.ts, oauth.ts (the provider-generic flow and OAuthConfig), engine.ts (the Effect wrapper around the engine), ids.ts, invite.ts (the invite errors, timers and setup check), matchmaker.ts, matchmaker-key.ts (the `mm:{mode}:{preset}` key), room.ts, user.ts, user-lobby.ts (what the queue and invite handlers share), user-invites.ts (the invite handlers and the alarm), user-status.ts (the user status table as a pure function), view.ts
 │       └── test/             service fakes (db-sqlite.ts, room-fakes.ts, user-fakes.ts, queue-fakes.ts, invite-fakes.ts) and handler checks, run by bun test
 ├── packages/

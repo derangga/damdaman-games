@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { initialState, legalTurns } from "@damdaman/engine"
 import { ClientMsg, ServerMsg } from "@damdaman/protocol"
 import { Option } from "effect"
-import { CLOSE, START_SECONDS } from "../src/domain/room.ts"
+import { CLOSE, REMATCH_SECONDS, START_SECONDS } from "../src/domain/room.ts"
 import { alice, budi, carol, messages, roomHarness, setup } from "./room-fakes.ts"
 import type { FakeSocket } from "./room-fakes.ts"
 
@@ -34,6 +34,15 @@ const status = (h: { sqlite: { query: (sql: string) => { get: () => unknown } } 
 	(h.sqlite.query("SELECT status FROM meta").get() as { status: string }).status
 const outbox = (h: { sqlite: { query: (sql: string) => { all: () => Array<unknown> } } }) =>
 	h.sqlite.query("SELECT room_id FROM outbox").all()
+/** The rows of the match history in D1. */
+const saved = (h: { d1: { sqlite: { query: (sql: string) => { all: () => Array<unknown> } } } }) =>
+	h.d1.sqlite.query("SELECT room_id FROM matches").all()
+/** What an ended match leaves in `deadlines` once D1 has the summary: the rematch window, 15 s after the end. */
+const rematchRow = (h: { clock: { now: number } }) => ({
+	kind: "rematch",
+	seat: "",
+	at: h.clock.now + REMATCH_SECONDS * SECOND,
+})
 
 describe("the start deadline", () => {
 	test("init sets it to 30 s and the alarm to it", async () => {
@@ -49,9 +58,10 @@ describe("the start deadline", () => {
 		await room.alarm()
 		expect(status(h)).toBe("ended")
 		expect(ended(a).map((m) => m.summary.result)).toEqual([{ kind: "aborted" }])
-		expect(rows(h)).toEqual([])
-		expect(h.alarm.at()).toEqual(Option.none())
-		expect(outbox(h)).toHaveLength(1)
+		expect(rows(h)).toEqual([rematchRow(h)])
+		expect(h.alarm.at()).toEqual(Option.some(h.clock.now + REMATCH_SECONDS * SECOND))
+		expect(outbox(h)).toHaveLength(0)
+		expect(saved(h)).toHaveLength(1)
 	})
 
 	test("an alarm before the deadline does nothing and keeps the alarm", async () => {
@@ -93,8 +103,8 @@ describe("the turn deadline", () => {
 		const result = { kind: "win", winner: "B", reason: "timeout" } as const
 		expect(ended(a).map((m) => m.summary.result)).toEqual([result])
 		expect(ended(b).map((m) => m.summary.result)).toEqual([result])
-		expect(rows(h)).toEqual([])
-		expect(h.alarm.at()).toEqual(Option.none())
+		expect(rows(h)).toEqual([rematchRow(h)])
+		expect(h.alarm.at()).toEqual(Option.some(h.clock.now + REMATCH_SECONDS * SECOND))
 	})
 
 	test("a move replaces it: the old time does nothing, the new one counts", async () => {
@@ -167,8 +177,8 @@ describe("the reconnect deadline", () => {
 		expect(ended(b).map((m) => m.summary.result)).toEqual([
 			{ kind: "win", winner: "B", reason: "disconnect" },
 		])
-		expect(rows(h)).toEqual([])
-		expect(h.alarm.at()).toEqual(Option.none())
+		expect(rows(h)).toEqual([rematchRow(h)])
+		expect(h.alarm.at()).toEqual(Option.some(h.clock.now + REMATCH_SECONDS * SECOND))
 	})
 
 	test("a reconnect clears it and tells the other seat, with the next seq", async () => {
@@ -274,7 +284,7 @@ describe("the reconnect deadline", () => {
 		await h.clock.advance(30 * SECOND)
 		await room.alarm()
 		await room.drop(a)
-		expect(rows(h)).toEqual([])
+		expect(rows(h)).toEqual([rematchRow(h)])
 	})
 })
 
@@ -283,12 +293,10 @@ describe("a late or repeated alarm", () => {
 		const { h, room, a, b } = await playing()
 		await h.clock.advance(30 * SECOND)
 		await room.alarm()
-		const before = { a: a.ws.sent.length, b: b.ws.sent.length, outbox: outbox(h) }
+		const before = { a: a.ws.sent.length, b: b.ws.sent.length, saved: saved(h) }
 		await room.alarm()
-		await h.clock.advance(60 * SECOND)
-		await room.alarm()
-		expect({ a: a.ws.sent.length, b: b.ws.sent.length, outbox: outbox(h) }).toEqual(before)
-		expect(h.alarm.at()).toEqual(Option.none())
+		expect({ a: a.ws.sent.length, b: b.ws.sent.length, saved: saved(h) }).toEqual(before)
+		expect(h.alarm.at()).toEqual(Option.some(h.clock.now + REMATCH_SECONDS * SECOND))
 	})
 
 	test("a turn and a reconnect both due: the earlier one ends the match, once", async () => {
@@ -299,8 +307,8 @@ describe("a late or repeated alarm", () => {
 		expect(ended(b).map((m) => m.summary.result)).toEqual([
 			{ kind: "win", winner: "B", reason: "disconnect" },
 		])
-		expect(outbox(h)).toHaveLength(1)
-		expect(rows(h)).toEqual([])
+		expect(saved(h)).toHaveLength(1)
+		expect(rows(h)).toEqual([rematchRow(h)])
 	})
 
 	test("an alarm with no deadline due keeps the alarm at the earliest one", async () => {
@@ -321,10 +329,10 @@ describe("an action that arrives after the turn deadline", () => {
 		expect(ended(b).map((m) => m.summary.result)).toEqual([result])
 		expect(h.sqlite.query("SELECT * FROM moves").all()).toEqual([])
 		expect(status(h)).toBe("ended")
-		expect(rows(h)).toEqual([])
+		expect(rows(h)).toEqual([rematchRow(h)])
 		// The late alarm that follows finds nothing to do.
 		await room.alarm()
-		expect(outbox(h)).toHaveLength(1)
+		expect(saved(h)).toHaveLength(1)
 	})
 
 	test("a DAM claim after the deadline times the mover out too", async () => {

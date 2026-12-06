@@ -138,7 +138,7 @@ Platform errors are usually short-lived:
 | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `RpcFailed`           | A call to another Durable Object. Fields: `target` (the room, user or Matchmaker key called), `message`. The Worker and the objects raise it when a Room, User or Matchmaker stub fails. |
 | `StorageFailed`       | Durable Object storage                                                                                                                                                                   |
-| `D1Failed`            | D1                                                                                                                                                                                       |
+| `D1Failed`            | D1. In the Room's history write it does not stop the match: the summary stays in the outbox, and the alarm writes it again.                                                              |
 | `RateLimitError`      | The Cloudflare Rate Limit binding. Fields: `message`, `cause`. The Worker logs it and lets the request pass.                                                                             |
 | `ProviderUnavailable` | Google or GitHub                                                                                                                                                                         |
 
@@ -289,17 +289,18 @@ The tables in D1 and in each Durable Object are in [the database design](databas
 
 Each object sets its one alarm to its earliest deadline.
 
-| Owner | Deadline                               | Length                                                 | When it passes                                                                  |
-| ----- | -------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------- |
-| Room  | Start                                  | 30 s after `init`                                      | The match ends as aborted if a player never connected.                          |
-| Room  | Turn                                   | `TURN_SECONDS`, 30 s by default, for each turn         | The player whose turn it is loses by timeout.                                   |
-| Room  | Reconnect, one for each seat           | `RECONNECT_SECONDS`, 60 s by default, after the close  | That player loses by disconnect.                                                |
-| Room  | Rematch                                | 15 s after the match ends                              | The room closes and releases both users.                                        |
-| Room  | History outbox                         | At once, then with backoff up to 1 h                   | The Room writes the summary to D1.                                              |
-| Room  | Cleanup                                | 3 days after the room closes                           | The Room deletes all its storage.                                               |
-| User  | Invite expiry, one for the open invite | 10 min unopened, then 60 s after it is opened          | The invite expires. The inviter is told, and so is the invitee if there is one. |
-| User  | Claim                                  | 30 s after `claimedAt`                                 | A user who is `in_match` with no opponent saved goes to `idle`.                 |
-| User  | Accept retry                           | 10 s after the accept, and again after each failed ask | A user who is `accepting` asks the inviter again, until the inviter answers.    |
+| Owner | Deadline                               | Length                                                       | When it passes                                                                                            |
+| ----- | -------------------------------------- | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| Room  | Start                                  | 30 s after `init`                                            | The match ends as aborted if a player never connected.                                                    |
+| Room  | Turn                                   | `TURN_SECONDS`, 30 s by default, for each turn               | The player whose turn it is loses by timeout.                                                             |
+| Room  | Reconnect, one for each seat           | `RECONNECT_SECONDS`, 60 s by default, after the close        | That player loses by disconnect.                                                                          |
+| Room  | Rematch                                | 15 s after the match ends                                    | The room closes and releases both users.                                                                  |
+| Room  | History outbox                         | At once, then 10 s, 20 s, 40 s and so on, up to 1 h          | The Room writes the summary to D1. A failed write is tried again.                                         |
+| Room  | Release                                | 10 s after the room closes, if the calls made at once failed | The Room calls `User.release` for both players until both calls have answered.                            |
+| Room  | Cleanup                                | 3 days after the room closes                                 | The Room deletes all its storage. While D1 has no summary or a player is not released, it waits 1 h more. |
+| User  | Invite expiry, one for the open invite | 10 min unopened, then 60 s after it is opened                | The invite expires. The inviter is told, and so is the invitee if there is one.                           |
+| User  | Claim                                  | 30 s after `claimedAt`                                       | A user who is `in_match` with no opponent saved goes to `idle`.                                           |
+| User  | Accept retry                           | 10 s after the accept, and again after each failed ask       | A user who is `accepting` asks the inviter again, until the inviter answers.                              |
 
 The Worker has one timer, a cron trigger and not an alarm: "Delete expired sessions" runs daily at 03:00 UTC (`0 3 * * *`). A failure is logged and the next day retries.
 
@@ -333,7 +334,7 @@ Calls between objects are not decoded again. Both sides ship in the same deploym
 | `Random`                           | Worker, User, Matchmaker, Room             | Web Crypto                     | Web Crypto                             |
 | `Db`                               | Worker, Room and User (through `Profiles`) | D1 binding                     | SQLite in memory                       |
 | `Profiles`                         | Room, User                                 | `Db`: "Load a profile"         | In-memory map                          |
-| `History`                          | Room                                       | D1 binding                     | In-memory list                         |
+| `History`                          | Room                                       | `Db`: "Save a finished match"  | `Db` on SQLite in memory               |
 | `RoomStorage`                      | Room                                       | `ctx.storage.sql`              | SQLite in memory                       |
 | `UserStorage`                      | User                                       | `ctx.storage`                  | In-memory map                          |
 | `QueueStorage`                     | Matchmaker                                 | `ctx.storage`                  | In-memory map                          |

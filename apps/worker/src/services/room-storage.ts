@@ -27,6 +27,9 @@ const GameJson = Schema.fromJsonString(GameState)
 const SeatList = Schema.fromJsonString(Schema.Array(Seat))
 const SummaryJson = Schema.fromJsonString(MatchSummary)
 
+/** One row of `outbox`: the summary D1 has not taken yet, and how many writes failed. */
+const OutboxRow = Schema.Struct({ summary: SummaryJson, attempts: Schema.Int })
+
 /** One joined row of `meta` and `state`. The JSON columns decode with their protocol schemas. */
 const RoomRow = Schema.Struct({
 	room_id: RoomId,
@@ -64,16 +67,17 @@ export type RoomState = {
 }
 
 /**
- * One row of `deadlines`. A reconnect deadline belongs to a seat. Only the three kinds the Room uses so far: the
- * rematch, outbox and cleanup kinds come with the end-of-match work.
+ * One row of `deadlines`. A reconnect deadline belongs to a seat. `release` is the mark "the users are not released
+ * yet": its row exists from `close` until both `User.release` calls have answered, and its time is the next try.
  */
+const SEATLESS = ["start", "turn", "rematch", "outbox", "release", "cleanup"] as const
 export type Deadline =
-	| { readonly kind: "start" | "turn"; readonly at: number }
+	| { readonly kind: (typeof SEATLESS)[number]; readonly at: number }
 	| { readonly kind: "reconnect"; readonly seat: Seat; readonly at: number }
 
 const DeadlineRow = Schema.Union([
 	Schema.Struct({
-		kind: Schema.Literals(["start", "turn"]),
+		kind: Schema.Literals(SEATLESS),
 		seat: Schema.Literal(""),
 		at: Schema.Int,
 	}),
@@ -134,9 +138,30 @@ export class RoomStorage extends Context.Service<
 		readonly clearDrawOffer: (seq: number) => Effect.Effect<void, StorageFailed>
 		/**
 		 * One transaction: status `ended`, `seq`, no turn deadline or draw offer, no start, turn or reconnect deadline
-		 * rows, and the summary in the `outbox`.
+		 * rows, the summary in the `outbox`, and the `outbox` deadline (at `outboxAt`) and `rematch` deadline (at
+		 * `rematchAt`) saved.
 		 */
-		readonly endMatch: (seq: number, summary: MatchSummary) => Effect.Effect<void, StorageFailed>
+		readonly endMatch: (
+			seq: number,
+			summary: MatchSummary,
+			at: { readonly rematchAt: number; readonly outboxAt: number },
+		) => Effect.Effect<void, StorageFailed>
+		/** The summary D1 has not taken yet, with the number of writes that failed. `None` once D1 has it. */
+		readonly outbox: Effect.Effect<
+			Option.Option<{ readonly summary: MatchSummary; readonly attempts: number }>,
+			StorageFailed
+		>
+		/** One transaction: the `outbox` row and the `outbox` deadline removed. */
+		readonly clearOutbox: Effect.Effect<void, StorageFailed>
+		/** One transaction: `attempts` saved on the `outbox` row, and the `outbox` deadline moved to `at`. */
+		readonly retryOutbox: (attempts: number, at: number) => Effect.Effect<void, StorageFailed>
+		/**
+		 * One transaction: status `closed`, the `rematch` deadline removed, and the `cleanup` and `release` deadlines
+		 * saved. Does nothing unless the status is `ended`.
+		 */
+		readonly close: (cleanupAt: number, releaseAt: number) => Effect.Effect<void, StorageFailed>
+		/** Empties the Durable Object's storage, tables included. Call `migrate` after it if the instance goes on. */
+		readonly deleteAll: Effect.Effect<void, StorageFailed>
 		/** Every deadline, earliest first. */
 		readonly deadlines: Effect.Effect<ReadonlyArray<Deadline>, StorageFailed>
 		/** Saves the deadline, replacing the one of the same kind and seat. */
@@ -160,6 +185,8 @@ export interface SqlRunner {
 		params?: ReadonlyArray<string | number | null>,
 	) => ReadonlyArray<Record<string, ArrayBuffer | string | number | null>>
 	readonly transaction: <A>(run: () => A) => A
+	/** Deletes everything the object stores, alarm included. */
+	readonly deleteAll: () => Promise<void>
 }
 
 const TABLES = [
@@ -218,7 +245,7 @@ export const layerSql = (sql: SqlRunner) => {
 		migrate: attempt(() =>
 			sql.transaction(() => {
 				TABLES.forEach((ddl) => sql.exec(ddl))
-				// shortcut: an old Room only ends as `ended`, with no summary or outbox row, until the outbox lands.
+				// shortcut: an old Room ends as `ended` with no summary, outbox or rematch row, so it is never saved, closed or cleaned up; fine while a schema bump only happens in development.
 				sql.exec(
 					"UPDATE meta SET status = 'ended' WHERE schema_version < ? AND status IN ('waiting', 'playing')",
 					[SCHEMA_VERSION],
@@ -347,7 +374,7 @@ export const layerSql = (sql: SqlRunner) => {
 			attempt(() =>
 				sql.exec("UPDATE state SET seq = ?, draw_offer = NULL WHERE id = 1", [seq]),
 			).pipe(Effect.asVoid),
-		endMatch: (seq, summary) =>
+		endMatch: (seq, summary, { rematchAt, outboxAt }) =>
 			attempt(() =>
 				sql.transaction(() => {
 					sql.exec("UPDATE meta SET status = 'ended'")
@@ -360,8 +387,57 @@ export const layerSql = (sql: SqlRunner) => {
 						summary.roomId,
 						Schema.encodeSync(SummaryJson)(summary),
 					])
+					sql.exec("INSERT OR REPLACE INTO deadlines (kind, seat, at) VALUES ('rematch', '', ?)", [
+						rematchAt,
+					])
+					sql.exec("INSERT OR REPLACE INTO deadlines (kind, seat, at) VALUES ('outbox', '', ?)", [
+						outboxAt,
+					])
 				}),
 			),
+		outbox: attempt(() => sql.exec("SELECT summary, attempts FROM outbox")).pipe(
+			// Our own rows: one that does not decode is a bug, so die.
+			Effect.flatMap((rows) =>
+				rows.length === 0
+					? Effect.succeedNone
+					: Schema.decodeUnknownEffect(OutboxRow)(rows[0]).pipe(Effect.orDie, Effect.asSome),
+			),
+		),
+		clearOutbox: attempt(() =>
+			sql.transaction(() => {
+				sql.exec("DELETE FROM outbox")
+				sql.exec("DELETE FROM deadlines WHERE kind = 'outbox'")
+			}),
+		),
+		retryOutbox: (attempts, at) =>
+			attempt(() =>
+				sql.transaction(() => {
+					sql.exec("UPDATE outbox SET attempts = ?", [attempts])
+					sql.exec("INSERT OR REPLACE INTO deadlines (kind, seat, at) VALUES ('outbox', '', ?)", [
+						at,
+					])
+				}),
+			),
+		close: (cleanupAt, releaseAt) =>
+			attempt(() =>
+				sql.transaction(() => {
+					if (sql.exec("SELECT 1 FROM meta WHERE status = 'ended'").length === 0) {
+						return
+					}
+					sql.exec("UPDATE meta SET status = 'closed'")
+					sql.exec("DELETE FROM deadlines WHERE kind = 'rematch'")
+					sql.exec("INSERT OR REPLACE INTO deadlines (kind, seat, at) VALUES ('cleanup', '', ?)", [
+						cleanupAt,
+					])
+					sql.exec("INSERT OR REPLACE INTO deadlines (kind, seat, at) VALUES ('release', '', ?)", [
+						releaseAt,
+					])
+				}),
+			),
+		deleteAll: Effect.tryPromise({
+			try: () => sql.deleteAll(),
+			catch: (error) => new StorageFailed({ message: String(error) }),
+		}),
 		deadlines: attempt(() => sql.exec("SELECT kind, seat, at FROM deadlines ORDER BY at")).pipe(
 			// Our own rows: one that does not decode is a bug, so die.
 			Effect.flatMap((rows) =>

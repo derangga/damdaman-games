@@ -720,19 +720,20 @@ Each Durable Object has one alarm. The Room keeps a list of deadlines in storage
     -> turn deadline       -> if the match is playing and `turn_deadline` has passed, the other seat wins by timeout
     -> reconnect deadline  -> if the match is playing and the seat has no open socket, the other seat wins by disconnect
     -> any of these whose saved state no longer holds -> drop the row, do nothing
-    -> rematch deadline    -> close the room
-    -> history outbox      -> write the summary to D1   R: History   E: D1Failed -> retry at the next alarm, backoff up to 1 h
-    -> cleanup deadline    -> delete all storage
+    -> rematch deadline    -> if the match is ended, close the room
+    -> history outbox      -> if the outbox row is there, write the summary to D1   R: History   E: D1Failed -> retry at the next alarm, backoff up to 1 h
+    -> release deadline    -> if the match is closed, call User.release for both seats   R: UserNs   E: RpcFailed -> retry at the next alarm, 10 s later
+    -> cleanup deadline    -> if the summary is in D1 and both users are released, delete all storage; otherwise move the deadline 1 h later
   -> set the alarm to the next deadline, if there is one
 ```
 
-The Room does the start, turn and reconnect deadlines. The rematch, outbox and cleanup deadlines come with the end-of-match work.
+The `release` row is the mark "the users are not released yet": `close` writes it, and it stays, set to the next try, until both `User.release` calls have answered. The rematch, outbox and release rows are dropped the same way as the others when the saved state no longer backs them: a rematch row in a room that is not `ended`, an outbox row with no outbox row in storage, a release row in a room that is not `closed`. `deleteAll()` empties the storage, and on newer compatibility dates it removes the alarm too. The Room then creates the empty tables again with `migrate` and sets no alarm, so the same instance sees an empty room: a late alarm does nothing and a socket connect closes with 4003. The tables are created again by the constructor in any case when the object wakes.
 
 Before it acts, the alarm checks each deadline against the saved state, in time order, and reads the match again before each one. A turn deadline that a move already replaced, a reconnect deadline that the seat answered, a start deadline after play began, and any deadline after the match ended do nothing. A late or repeated alarm is therefore harmless, and two deadlines that pass together end the match once.
 
 The Room also enforces the turn deadline when an action arrives late. A `game:turn` or `game:claim_dam` that arrives at or after `turn_deadline`, before a late alarm has fired, is not applied: the match ends by timeout and the seat to move loses, the same result the alarm gives.
 
-Each write that changes a deadline is followed by `Alarm.set` with the earliest `at` of the rows left, or no alarm when there are none: `init` (start), the second seat's first connect (start out, turn in), a turn (turn), a socket close and a reconnect (reconnect), and `endMatch` (start, turn and reconnect out).
+Each write that changes a deadline is followed by `Alarm.set` with the earliest `at` of the rows left, or no alarm when there are none: `init` (start), the second seat's first connect (start out, turn in), a turn (turn), a socket close and a reconnect (reconnect), and `endMatch` (start, turn and reconnect out, outbox and rematch in), a failed D1 write (outbox moved to the next try), and `close` (rematch out, cleanup and release in, then release out when both calls have answered).
 
 With the default lengths a disconnect rarely ends the match: the turn deadline comes first for the player who is away, because 30 s is shorter than 60 s. Set `RECONNECT_SECONDS` below `TURN_SECONDS` to see a loss by disconnect.
 
@@ -786,7 +787,11 @@ Failure handling:
   -> set the cleanup deadline to now + 3 days
 ```
 
-The rematch deadline and the D1 write come with the end-of-match work. Until then `endMatch` writes everything else, and `summary.startedAt` is `meta.created_at`, up to 30 seconds before play started, because the Room stores no start time.
+`summary.startedAt` is `meta.created_at`, up to 30 seconds before play started, because the Room stores no start time.
+
+The D1 write is one `Db.batch`: an `INSERT OR IGNORE` into `matches` and two into `match_players`. It runs at once from `endMatch`, after `room:ended` is sent, and a failure does not touch the match. The summary stays in the `outbox` row, `attempts` counts the failed writes, and the `outbox` deadline moves to now plus 10 s × 2^(failures before this one), up to 1 hour. Its first value, set by `endMatch`, is 10 s after the end, so the alarm does not run a second write while the first is still waiting for D1. A write that is repeated adds nothing. The rematch window closes 15 seconds after the end, whether or not D1 has the summary yet. A closed room deletes its storage 3 days later, but only when D1 has the summary and both users are released. If not, the deadline moves 1 hour later, and the Room tries again.
+
+Closing is one storage transaction (status `closed`, rematch row out, cleanup row in, release row in 10 s ahead), and then the `User.release` calls. Both calls are always made, and a call that fails or dies is logged and counted as not released. When one fails, the `release` row moves 10 seconds on, and the alarm calls both again, which is safe because `release` does nothing for a user who has already left the room.
 
 The players stay `in_match` until the rematch window closes. During those 15 seconds, nobody can invite them and they cannot queue, so a rematch never clashes with another match. A player who presses Back to lobby ends the window for both players.
 
