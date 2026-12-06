@@ -189,7 +189,7 @@ Bun is the package manager, the workspace tool and the script runner. Production
 | oxfmt, ast-grep                         | Native binaries, no JavaScript runtime                                                   |
 | The Worker and the objects              | workerd                                                                                  |
 
-`flake.nix` gives every machine the same tools: Bun, ast-grep and the Playwright browsers from one pinned nixpkgs revision, plus Bend 2 and its Lean proof kernel. `nix develop` opens the shell. With direnv, the shell opens when you enter the folder. CI uses the same flake, so CI and your machine run the same versions.
+`flake.nix` gives every machine the same tools: Bun, ast-grep and the Playwright browsers from one pinned nixpkgs revision, plus Bend 2 and its Lean proof kernel. `nix develop` opens the shell. With direnv, the shell opens when you enter the folder. CI installs Determinate Nix on a GitHub-hosted Ubuntu runner and uses the same flake, so CI and your machine run the same versions.
 
 `bend --verdict` checks the proofs with a kernel written in Lean. The flake builds it from the official Lean release, because nixpkgs does not have the exact version Bend needs, and passes it to Bend in `BENDTT`.
 
