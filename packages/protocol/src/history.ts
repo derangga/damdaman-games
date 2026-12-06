@@ -19,6 +19,18 @@ export type HistoryCursor = typeof HistoryCursor.Type
 export const HistoryOutcome = Schema.Literals(["win", "loss", "draw", "aborted"])
 export type HistoryOutcome = typeof HistoryOutcome.Type
 
+/** `?outcome=`: the matches a player won, lost or drew. No filter is all matches, aborted ones included. */
+export const HistoryFilter = Schema.Literals(["win", "loss", "draw"])
+export type HistoryFilter = typeof HistoryFilter.Type
+
+/** How many matches the player won, lost and drew. Aborted matches are in none of the three. */
+export const HistoryTotals = Schema.Struct({
+	win: Schema.Int,
+	loss: Schema.Int,
+	draw: Schema.Int,
+})
+export type HistoryTotals = typeof HistoryTotals.Type
+
 export const HistoryEntry = Schema.Struct({
 	roomId: RoomId,
 	mode: Mode,
@@ -39,5 +51,7 @@ export const HistoryPage = Schema.Struct({
 	matches: Schema.Array(HistoryEntry),
 	/** Null on the last page. */
 	nextCursor: Schema.NullOr(Schema.String),
+	/** Over all of the player's matches, whatever the filter and the cursor. Every page carries it. */
+	totals: HistoryTotals,
 })
 export type HistoryPage = typeof HistoryPage.Type

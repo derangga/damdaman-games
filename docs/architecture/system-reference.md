@@ -315,7 +315,7 @@ Outside data is decoded with `Schema` where it enters. Inside the system, the ty
 | WebSocket message from a client       | `ClientMsg`                                                                                                   | The sender gets `error` with `tag: "ParseError"` (`game:rejected` cannot carry one). Close with 1008 after 10 bad messages in one minute. |
 | OAuth callback query and state cookie | `CallbackQuery`, `StateCookie`                                                                                | `OAuthFailed` with step `state_mismatch`, back on the landing page. A query with `error` is step `denied`.                                |
 | Provider token and profile responses  | `TokenResponse`, `GoogleUser`, `GitHubUser`, `GitHubEmails`                                                   | `OAuthFailed` with step `profile`                                                                                                         |
-| HTTP query parameters                 | `RoomId`, `HistoryCursor`                                                                                     | 400                                                                                                                                       |
+| HTTP query parameters                 | `RoomId`, `HistoryCursor`, `HistoryFilter` (`outcome`)                                                        | 400                                                                                                                                       |
 | Open-invite request body              | `OpenInvite`                                                                                                  | 400                                                                                                                                       |
 | Dev sign-in body (local only)         | `DevSignInBody`                                                                                               | 400                                                                                                                                       |
 | Dev match body (local only)           | `DevMatchBody`                                                                                                | 400                                                                                                                                       |
@@ -330,12 +330,14 @@ Calls between objects are not decoded again. Both sides ship in the same deploym
 
 ### HTTP route for history
 
-| Route                      | Answers                                                                                                                                                            |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `GET /api/history?cursor=` | 200 `HistoryPage`. No session is 401 `NotSignedIn`. A `cursor` that does not decode with `HistoryCursor` is 400 `BadCursor`. `D1Failed` is retried once, then 503. |
+| Route                                              | Answers                                                                                                                                                                                                                                                                                                                                               |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/history?outcome=win\|loss\|draw&cursor=` | 200 `HistoryPage`. No session is 401 `NotSignedIn`. Both parameters are optional, but one that is present must be valid: an empty or unknown `outcome` (`aborted` included), or a `cursor` that does not decode with `HistoryCursor`, is 400 `BadQuery`. No `outcome` lists all matches, aborted ones included. `D1Failed` is retried once, then 503. |
 
 ```ts
 type HistoryCursor = `${endedAt}.${RoomId}` // decodes to [endedAt, ".", roomId]; opaque to the client
+type HistoryFilter = "win" | "loss" | "draw" // the `outcome` query; "aborted" has no filter
+type HistoryTotals = { win: number; loss: number; draw: number } // aborted matches are in none of the three
 type HistoryEntry = {
 	roomId: RoomId
 	mode: Mode
@@ -351,31 +353,34 @@ type HistoryEntry = {
 type HistoryPage = {
 	matches: Array<HistoryEntry> /* at most 20, newest first */
 	nextCursor: string | null /* null on the last page */
+	totals: HistoryTotals /* over all of the player's matches, whatever the filter and the cursor */
 }
 ```
 
-The read side is `loadHistoryPage(userId, cursor)` in `services/history.ts`, over `Db`. `History.save` is the write side.
+`totals` is on every page, not only the first: it costs one count per request, and a page then never depends on another page for it. The client keeps the totals of the newest answer, so a filter change does not blank them. The cursor is only a position (`endedAt` and `roomId`), so it works under any `outcome`: the client sends the `outcome` it is paging under with it. The counts are made in D1 on each request. No column or table holds them.
+
+The read side is `loadHistoryPage(userId, { cursor, outcome })` in `services/history.ts`, over `Db`. `History.save` is the write side.
 
 ## Services
 
-| Service                                       | Used by                                    | Production                     | Test                                   |
-| --------------------------------------------- | ------------------------------------------ | ------------------------------ | -------------------------------------- |
-| `Clock`                                       | All                                        | Effect `Clock`                 | `TestClock`                            |
-| `Random`                                      | Worker, User, Matchmaker                   | Web Crypto                     | Web Crypto                             |
-| `Digest`                                      | Worker, Room                               | Web Crypto                     | Web Crypto                             |
-| `Db`                                          | Worker, Room and User (through `Profiles`) | D1 binding                     | SQLite in memory                       |
-| `Profiles`                                    | Room, User                                 | `Db`: "Load a profile"         | In-memory map                          |
-| `History`                                     | Room                                       | `Db`: "Save a finished match"  | `Db` on SQLite in memory               |
-| `loadHistoryPage` (a function, not a service) | Worker (`GET /api/history`)                | `Db`: "Load history"           | `Db` on SQLite in memory               |
-| `RoomStorage`                                 | Room                                       | `ctx.storage.sql`              | SQLite in memory                       |
-| `UserStorage`                                 | User                                       | `ctx.storage`                  | In-memory map                          |
-| `QueueStorage`                                | Matchmaker                                 | `ctx.storage`                  | In-memory map                          |
-| `Sockets`                                     | User, Room                                 | `ctx.getWebSockets(tag)`       | A fake that records sent messages      |
-| `Alarm`                                       | User, Room                                 | `ctx.storage.setAlarm`         | Records the time. The test fires it.   |
-| `UserNs`, `RoomNs`, `MatchmakerNs`            | Callers of other objects                   | Durable Object namespace stubs | In-process objects wired to each other |
-| `HttpClient`                                  | Worker                                     | `fetch`                        | Canned provider responses              |
-| `OAuthConfig`                                 | Worker                                     | `Config` from Alchemy secrets  | Fixed values                           |
-| `RateLimiter`                                 | Worker (sign-in routes)                    | Cloudflare Rate Limit binding  | A fake `limit` that counts keys        |
+| Service                                       | Used by                                    | Production                                   | Test                                   |
+| --------------------------------------------- | ------------------------------------------ | -------------------------------------------- | -------------------------------------- |
+| `Clock`                                       | All                                        | Effect `Clock`                               | `TestClock`                            |
+| `Random`                                      | Worker, User, Matchmaker                   | Web Crypto                                   | Web Crypto                             |
+| `Digest`                                      | Worker, Room                               | Web Crypto                                   | Web Crypto                             |
+| `Db`                                          | Worker, Room and User (through `Profiles`) | D1 binding                                   | SQLite in memory                       |
+| `Profiles`                                    | Room, User                                 | `Db`: "Load a profile"                       | In-memory map                          |
+| `History`                                     | Room                                       | `Db`: "Save a finished match"                | `Db` on SQLite in memory               |
+| `loadHistoryPage` (a function, not a service) | Worker (`GET /api/history`)                | `Db`: "Load history", "Count history totals" | `Db` on SQLite in memory               |
+| `RoomStorage`                                 | Room                                       | `ctx.storage.sql`                            | SQLite in memory                       |
+| `UserStorage`                                 | User                                       | `ctx.storage`                                | In-memory map                          |
+| `QueueStorage`                                | Matchmaker                                 | `ctx.storage`                                | In-memory map                          |
+| `Sockets`                                     | User, Room                                 | `ctx.getWebSockets(tag)`                     | A fake that records sent messages      |
+| `Alarm`                                       | User, Room                                 | `ctx.storage.setAlarm`                       | Records the time. The test fires it.   |
+| `UserNs`, `RoomNs`, `MatchmakerNs`            | Callers of other objects                   | Durable Object namespace stubs               | In-process objects wired to each other |
+| `HttpClient`                                  | Worker                                     | `fetch`                                      | Canned provider responses              |
+| `OAuthConfig`                                 | Worker                                     | `Config` from Alchemy secrets                | Fixed values                           |
+| `RateLimiter`                                 | Worker (sign-in routes)                    | Cloudflare Rate Limit binding                | A fake `limit` that counts keys        |
 
 ## Client
 

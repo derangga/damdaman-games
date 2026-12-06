@@ -1,4 +1,4 @@
-import type { HistoryEntry, MatchSetup } from "@damdaman/protocol"
+import type { HistoryEntry, HistoryFilter, MatchSetup } from "@damdaman/protocol"
 
 const PRESET_NAMES: Record<MatchSetup["preset"], string> = {
 	klasik: "Klasik",
@@ -44,3 +44,24 @@ export const rulesLabel = (entry: HistoryEntry): string =>
 /** "Klasik · 16 stones · Today, 14:20". */
 export const detailLabel = (entry: HistoryEntry, now: number): string =>
 	`${rulesLabel(entry)} · ${whenLabel(entry.endedAt, now)}`
+
+/** The filter pills, in order. A null `filter` is all matches. */
+export const FILTERS: ReadonlyArray<{
+	readonly filter: HistoryFilter | null
+	readonly label: string
+}> = [
+	{ filter: null, label: "All" },
+	{ filter: "win", label: "Wins" },
+	{ filter: "loss", label: "Losses" },
+	{ filter: "draw", label: "Draws" },
+]
+
+const EMPTY_TITLES: Record<HistoryFilter, string> = {
+	win: "No wins yet.",
+	loss: "No losses yet.",
+	draw: "No draws yet.",
+}
+
+/** What an empty first page says: "No matches yet" for all, "No wins yet." under a filter. */
+export const emptyTitle = (filter: HistoryFilter | null): string =>
+	filter === null ? "No matches yet" : EMPTY_TITLES[filter]

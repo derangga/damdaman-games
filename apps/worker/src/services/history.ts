@@ -2,6 +2,7 @@ import {
 	DrawReason,
 	HISTORY_PAGE_SIZE,
 	HistoryCursor,
+	HistoryFilter,
 	HistoryOutcome,
 	MatchSetup,
 	Mode,
@@ -10,7 +11,7 @@ import {
 	UserId,
 	WinReason,
 } from "@damdaman/protocol"
-import type { HistoryEntry, HistoryPage, MatchSummary } from "@damdaman/protocol"
+import type { HistoryEntry, HistoryPage, HistoryTotals, MatchSummary } from "@damdaman/protocol"
 import { Context, Effect, Layer, Schema } from "effect"
 import { Db } from "./db.ts"
 import type { D1Failed } from "./db.ts"
@@ -85,30 +86,58 @@ const OpponentRow = Schema.Struct({
 const decodeRows = <S extends Schema.Constraint>(schema: S, rows: ReadonlyArray<unknown>) =>
 	Schema.decodeUnknownEffect(Schema.Array(schema))(rows).pipe(Effect.orDie)
 
-/** The user and, after the first page, the rows older than the cursor. */
-const pageAfter = (userId: UserId, cursor: HistoryCursor | undefined) => {
+const TotalRow = Schema.Struct({ outcome: HistoryFilter, n: Schema.Int })
+
+/** The user, then the outcome filter if there is one, then the rows older than the cursor if there is one. */
+const pageWhere = (
+	userId: UserId,
+	{ cursor, outcome }: { readonly cursor?: HistoryCursor; readonly outcome?: HistoryFilter },
+) => {
+	const filter =
+		outcome === undefined
+			? { clause: "", params: [] }
+			: { clause: " AND mp.outcome = ?", params: [outcome] }
 	if (cursor === undefined) {
-		return { clause: "", params: [userId] }
+		return { clause: filter.clause, params: [userId, ...filter.params] }
 	}
 	const [endedAt, , roomId] = cursor
 	return {
-		clause: " AND (mp.ended_at < ? OR (mp.ended_at = ? AND mp.room_id < ?))",
-		params: [userId, endedAt, endedAt, roomId],
+		clause: `${filter.clause} AND (mp.ended_at < ? OR (mp.ended_at = ? AND mp.room_id < ?))`,
+		params: [userId, ...filter.params, endedAt, endedAt, roomId],
 	}
 }
 
+/** Wins, losses and draws over all of this user's matches. Aborted ones are left out of the query, so they count in none. */
+const loadTotals = Effect.fn("history.loadTotals")(function* (userId: UserId) {
+	const db = yield* Db
+	const rows = yield* decodeRows(
+		TotalRow,
+		yield* db.query(
+			`SELECT outcome, COUNT(*) AS n FROM match_players
+			WHERE user_id = ? AND outcome != 'aborted'
+			GROUP BY outcome`,
+			[userId],
+		),
+	)
+	const count = (outcome: HistoryFilter) => rows.find((row) => row.outcome === outcome)?.n ?? 0
+	return { win: count("win"), loss: count("loss"), draw: count("draw") } satisfies HistoryTotals
+})
+
 /**
  * "Load history": up to `HISTORY_PAGE_SIZE` finished matches of this user, newest first, after `cursor` (none for the
- * first page). `nextCursor` is set only when a match follows the page. The order is `ended_at` then `room_id`, so matches that end in the same millisecond keep one order and
- * a page never repeats or skips one. The opponents of the page come from one more query. A player whose account is
- * gone has no `match_players` row left (`ON DELETE CASCADE`), so the opponent is null.
+ * first page) and only those with this `outcome` (none for all of them, aborted included). `nextCursor` is set only when
+ * a match follows the page. The order is `ended_at` then `room_id`, so matches that end in the same millisecond keep one
+ * order and a page never repeats or skips one, inside a filter too. The opponents of the page come from one more query.
+ * A player whose account is gone has no `match_players` row left (`ON DELETE CASCADE`), so the opponent is null.
+ * `totals` come from one more count, over all matches, so the filter and the cursor do not change them.
  */
 export const loadHistoryPage = Effect.fn("history.loadPage")(function* (
 	userId: UserId,
-	cursor?: HistoryCursor,
+	{ cursor, outcome }: { readonly cursor?: HistoryCursor; readonly outcome?: HistoryFilter } = {},
 ) {
 	const db = yield* Db
-	const after = pageAfter(userId, cursor)
+	const totals = yield* loadTotals(userId)
+	const after = pageWhere(userId, { cursor, outcome })
 	// One row more than a page: a 21st row is how `nextCursor` knows something follows.
 	const fetched = yield* decodeRows(
 		PageRow,
@@ -124,7 +153,7 @@ export const loadHistoryPage = Effect.fn("history.loadPage")(function* (
 	)
 	const rows = fetched.slice(0, HISTORY_PAGE_SIZE)
 	if (rows.length === 0) {
-		return { matches: [], nextCursor: null } satisfies HistoryPage
+		return { matches: [], nextCursor: null, totals } satisfies HistoryPage
 	}
 	const opponents = yield* decodeRows(
 		OpponentRow,
@@ -169,5 +198,6 @@ export const loadHistoryPage = Effect.fn("history.loadPage")(function* (
 						Effect.orDie,
 					)
 				: null,
+		totals,
 	} satisfies HistoryPage
 })

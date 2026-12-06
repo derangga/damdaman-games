@@ -1,8 +1,18 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test"
-import type { HistoryEntry, RoomId, UserId } from "@damdaman/protocol"
+import type { HistoryEntry, HistoryPage, RoomId, UserId } from "@damdaman/protocol"
 import { fetchHistory } from "../src/history/api"
 import {
+	createGate,
+	loadFailed,
+	loading,
+	pageArrived,
+	startFeed,
+	withFilter,
+} from "../src/history/feed"
+import {
 	detailLabel,
+	emptyTitle,
+	FILTERS,
 	opponentLabel,
 	opponentName,
 	rulesLabel,
@@ -27,6 +37,13 @@ const entry = (n: number, overrides: Partial<HistoryEntry> = {}): HistoryEntry =
 	startedAt: 0,
 	endedAt: 0,
 	...overrides,
+})
+
+const totals = { win: 12, loss: 5, draw: 2 }
+const pageOf = (matches: ReadonlyArray<HistoryEntry>, nextCursor: string | null): HistoryPage => ({
+	matches,
+	nextCursor,
+	totals,
 })
 
 describe("the history screen", () => {
@@ -77,21 +94,29 @@ describe("fetchHistory", () => {
 	afterEach(() => fetched.mockRestore())
 
 	test("decodes a page and sends the cursor, encoded", async () => {
-		fetched = reply(
-			async () => new Response(JSON.stringify({ matches: [entry(0)], nextCursor: "5.rm_x" })),
-		)
+		fetched = reply(async () => new Response(JSON.stringify(pageOf([entry(0)], "5.rm_x"))))
 		const result = await fetchHistory("5.rm_x")
 		expect(result).toMatchObject({ kind: "page", page: { nextCursor: "5.rm_x" } })
 		expect(fetched).toHaveBeenCalledWith("/api/history?cursor=5.rm_x")
 	})
 
 	test("the first page has no cursor", async () => {
-		fetched = reply(async () => new Response(JSON.stringify({ matches: [], nextCursor: null })))
-		expect(await fetchHistory(null)).toEqual({
-			kind: "page",
-			page: { matches: [], nextCursor: null },
-		})
+		fetched = reply(async () => new Response(JSON.stringify(pageOf([], null))))
+		expect(await fetchHistory(null)).toEqual({ kind: "page", page: pageOf([], null) })
 		expect(fetched).toHaveBeenCalledWith("/api/history")
+	})
+
+	test("a filter is sent as outcome, with or without a cursor", async () => {
+		fetched = reply(async () => new Response(JSON.stringify(pageOf([], null))))
+		await fetchHistory(null, "win")
+		expect(fetched).toHaveBeenLastCalledWith("/api/history?outcome=win")
+		await fetchHistory("5.rm_x", "loss")
+		expect(fetched).toHaveBeenLastCalledWith("/api/history?outcome=loss&cursor=5.rm_x")
+	})
+
+	test("a page with no totals is unavailable", async () => {
+		fetched = reply(async () => new Response(JSON.stringify({ matches: [], nextCursor: null })))
+		expect(await fetchHistory(null)).toEqual({ kind: "unavailable" })
 	})
 
 	test("a 401 is signed out, and a 503, a bad body and a network error are unavailable", async () => {
@@ -108,5 +133,97 @@ describe("fetchHistory", () => {
 			throw new TypeError("offline")
 		})
 		expect(await fetchHistory(null)).toEqual({ kind: "unavailable" })
+	})
+})
+
+describe("the filters", () => {
+	test("the pills are All, Wins, Losses and Draws, and All is no filter", () => {
+		expect(FILTERS).toEqual([
+			{ filter: null, label: "All" },
+			{ filter: "win", label: "Wins" },
+			{ filter: "loss", label: "Losses" },
+			{ filter: "draw", label: "Draws" },
+		])
+	})
+
+	test("an empty filter says what is missing, and all says no matches", () => {
+		expect(emptyTitle(null)).toBe("No matches yet")
+		expect(emptyTitle("win")).toBe("No wins yet.")
+		expect(emptyTitle("loss")).toBe("No losses yet.")
+		expect(emptyTitle("draw")).toBe("No draws yet.")
+	})
+})
+
+describe("the history feed", () => {
+	test("a new filter drops the list but keeps the totals, and starts loading", () => {
+		const all = pageArrived(startFeed(null), null, pageOf([entry(0), entry(1)], "5.rm_x"))
+		const wins = withFilter(all, "win")
+		expect(wins).toMatchObject({
+			filter: "win",
+			entries: null,
+			nextCursor: null,
+			totals,
+			busy: true,
+			failed: false,
+		})
+		expect(phaseOf(wins.entries, wins.failed)).toBe("loading")
+	})
+
+	test("totals show only after the first answer", () => {
+		expect(startFeed(null).totals).toBeNull()
+		expect(pageArrived(startFeed(null), null, pageOf([], null)).totals).toEqual(totals)
+	})
+
+	test("the first page replaces the list and a later page adds to it", () => {
+		const first = pageArrived(startFeed(null), null, pageOf([entry(0)], "1.rm_x"))
+		const again = pageArrived(first, null, pageOf([entry(1)], null))
+		expect(again.entries).toEqual([entry(1)])
+		const more = pageArrived(first, "1.rm_x", pageOf([entry(1)], null))
+		expect(more.entries).toEqual([entry(0), entry(1)])
+		expect(more.nextCursor).toBeNull()
+	})
+
+	test("a failed first load for a filter is failed, not empty, and trying again loads", () => {
+		const failed = loadFailed(withFilter(startFeed(null), "draw"))
+		expect(phaseOf(failed.entries, failed.failed)).toBe("failed")
+		expect(loading(failed)).toMatchObject({ busy: true, failed: false })
+	})
+})
+
+describe("the latest request", () => {
+	/** The hook's loop: every request takes a number, and its answer lands on the feed only if it is still the latest. */
+	const run = (answerOrder: ReadonlyArray<"all" | "wins">) => {
+		const gate = createGate()
+		let feed = startFeed(null)
+		const allRequest = gate.next()
+		feed = withFilter(feed, "win")
+		const winsRequest = gate.next()
+		const answers = {
+			all: () =>
+				gate.isLatest(allRequest) &&
+				(feed = pageArrived(feed, null, pageOf([entry(0, { outcome: "loss" })], null))),
+			wins: () =>
+				gate.isLatest(winsRequest) && (feed = pageArrived(feed, null, pageOf([entry(1)], null))),
+		}
+		for (const which of answerOrder) {
+			answers[which]()
+		}
+		return feed
+	}
+
+	test("an answer for the old filter never lands, in either order", () => {
+		for (const order of [["all", "wins"], ["wins", "all"], ["all"]] as const) {
+			const feed = run(order)
+			expect(feed.filter).toBe("win")
+			expect(feed.entries === null || feed.entries.every((e) => e.outcome === "win")).toBe(true)
+		}
+		expect(run(["wins", "all"]).entries).toEqual([entry(1)])
+	})
+
+	test("a request made after the unmount cleanup is stale too", () => {
+		const gate = createGate()
+		const mine = gate.next()
+		gate.next()
+		expect(gate.isLatest(mine)).toBe(false)
 	})
 })

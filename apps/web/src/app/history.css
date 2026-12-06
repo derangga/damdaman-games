@@ -1,4 +1,4 @@
-/* The history screen, from docs/design/screens/History.dc.html and History-desktop.dc.html. The win/loss/draw totals and the filters are left out: they need counts over every match, not one page (#68). So are the Replay link and the row chevron: no replay feature exists. */
+/* The history screen, from docs/design/screens/History.dc.html and History-desktop.dc.html. The totals come with every page and the filter is a query, both counted in D1 (#68). The Replay link and the row chevron are left out: no replay feature exists. */
 .history {
 	box-sizing: border-box;
 	display: flex;
@@ -18,6 +18,69 @@
 	padding: 0;
 	font-size: var(--text-xl);
 	font-weight: 700;
+}
+.history-head {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+}
+.history-totals {
+	display: flex;
+	padding: 14px;
+	border-radius: var(--radius-xl);
+	background: var(--color-sky-card);
+}
+.history-total {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 2px;
+}
+.history-total[data-outcome="win"] svg {
+	color: var(--color-sun);
+}
+.history-total-count {
+	font-size: var(--text-2xl);
+	font-weight: 700;
+	line-height: 1.1;
+	font-variant-numeric: tabular-nums;
+}
+.history-total-label {
+	font-size: var(--text-sm);
+	color: var(--color-text-muted);
+}
+.history-filters {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+}
+.history-pill {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	box-sizing: border-box;
+	height: 44px;
+	padding: 0 14px;
+	border: 2px solid var(--color-line);
+	border-radius: var(--radius-full);
+	background: transparent;
+	color: var(--color-text);
+	font: inherit;
+	font-size: 15px;
+	font-weight: 500;
+	cursor: pointer;
+	touch-action: manipulation;
+}
+.history-pill[aria-pressed="true"] {
+	border-color: var(--color-paper);
+	background: var(--color-paper);
+	color: var(--color-navy);
+	font-weight: 600;
+}
+.history-pill:focus-visible {
+	outline: 3px solid var(--color-sun);
+	outline-offset: 3px;
 }
 .history-list {
 	display: flex;
@@ -133,10 +196,20 @@
 		max-width: 1200px;
 		padding: var(--space-7) var(--space-7) var(--space-7);
 	}
+	.history-head {
+		flex-direction: row;
+		align-items: flex-end;
+		justify-content: space-between;
+		gap: var(--space-5);
+	}
 	.history h1 {
 		justify-content: flex-start;
 		height: auto;
 		font-size: var(--text-3xl);
+	}
+	.history-totals {
+		gap: var(--space-6);
+		padding: 14px calc(20px + var(--space-3));
 	}
 	.history-list {
 		display: none;

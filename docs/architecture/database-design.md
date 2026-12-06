@@ -181,18 +181,22 @@ Every query the app runs is listed here, with the index it uses. A new query nee
 | Load a profile            | User object wakes, lobby list, Room builds a snapshot | `SELECT display_name, avatar_url FROM users WHERE id = ?`                                           | Primary key             |
 | Save a finished match     | Match ends                                            | `INSERT OR IGNORE` into `matches`, then two `INSERT OR IGNORE` into `match_players`, in one `batch` |                         |
 | Load history              | History page                                          | See below                                                                                           | `match_players_by_user` |
+| Count history totals      | History page                                          | See below                                                                                           | `match_players_by_user` |
 
-The history query pages by `ended_at` and `room_id`, not by offset. An offset page shifts when a new match ends while the player scrolls. The cursor is the last row's `ended_at` and `room_id`, sent as `<endedAt>.<roomId>`. The first page has no cursor, so it leaves out the `AND (...)` line:
+The history query pages by `ended_at` and `room_id`, not by offset. An offset page shifts when a new match ends while the player scrolls. The cursor is the last row's `ended_at` and `room_id`, sent as `<endedAt>.<roomId>`. The first page has no cursor, so it leaves out the `AND (...)` line. A request with no `outcome` leaves out the `mp.outcome` line, so it lists all matches, aborted ones included:
 
 ```sql
 SELECT m.room_id, m.mode, m.preset, m.reason, m.turns, m.started_at, m.ended_at, mp.seat, mp.outcome
 FROM match_players mp
 JOIN matches m ON m.room_id = mp.room_id
 WHERE mp.user_id = ?1
-	AND (mp.ended_at < ?2 OR (mp.ended_at = ?2 AND mp.room_id < ?3))
+	AND mp.outcome = ?2 -- 'win', 'loss' or 'draw', only when the request has an outcome filter
+	AND (mp.ended_at < ?3 OR (mp.ended_at = ?3 AND mp.room_id < ?4))
 ORDER BY mp.ended_at DESC, mp.room_id DESC
 LIMIT 21;
 ```
+
+The filter does not change the order or the cursor, so a filtered list pages with no repeat and no gap. `match_players_by_user` finds the user's rows in `ended_at` order, and the `mp.outcome` test is made on each row it reads. One player's rows are few, so an index that includes `outcome` is not worth its writes, and the filter needs no new column or migration.
 
 The query asks for 21 rows and returns the first 20. The `nextCursor` is set only when a 21st row exists, so the last page always has `nextCursor: null`, even when a player has exactly 20 or 40 matches.
 
@@ -204,6 +208,17 @@ FROM match_players mp
 JOIN users u ON u.id = mp.user_id
 WHERE mp.room_id IN (...) AND mp.user_id != ?1;
 ```
+
+The totals on top of the History screen come from one more query. It counts over all of the player's matches, so the filter and the cursor do not change it, and it runs on every page. Aborted matches are left out of the query and so are in none of the three counts. A missing outcome has no row, and the Worker reads it as 0:
+
+```sql
+SELECT outcome, COUNT(*) AS n
+FROM match_players
+WHERE user_id = ?1 AND outcome != 'aborted'
+GROUP BY outcome;
+```
+
+It reads the same `match_players_by_user` range of the user's rows as the page query, whole, not one page of it. No count is stored: a stored count would need a column or a table, and every match end would have to keep it in step with the rows. The count and the page are two separate queries, so a match that ends between them can make the totals and the list disagree by one until the next load.
 
 A deleted opponent's `match_players` row is gone (`ON DELETE CASCADE`), so the match has no opponent row and shows as "Deleted player".
 

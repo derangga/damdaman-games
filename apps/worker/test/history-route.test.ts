@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { HISTORY_PAGE_SIZE, HistoryPage } from "@damdaman/protocol"
-import type { RoomId, UserId } from "@damdaman/protocol"
+import type { HistoryOutcome, RoomId, UserId } from "@damdaman/protocol"
 import { Layer, Schema } from "effect"
 import { Digest, SecureRandom } from "effect/crypto"
 import * as HttpRouter from "effect/http/HttpRouter"
@@ -45,38 +45,49 @@ const setup = () => {
 		const { userId } = (await response.json()) as { userId: UserId }
 		return { userId, cookie: response.headers.get("set-cookie")!.split(";")[0]! }
 	}
-	const get = (cookie: string | null, cursor?: string) =>
-		handler(
-			new Request(
-				`http://localhost/api/history${cursor === undefined ? "" : `?cursor=${encodeURIComponent(cursor)}`}`,
-				{ headers: cookie === null ? {} : { cookie } },
-			),
+	const get = (cookie: string | null, cursor?: string, outcome?: string) => {
+		const query = new URLSearchParams()
+		if (outcome !== undefined) {
+			query.set("outcome", outcome)
+		}
+		if (cursor !== undefined) {
+			query.set("cursor", cursor)
+		}
+		return handler(
+			new Request(`http://localhost/api/history?${query.toString()}`, {
+				headers: cookie === null ? {} : { cookie },
+			}),
 		)
-	const page = async (cookie: string, cursor?: string) =>
-		Schema.decodeUnknownSync(HistoryPage)(await (await get(cookie, cursor)).json())
-	/** A finished match of `userId` against `other`, who has the other seat. `reason` null is an aborted match. */
-	const addMatch = (n: number, endedAt: number, userId: UserId, other: UserId) => {
-		const aborted = n % 5 === 0
+	}
+	const page = async (cookie: string, cursor?: string, outcome?: string) =>
+		Schema.decodeUnknownSync(HistoryPage)(await (await get(cookie, cursor, outcome)).json())
+	/**
+	 * A finished match of `userId` against `other`, who has the other seat. `outcome` is the user's: by default every
+	 * fifth match is aborted and the rest are wins.
+	 */
+	const addMatch = (
+		n: number,
+		endedAt: number,
+		userId: UserId,
+		other: UserId,
+		outcome: HistoryOutcome = n % 5 === 0 ? "aborted" : "win",
+	) => {
+		const result = outcome === "aborted" || outcome === "draw" ? outcome : "win"
+		const reason = { win: "resign", loss: "resign", draw: "agreed", aborted: null }[outcome]
+		const winner = { win: "A", loss: "B", draw: null, aborted: null }[outcome]
 		db.sqlite.run(
 			`INSERT INTO matches (room_id, mode, preset, rules, first_seat, result, winner_seat, reason, turns, started_at, ended_at)
 			VALUES (?, 16, 'klasik', '{}', 'A', ?, ?, ?, 12, ?, ?)`,
-			[
-				roomOf(n),
-				aborted ? "aborted" : "win",
-				aborted ? null : "A",
-				aborted ? null : "resign",
-				endedAt - 5,
-				endedAt,
-			],
+			[roomOf(n), result, winner, reason, endedAt - 5, endedAt],
 		)
-		const outcome = aborted ? "aborted" : "win"
+		const against = { win: "loss", loss: "win", draw: "draw", aborted: "aborted" }[outcome]
 		db.sqlite.run(
 			"INSERT INTO match_players (room_id, user_id, seat, outcome, ended_at) VALUES (?, ?, 'A', ?, ?)",
 			[roomOf(n), userId, outcome, endedAt],
 		)
 		db.sqlite.run(
 			"INSERT INTO match_players (room_id, user_id, seat, outcome, ended_at) VALUES (?, ?, 'B', ?, ?)",
-			[roomOf(n), other, aborted ? "aborted" : "loss", endedAt],
+			[roomOf(n), other, against, endedAt],
 		)
 	}
 	const addUser = (id: UserId, name: string) =>
@@ -156,7 +167,11 @@ describe("GET /api/history", () => {
 	test("a player with no matches gets an empty last page", async () => {
 		const app = setup()
 		const { cookie } = await app.signIn()
-		expect(await app.page(cookie)).toEqual({ matches: [], nextCursor: null })
+		expect(await app.page(cookie)).toEqual({
+			matches: [],
+			nextCursor: null,
+			totals: { win: 0, loss: 0, draw: 0 },
+		})
 	})
 
 	test("exactly 20 matches are one last page, and exactly 40 are two", async () => {
@@ -211,5 +226,124 @@ describe("GET /api/history", () => {
 		const response = await app.get(cookie)
 		expect(response.status).toBe(503)
 		expect(await response.json()).toEqual({ error: "D1Failed" })
+	})
+
+	describe("outcome filter and totals", () => {
+		/** 4 wins, 3 losses, 2 draws and 2 aborted matches of the player, oldest first; the opponent's side is the mirror. */
+		const seed = (app: ReturnType<typeof setup>, userId: UserId) => {
+			const outcomes: ReadonlyArray<HistoryOutcome> = [
+				"win",
+				"loss",
+				"aborted",
+				"draw",
+				"win",
+				"loss",
+				"win",
+				"aborted",
+				"draw",
+				"loss",
+				"win",
+			]
+			outcomes.forEach((outcome, n) => app.addMatch(n, 1000 + n, userId, opponent, outcome))
+			return outcomes
+		}
+		const totals = { win: 4, loss: 3, draw: 2 }
+
+		test("each filter lists only that outcome, newest first, and no filter lists all with aborted", async () => {
+			const app = setup()
+			const { userId, cookie } = await app.signIn()
+			app.addUser(opponent, "Sekar")
+			const outcomes = seed(app, userId)
+			expect((await app.page(cookie)).matches).toHaveLength(outcomes.length)
+			for (const outcome of ["win", "loss", "draw"] as const) {
+				const { matches } = await app.page(cookie, undefined, outcome)
+				const expected = outcomes
+					.map((o, n) => (o === outcome ? roomOf(n) : null))
+					.filter((id) => id !== null)
+					.reverse()
+				expect(matches.map((entry) => entry.roomId)).toEqual(expected)
+				expect(matches.every((entry) => entry.outcome === outcome)).toBe(true)
+			}
+		})
+
+		test("totals count every match of the player, not the aborted ones, whatever the filter and the page", async () => {
+			const app = setup()
+			const { userId, cookie } = await app.signIn()
+			app.addUser(opponent, "Sekar")
+			app.addUser(stranger, "Raka")
+			seed(app, userId)
+			// Someone else's matches are not counted.
+			app.addMatch(50, 5000, stranger, opponent, "win")
+			expect((await app.page(cookie)).totals).toEqual(totals)
+			for (const outcome of ["win", "loss", "draw"] as const) {
+				expect((await app.page(cookie, undefined, outcome)).totals).toEqual(totals)
+			}
+		})
+
+		test("totals are on later pages too, and count past the page size", async () => {
+			const app = setup()
+			const { userId, cookie } = await app.signIn()
+			app.addUser(opponent, "Sekar")
+			for (let n = 0; n < 45; n++) {
+				app.addMatch(n, 1000 + n, userId, opponent, (["win", "loss", "draw"] as const)[n % 3])
+			}
+			const first = await app.page(cookie)
+			const second = await app.page(cookie, first.nextCursor!)
+			expect(first.totals).toEqual({ win: 15, loss: 15, draw: 15 })
+			expect(second.totals).toEqual(first.totals)
+		})
+
+		test("the cursor pages inside a filter with no duplicate or gap, ties on ended_at included", async () => {
+			const app = setup()
+			const { userId, cookie } = await app.signIn()
+			app.addUser(opponent, "Sekar")
+			// Every second match is a loss, and three matches share each ended_at.
+			const ended = (n: number) => 1000 + Math.floor(n / 3)
+			for (let n = 0; n < 90; n++) {
+				app.addMatch(n, ended(n), userId, opponent, n % 2 === 0 ? "win" : "loss")
+			}
+			const first = await app.page(cookie, undefined, "win")
+			expect(first.matches).toHaveLength(HISTORY_PAGE_SIZE)
+			const second = await app.page(cookie, first.nextCursor!, "win")
+			expect(second.matches).toHaveLength(HISTORY_PAGE_SIZE)
+			const third = await app.page(cookie, second.nextCursor!, "win")
+			expect(third.matches).toHaveLength(5)
+			expect(third.nextCursor).toBeNull()
+
+			const all = [...first.matches, ...second.matches, ...third.matches]
+			const expected = Array.from({ length: 90 }, (_, n) => n)
+				.filter((n) => n % 2 === 0)
+				.sort((a, b) => ended(b) - ended(a) || (roomOf(b) < roomOf(a) ? -1 : 1))
+				.map(roomOf)
+			expect(all.map((entry) => entry.roomId)).toEqual(expected)
+			expect(all.every((entry) => entry.outcome === "win")).toBe(true)
+		})
+
+		test("a filter with no matches is an empty last page that still has the totals", async () => {
+			const app = setup()
+			const { userId, cookie } = await app.signIn()
+			app.addUser(opponent, "Sekar")
+			app.addMatch(1, 1000, userId, opponent, "win")
+			expect(await app.page(cookie, undefined, "draw")).toEqual({
+				matches: [],
+				nextCursor: null,
+				totals: { win: 1, loss: 0, draw: 0 },
+			})
+		})
+
+		test("400 for an outcome that is not win, loss or draw, aborted included", async () => {
+			const app = setup()
+			const { cookie } = await app.signIn()
+			for (const outcome of ["aborted", "won", "WIN", "", "all"]) {
+				const response = await app.get(cookie, undefined, outcome)
+				expect(response.status).toBe(400)
+				expect(await response.json()).toEqual({ error: "BadQuery" })
+			}
+		})
+
+		test("401 with no session, even when the outcome is bad too", async () => {
+			const app = setup()
+			expect((await app.get(null, undefined, "nope")).status).toBe(401)
+		})
 	})
 })

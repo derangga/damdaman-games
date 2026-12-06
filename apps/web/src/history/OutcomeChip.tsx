@@ -3,7 +3,7 @@ import "../app/history.css"
 import { OUTCOME_LABELS } from "./format"
 
 /** Icons from docs/design/screens/History.dc.html. A match that never finished has none. */
-const OutcomeIcon = ({ outcome }: { outcome: HistoryEntry["outcome"] }) => {
+export const OutcomeIcon = ({ outcome }: { outcome: HistoryEntry["outcome"] }) => {
 	const paths = {
 		win: {
 			width: 2.2,
