@@ -5,7 +5,7 @@
 				"hooks": [
 					{
 						"type": "command",
-						"command": "in=$(cat); echo \"$in\" | grep -Eq '\"stop_hook_active\" *: *true' && exit 0; cd \"$CLAUDE_PROJECT_DIR\" && { out=$(bun run format 2>&1) || { echo \"$out\" >&2; exit 2; }; out=$(bun run lint 2>&1) || { echo \"$out\" >&2; exit 2; }; }"
+						"command": "sh \"$CLAUDE_PROJECT_DIR/.claude/hooks/stop-check.sh\""
 					}
 				]
 			}
