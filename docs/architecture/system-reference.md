@@ -273,6 +273,8 @@ Each object sets its one alarm to its earliest deadline.
 | Room  | Cleanup                                 | 3 days after the room closes         | The Room deletes all its storage.                      |
 | User  | Invite expiry, one for each sent invite | 60 s                                 | The invite expires and both users are told.            |
 
+The Worker has one timer, a cron trigger and not an alarm: "Delete expired sessions" runs daily at 03:00 UTC (`0 3 * * *`). A failure is logged and the next day retries.
+
 ## Trust boundaries
 
 Outside data is decoded with `Schema` where it enters. Inside the system, the types are trusted.

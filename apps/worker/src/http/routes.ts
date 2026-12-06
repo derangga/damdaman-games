@@ -3,7 +3,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Layer from "effect/Layer"
 import type { OAuthClients } from "../domain/oauth.ts"
 import { providers } from "../oauth/providers.ts"
-import { devSignIn, me, sessionCookie } from "./auth.ts"
+import { devSignIn, logout, me, sessionCookie } from "./auth.ts"
 import { devMatch } from "./dev-match.ts"
 import { callback, start } from "./oauth.ts"
 import { roomSocket } from "./socket.ts"
@@ -23,6 +23,7 @@ export const layerRoutes = (options: {
 	return Layer.mergeAll(
 		HttpRouter.add("GET", "/api/health", HttpServerResponse.jsonUnsafe({ ok: true })),
 		HttpRouter.add("GET", "/api/me", me(cookie)()),
+		HttpRouter.add("POST", "/auth/logout", logout(cookie)()),
 		HttpRouter.add("GET", "/ws/room", roomSocket(cookie, options.appOrigin)()),
 		...(options.devAuth && options.localDev
 			? [

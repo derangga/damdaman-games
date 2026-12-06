@@ -1,11 +1,12 @@
 import { SessionToken } from "@damdaman/protocol"
-import { Effect, Schema } from "effect"
+import { Effect, Option, Schema } from "effect"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import {
 	NotSignedIn,
 	SESSION_MS,
 	createUserWithSession,
+	deleteSession,
 	findSession,
 	loadProfile,
 } from "../domain/auth.ts"
@@ -28,13 +29,17 @@ const DevSignInBody = Schema.Struct({
 	name: Schema.Trim.check(Schema.isMinLength(1), Schema.isMaxLength(32)),
 })
 
-/** The signed-in user of this request. A cookie that is not a token is the same as no session. The room socket's upgrade reuses it. */
-export const authenticate = (cookie: SessionCookie) =>
+/** The session of this request: its user, its token, and whether `findSession` just extended it. A cookie that is not a token is the same as no session. */
+export const authenticateSession = (cookie: SessionCookie) =>
 	Effect.gen(function* () {
 		const request = yield* HttpServerRequest.HttpServerRequest
 		const token = yield* Schema.decodeUnknownEffect(SessionToken)(request.cookies[cookie.name])
-		return yield* findSession(token)
+		return { token, ...(yield* findSession(token)) }
 	}).pipe(Effect.catchTag("SchemaError", () => Effect.fail(new NotSignedIn())))
+
+/** The signed-in user of this request. The room socket's upgrade reuses it. */
+export const authenticate = (cookie: SessionCookie) =>
+	authenticateSession(cookie).pipe(Effect.map((session) => session.userId))
 
 /** POST /auth/dev: a new user and a session, the way a real sign-in ends. Registered only in local dev. */
 export const devSignIn = (cookie: SessionCookie) =>
@@ -61,9 +66,13 @@ export const devSignIn = (cookie: SessionCookie) =>
 export const me = (cookie: SessionCookie) =>
 	Effect.fn("http.me")(
 		function* () {
-			const userId = yield* authenticate(cookie)
+			const { userId, token, extended } = yield* authenticateSession(cookie)
 			const profile = yield* loadProfile(userId)
-			return HttpServerResponse.jsonUnsafe({ userId, ...profile })
+			const response = HttpServerResponse.jsonUnsafe({ userId, ...profile })
+			// The cookie must not die before the row it points at, so an extended session gets a fresh Max-Age.
+			return extended
+				? response.pipe(HttpServerResponse.setCookieUnsafe(cookie.name, token, cookie.options))
+				: response
 		},
 		(effect) =>
 			effect.pipe(
@@ -72,5 +81,26 @@ export const me = (cookie: SessionCookie) =>
 					NotSignedIn: () => Effect.succeed(failed(401, "NotSignedIn")),
 					D1Failed: unavailable(503, "D1Failed"),
 				}),
+			),
+	)
+
+/** POST /auth/logout: delete the session row and expire the cookie. Always 204, so signing out twice is fine. */
+export const logout = (cookie: SessionCookie) =>
+	Effect.fn("http.logout")(
+		function* () {
+			const request = yield* HttpServerRequest.HttpServerRequest
+			const token = Schema.decodeUnknownOption(SessionToken)(request.cookies[cookie.name])
+			if (Option.isSome(token)) {
+				yield* deleteSession(token.value)
+			}
+			const { maxAge: _maxAge, ...attributes } = cookie.options
+			return HttpServerResponse.empty({ status: 204 }).pipe(
+				HttpServerResponse.expireCookieUnsafe(cookie.name, attributes),
+			)
+		},
+		(effect) =>
+			effect.pipe(
+				Effect.retry({ times: 1, while: onlyD1 }),
+				Effect.catchTag("D1Failed", unavailable(503, "D1Failed")),
 			),
 	)

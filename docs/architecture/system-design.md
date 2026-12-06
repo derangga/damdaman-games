@@ -206,6 +206,19 @@ The code is good once, so a D1 failure retries the last two steps and never the 
 
 The user is found by provider and provider user id, never by email alone. If the provider id is new and the request carries a valid session cookie, the callback links that provider to the signed-in user, adding an `accounts` row and no `users` row. Otherwise it creates a user and an account in one batch. The provider's access token is used to read the profile and is never stored.
 
+### Sign out
+
+`POST /auth/logout` signs the player out. The cookie is `SameSite=Lax`, so a cross-site page cannot send it with a POST.
+
+```
+-> POST /auth/logout
+  -> decode the session cookie                                 (no cookie or not a token: skip the delete)
+  -> delete the session row by token hash       R: Db, Digest  E: D1Failed -> retry x1, then escape 503
+  -> 204 with the cookie expired
+```
+
+A request with no cookie, or with a cookie that is not a token, still gets 204 and an expired cookie. After sign-out the old cookie finds no row, so `/api/me` and the socket upgrade answer 401.
+
 ### Open a socket
 
 The client opens two sockets:
@@ -217,6 +230,7 @@ The client opens two sockets:
 -> GET /ws/lobby or /ws/room?id=
   -> check the Origin header                    E: BadOrigin -> escape 403
   -> hash the session cookie, look it up        R: Db, Clock   E: NotSignedIn -> escape 401
+    -> fewer than 7 days left: extend the row   R: Db          E: D1Failed -> log, keep the session
   -> decode the room id (room socket only)                     E: ParseError -> escape 400
   -> forward the upgrade with x-user-id         R: UserNs or RoomNs
 ```
@@ -538,6 +552,8 @@ The flows above each say how a step fails. This table collects the decisions in 
 | `ProviderUnavailable`                   | Worker      | Retry twice with 200 ms between tries, then escape with "Try again"                                                                                                                 |
 | `RpcFailed`                             | Any object  | Retry twice with 100 ms between tries, then the escape that the flow names                                                                                                          |
 | `D1Failed` during a request             | Worker      | Retry once, then escape 503. The sign-in callback retries twice.                                                                                                                    |
+| `D1Failed` extending a session          | Worker      | Escape. The failure is logged and the session stays valid on its old expiry. The next request tries again.                                                                          |
+| `D1Failed` in the daily session cleanup | Worker cron | Escape. The failure is logged, and the next day's run deletes the rows.                                                                                                             |
 | `D1Failed` in the history write         | Room        | Escape to the outbox. The alarm retries with a backoff of up to 1 hour.                                                                                                             |
 | `D1Failed` loading a profile            | Room        | Retry once, then close that socket with code 1011. The client reconnects and gets a snapshot.                                                                                       |
 | `StorageFailed`                         | Any object  | Die. The object may keep running. On a socket message, the Room closes the sender's socket with code 1011, as it does for any bug there. The client reconnects and gets a snapshot. |

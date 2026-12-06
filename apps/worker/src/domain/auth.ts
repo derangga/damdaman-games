@@ -4,7 +4,10 @@ import { Clock, Effect, Schema } from "effect"
 import { Db } from "../services/db.ts"
 import { hashToken, newSessionToken, newUserId } from "./ids.ts"
 
-export const SESSION_MS = 30 * 24 * 60 * 60 * 1000
+const DAY_MS = 24 * 60 * 60 * 1000
+export const SESSION_MS = 30 * DAY_MS
+/** A session with less than this left is extended on its next request. */
+export const SESSION_EXTEND_BELOW_MS = 7 * DAY_MS
 
 export class NotSignedIn extends Schema.TaggedError<NotSignedIn>()("NotSignedIn", {}) {}
 
@@ -58,18 +61,59 @@ export const createSession = Effect.fn("auth.createSession")(function* (userId: 
 	return token
 })
 
-/** "Find a session": the user, if the token's hash is stored and has not expired. */
+/**
+ * "Extend a session". Best effort: the session is still valid, so a failed write is logged and the player stays
+ * signed in. The next request tries again. Returns whether the row moved: a row that sign-out deleted or that expired
+ * since the lookup matches nothing, so the caller must not refresh the cookie.
+ */
+const extendSession = Effect.fn("auth.extendSession")(
+	function* (tokenHash: string, now: number) {
+		const db = yield* Db
+		const moved = yield* db.query(
+			"UPDATE sessions SET expires_at = ? WHERE token_hash = ? AND expires_at > ? RETURNING token_hash",
+			[now + SESSION_MS, tokenHash, now],
+		)
+		return moved.length > 0
+	},
+	Effect.catchTag("D1Failed", (error) =>
+		Effect.logWarning("auth.extendSession", error).pipe(Effect.as(false)),
+	),
+)
+
+/**
+ * "Find a session": the user, if the token's hash is stored and has not expired. The row is the authority, so an
+ * expired row fails here even before the daily cleanup deletes it. `extended` says the expiry moved, so the caller can
+ * refresh the cookie to match.
+ */
 export const findSession = Effect.fn("auth.findSession")(function* (token: SessionToken) {
 	const db = yield* Db
 	const now = yield* Clock.currentTimeMillis
+	const tokenHash = yield* hashToken(token)
 	const rows = yield* db.query("SELECT user_id, expires_at FROM sessions WHERE token_hash = ?", [
-		yield* hashToken(token),
+		tokenHash,
 	])
 	const row = yield* firstRow(SessionRow, rows)
 	if (row === undefined || row.expires_at <= now) {
 		return yield* new NotSignedIn()
 	}
-	return row.user_id
+	const extended =
+		row.expires_at - now < SESSION_EXTEND_BELOW_MS && (yield* extendSession(tokenHash, now))
+	return { userId: row.user_id, extended }
+})
+
+/** "Delete a session": sign-out. Deleting a row that is not there is not an error. */
+export const deleteSession = Effect.fn("auth.deleteSession")(function* (token: SessionToken) {
+	const db = yield* Db
+	yield* db.batch([
+		{ sql: "DELETE FROM sessions WHERE token_hash = ?", params: [yield* hashToken(token)] },
+	])
+})
+
+/** "Delete expired sessions": the daily cron. `findSession` already refuses these rows, so this only frees space. */
+export const deleteExpiredSessions = Effect.fn("auth.deleteExpiredSessions")(function* () {
+	const db = yield* Db
+	const now = yield* Clock.currentTimeMillis
+	yield* db.batch([{ sql: "DELETE FROM sessions WHERE expires_at < ?", params: [now] }])
 })
 
 /** "Load a profile". */

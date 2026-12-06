@@ -205,13 +205,17 @@ To show the opponent's name, the Worker runs one more query for the opponents on
 
 ### Session lifetime
 
-| Setting                  | Value                                         |
-| ------------------------ | --------------------------------------------- |
-| Session length           | 30 days                                       |
-| Extended when            | A request arrives with fewer than 7 days left |
-| Expired sessions deleted | Once a day, by a Worker cron trigger          |
+| Setting                  | Value                                                           |
+| ------------------------ | --------------------------------------------------------------- |
+| Session length           | 30 days                                                         |
+| Extended when            | A request arrives with fewer than 7 days left                   |
+| Expired sessions deleted | Once a day at 03:00 UTC (`0 3 * * *`), by a Worker cron trigger |
 
 A lookup also checks `expires_at`. An expired row that the cron job has not deleted yet still fails the check.
+
+An extension moves `expires_at` to 30 days from now. `GET /api/me` also sends the same token again in `Set-Cookie`, so the cookie's `Max-Age` restarts and the browser does not drop the cookie before the row expires. Every request that checks the session extends it: the socket upgrade, `/api/me`, the OAuth callback's link check and the dev match. Only `/api/me` sends the cookie again, so the client's next `/api/me` call refreshes it after the others. The `UPDATE` carries `AND expires_at > ?` and `RETURNING token_hash`: a row that sign-out deleted or that expired since the lookup matches nothing, and then `/api/me` sends no cookie. An extension is best effort: if the `UPDATE` fails, the Worker logs it and the player stays signed in on the old expiry, and the next request tries again.
+
+`POST /auth/logout` deletes the row by token hash and expires the cookie. It answers 204 even with no cookie, so signing out twice is safe.
 
 ### Data kept about a user
 

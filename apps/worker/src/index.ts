@@ -8,8 +8,10 @@ import * as Layer from "effect/Layer"
 import { AppConfig, OAuthEnv, oauthClients } from "./config.ts"
 import { Database } from "./database.ts"
 import { OAuthConfig } from "./domain/oauth.ts"
+import { deleteExpiredSessions } from "./domain/auth.ts"
 import { layerOAuthRoutes, layerRoutes } from "./http/routes.ts"
 import RoomLive, { Room } from "./objects/room.ts"
+import type { Db } from "./services/db.ts"
 import { layerD1 } from "./services/db-d1.ts"
 import { RoomNs, RpcFailed } from "./services/room-ns.ts"
 
@@ -31,6 +33,19 @@ const roomNs = (rooms: Effect.Success<typeof Room>): RoomNs["Service"] => ({
 			.pipe(Effect.mapError((error) => new RpcFailed({ roomId, message: String(error) }))),
 })
 
+/** "Session lifetime": the daily cron deletes the sessions `findSession` already refuses. A failure is logged, and the next day retries. */
+const sessionCleanup = (dbLayer: Layer.Layer<Db>) =>
+	Effect.fn("worker.sessionCleanup")(
+		function* () {
+			yield* deleteExpiredSessions()
+		},
+		(effect) =>
+			effect.pipe(
+				Effect.provide(dbLayer),
+				Effect.catchTag("D1Failed", (error) => Effect.logError("deleteExpiredSessions", error)),
+			),
+	)
+
 export default class Worker extends Cloudflare.Worker<Worker>()(
 	"Worker",
 	{
@@ -43,15 +58,18 @@ export default class Worker extends Cloudflare.Worker<Worker>()(
 		const d1 = yield* Cloudflare.D1.QueryDatabase(yield* Database)
 		const rooms = yield* Room
 		const oauth = oauthClients(config.appOrigin, yield* OAuthEnv)
+		// `raw` only reads the Worker env. Its RuntimeContext requirement is a type artifact, so the cast is safe.
+		// oxlint-disable-next-line typescript/no-unsafe-type-assertion
+		const dbLayer = layerD1(d1.raw as Effect.Effect<D1Database>)
+		// "Session lifetime": once a day, delete the sessions `findSession` already refuses. A failure waits for the next day.
+		yield* Cloudflare.Workers.cron("0 3 * * *", sessionCleanup(dbLayer))
 		const routes = Layer.mergeAll(
 			layerRoutes(config),
 			layerOAuthRoutes({ sessionCookieSecure: config.sessionCookieSecure, oauth }),
 		).pipe(
 			HttpRouter.provideRequest(
 				Layer.mergeAll(
-					// `raw` only reads the Worker env. Its RuntimeContext requirement is a type artifact, so the cast is safe.
-					// oxlint-disable-next-line typescript/no-unsafe-type-assertion
-					layerD1(d1.raw as Effect.Effect<D1Database>),
+					dbLayer,
 					Layer.succeed(RoomNs, roomNs(rooms)),
 					Layer.succeed(OAuthConfig, oauth),
 					FetchHttpClient.layer,
@@ -66,6 +84,7 @@ export default class Worker extends Cloudflare.Worker<Worker>()(
 			Layer.mergeAll(
 				RoomLive.pipe(Layer.provide(Cloudflare.D1.QueryDatabaseBinding)),
 				Cloudflare.D1.QueryDatabaseBinding,
+				Cloudflare.Workers.CronEventSourceLive,
 			),
 		),
 	),

@@ -29,5 +29,12 @@ export const memoryDb = (options: { failFirst?: number } = {}) => {
 				sqlite.transaction(() => statements.forEach((s) => sqlite.query(s.sql).run(...s.params))),
 			),
 	})
-	return { sqlite, layer }
+	return {
+		sqlite,
+		layer,
+		/** The next `count` queries or batches fail, from now on. */
+		failNext: (count: number) => {
+			failures = count
+		},
+	}
 }
