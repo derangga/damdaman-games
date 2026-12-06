@@ -2,7 +2,7 @@ import * as HttpRouter from "effect/http/HttpRouter"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Layer from "effect/Layer"
 import type { OAuthClients } from "../domain/oauth.ts"
-import { github } from "../oauth/github.ts"
+import { providers } from "../oauth/providers.ts"
 import { devSignIn, me, sessionCookie } from "./auth.ts"
 import { devMatch } from "./dev-match.ts"
 import { callback, start } from "./oauth.ts"
@@ -32,9 +32,6 @@ export const layerRoutes = (options: {
 			: []),
 	)
 }
-
-/** One line for each provider: Google adds `google` here and a module in `src/oauth`. */
-const providers = [github]
 
 /**
  * The sign-in routes, for each provider that has an OAuth app. A provider without one has no routes and gets 404,
