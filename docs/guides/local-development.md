@@ -37,7 +37,7 @@ The browser only talks to `localhost:5173`. Vite forwards `/api`, `/auth` and `/
 
 ## Prerequisites
 
-The recommended setup is Nix. `flake.nix` provides every tool at a pinned version: Bun, Bend 2, ast-grep and the Playwright browsers.
+The recommended setup is Nix. `flake.nix` provides every tool at a pinned version: Bun, Bend 2, the Lean proof kernel behind `bun run verify`, ast-grep and the Playwright browsers. The first `nix develop` downloads Lean, about 550 MB, and builds the kernel.
 
 1. Install Nix with flakes turned on.
 2. In the repo folder, run `nix develop`. With direnv installed, run `direnv allow` once instead, and the shell opens each time you enter the folder.
@@ -46,6 +46,7 @@ Without Nix, install these by hand. Intel Macs need this too, because nixpkgs dr
 
 - Bun, the version named in `packageManager` in the root `package.json`
 - Bend 2, the version in the `bend` input of `flake.nix`. Check yours with `bend version`.
+- For `bun run verify`, Lean, the version in `leanVersion` in `flake.nix`, installed with [elan](https://github.com/leanprover/elan)
 - Git
 
 On macOS, Bend also needs the Xcode command line tools.
