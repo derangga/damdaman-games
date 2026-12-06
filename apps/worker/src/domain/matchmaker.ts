@@ -7,7 +7,7 @@ import { RoomNs } from "../services/room-ns.ts"
 import type { RpcFailed } from "../services/room-ns.ts"
 import { retryRpc } from "../services/rpc-retry.ts"
 import { UserNs } from "../services/user-ns.ts"
-import { newRoomId } from "./ids.ts"
+import { newRoomId, randomSeat } from "./ids.ts"
 import { parseMmKey } from "./matchmaker-key.ts"
 import type { MmKey } from "./matchmaker-key.ts"
 
@@ -69,11 +69,7 @@ const claim = Effect.fn("matchmaker.claim")(
 )
 
 /** Draws the seat that moves first. */
-const randomSeat = Effect.gen(function* () {
-	const random = yield* SecureRandom.SecureRandom
-	const [byte] = yield* random.randomBytes(1)
-	return (byte ?? 0) % 2 === 0 ? ("A" as const) : ("B" as const)
-}).pipe(Effect.orDie)
+const drawSeat = randomSeat.pipe(Effect.orDie)
 
 /**
  * `Room.init`, retried. When it still fails, both users go back to `idle`, both leave the list, and the Matchmaker dies:
@@ -119,7 +115,7 @@ const pairTwo = Effect.fn("matchmaker.pairTwo")(function* (
 	const users = yield* UserNs
 	const roomId = yield* newRoomId.pipe(Effect.orDie)
 	// Drawn once, before any retry: a repeated `init` must carry the same arguments.
-	const firstSeat = yield* randomSeat
+	const firstSeat = yield* drawSeat
 	const cardA = yield* claim(memory.key, first, roomId)
 	if (Option.isNone(cardA)) {
 		return yield* remove(memory, [first])

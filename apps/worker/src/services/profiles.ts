@@ -1,10 +1,18 @@
-import type { UserId } from "@damdaman/protocol"
+import type { PlayerCard, UserId } from "@damdaman/protocol"
 import { Context, Effect, Layer } from "effect"
 import { loadProfile } from "../domain/auth.ts"
 import { Db } from "./db.ts"
 import type { D1Failed } from "./db.ts"
 
 export type Profile = { readonly name: string; readonly avatarUrl: string | null }
+
+/** The card a player shows to an opponent. A player who is signed in and has a lobby open shows as connected. */
+export const cardOf = (userId: UserId, profile: Profile): PlayerCard => ({
+	userId,
+	name: profile.name,
+	avatarUrl: profile.avatarUrl,
+	connected: true,
+})
 
 /** The name and avatar a player shows to the opponent. Production reads D1 ("Load a profile"); tests read a map. */
 export class Profiles extends Context.Service<

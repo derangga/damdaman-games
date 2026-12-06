@@ -290,21 +290,23 @@ The Room reads the alarm time with `SELECT MIN(at) FROM deadlines`. When the mat
 
 The User object stores a few keys in its key-value storage. No query needs more than one key. Each value is stored as JSON and decoded with a schema on every read (`StoredStatus`, `InviteIn`, `InviteOutRow` and the profile).
 
-| Key          | Value                                                               |
-| ------------ | ------------------------------------------------------------------- |
-| `status`     | `{ status, queue?, roomId?, opponent?, claimedAt?, inviteId? }`     |
-| `invitesOut` | A list of `{ inviteId, to, setup, status, reason?, expiresAt }`     |
-| `invitesIn`  | A list of `{ inviteId, from, setup, expiresAt }`                    |
-| `profile`    | `{ name, avatarUrl }`, copied from D1 and refreshed at each sign-in |
-| `deadlines`  | A list of `{ inviteId, at }` for invite expiry                      |
+| Key          | Value                                                                               |
+| ------------ | ----------------------------------------------------------------------------------- |
+| `status`     | `{ status, queue?, roomId?, opponent?, claimedAt?, inviteId?, inviter?, retryAt? }` |
+| `invitesOut` | A list of `{ inviteId, to, setup, status, reason?, match?, expiresAt }`             |
+| `invitesIn`  | A list of `{ inviteId, from, setup, expiresAt }`                                    |
+| `profile`    | `{ name, avatarUrl }`, copied from D1 and refreshed at each sign-in                 |
+| `deadlines`  | A list of `{ inviteId, at }` for invite expiry, one for each open invite            |
 
-A user whose `status` key was never written is `idle`. `status` holds the internal status, so it can be `accepting`. `queue` is `{ mode, preset }`, set when the user joins the queue: it names the Matchmaker for `queue:leave`, and the claim keeps it so that `unclaim` can put the user back in `queued`. `roomId` is set while the user is `in_match`. `opponent` is the opponent's `PlayerCard`. `notifyMatch` saves it, and the lobby socket sends `match:found` again from it when a tab connects. `claimedAt` is epoch milliseconds, set by the claim: an `in_match` status with no `opponent` goes to `idle` after 30 seconds, at the next lobby event, with no alarm until #44 ([Join the queue](system-design.md#join-the-queue)). `release` and `moveRoom` write a status without `opponent` and `claimedAt`. This is Durable Object storage, not D1. `invitesIn` holds what `invite:received` carries, and the lobby sends it as it is, so a row has the invite's `setup` too. A user with no `profile` yet loads it from D1 the first time the object needs it and stores it.
+A user whose `status` key was never written is `idle`. `status` holds the internal status, so it can be `accepting`. `inviteId` is set while the user is `inviting` (the invite it waits on) and while it is `accepting` (the invite it asks the inviter about). `inviter` and `retryAt` (epoch milliseconds) are set with `accepting`: the alarm asks the inviter again at `retryAt`, and moves it 10 seconds ahead after each failed ask, until the inviter answers. They let a user whose object was evicted mid-accept finish from its alarm. `queue` is `{ mode, preset }`, set when the user joins the queue: it names the Matchmaker for `queue:leave`, and the claim keeps it so that `unclaim` can put the user back in `queued`. `roomId` is set while the user is `in_match`. `opponent` is the opponent's `PlayerCard`. `notifyMatch` saves it, and the lobby socket sends `match:found` again from it when a tab connects. `claimedAt` is epoch milliseconds, set by the claim: an `in_match` status with no `opponent` goes to `idle` 30 seconds after `claimedAt`, when the User alarm fires or at the next event that reads the status, whichever comes first. The deadline is not stored in `deadlines`: the alarm is set to `claimedAt` and 30 seconds ([Join the queue](system-design.md#join-the-queue)). `release` and `moveRoom` write a status without `opponent` and `claimedAt`. This is Durable Object storage, not D1. `invitesIn` holds what `invite:received` carries, and the lobby sends it as it is, so a row has the invite's `setup` too. A user with no `profile` yet loads it from D1 the first time the object needs it and stores it.
 
 In `invitesOut`, `to` is null while the invite link is unopened. When someone opens the link, `to` becomes the opener's `PlayerCard` (the same card the lobby sends as `inviteOut.to`), and `expiresAt` moves to 60 seconds from then. Before that, `expiresAt` is 10 minutes after the invite was made. The link is `/i/:userId/:inviteId`, and it names the User object that holds the invite, so no D1 table maps links to users.
 
-`reason` is set when the invite closes, to the `InviteClosed` reason (an accepted invite has none). Opening a closed link answers with it, or with `expired` when the invite is no longer in the list.
+`reason` is set when the invite closes, to the `InviteClosed` reason (an accepted invite has none). Opening a closed link answers with it, or with `expired` when the invite is no longer in the list. `status` follows the reason: `expired` is `expired`, `declined` and `accepted_elsewhere` are `declined`, and `cancelled` and `busy` are `cancelled`. `match` is `{ roomId, firstSeat }`, set when the invite is accepted and before `Room.init` is called: the row is what the outcomes race on, and it lets a repeated `acceptInvite` answer with the same room, and an inviter that woke before it confirmed the room start it again with the same arguments. The inviter's own status becomes `in_match` only after `Room.init` succeeded.
 
-Closed invites are removed from `invitesOut` and `invitesIn` after 1 hour. A User object never grows past a few kilobytes.
+`deadlines` has one entry for each pending invite: the open step replaces the entry of the invite it binds, and every close removes it. The User alarm is set to the earliest `at`, the stale-claim deadline or `retryAt`.
+
+Closed invites are removed from `invitesOut`, and unanswered copies from `invitesIn`, 1 hour after their `expiresAt`. The rows keep no close time, and `expiresAt` is never before the close, so a closed invite stays at least an hour. The pruning runs when the list is next written, so a User object never grows past a few kilobytes.
 
 ## Matchmaker storage
 

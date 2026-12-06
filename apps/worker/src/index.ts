@@ -35,7 +35,10 @@ const sessionCleanup = (dbLayer: Layer.Layer<Db>) =>
 	)
 
 const roomLive = RoomLive.pipe(Layer.provide(Cloudflare.D1.QueryDatabaseBinding))
-const userLive = UserLive.pipe(Layer.provide(Cloudflare.D1.QueryDatabaseBinding))
+// The User calls the Room to start an invited match, so it is built over the Room too.
+const userLive = UserLive.pipe(
+	Layer.provide(Layer.mergeAll(Cloudflare.D1.QueryDatabaseBinding, roomLive)),
+)
 
 export default class Worker extends Cloudflare.Worker<Worker>()(
 	"Worker",

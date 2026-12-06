@@ -27,7 +27,7 @@ const forwarded = (request: HttpServerRequest.HttpServerRequest, userId: UserId)
 	})
 
 /** `APP_ORIGIN` is a comma-separated list. A request with no Origin header is refused too: browsers always send one. */
-const checkOrigin = (allowed: string, origin: string | undefined) =>
+export const checkOrigin = (allowed: string, origin: string | undefined) =>
 	allowed.split(",").some((one) => one.trim() === origin)
 		? Effect.void
 		: Effect.fail(new BadOrigin({ origin: origin ?? "" }))

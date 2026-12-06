@@ -102,7 +102,8 @@ stateDiagram-v2
   invited --> queued: join the queue
   invited --> accepting: accept an invite
   accepting --> in_match: inviter confirms
-  accepting --> idle: invite already closed
+  accepting --> idle: invite already closed, and no other invite is held
+  accepting --> invited: invite already closed, and another invite is held
   in_match --> idle: Room releases the user
 ```
 
@@ -110,7 +111,7 @@ A user who is not `idle` or `invited` gets no invites. When a player who is `que
 
 A user who is `inviting` has an invite link out. The link may still be unopened, or opened and waiting for an answer. While A is `inviting`, A cannot join the queue. A cancels the link first.
 
-A user who is `invited` can hold several invites. To accept one declines the rest with the reason `accepted_elsewhere`. To join the queue declines all of them with the reason `declined`.
+A user who is `invited` can hold several invites. To accept one declines the rest with the reason `accepted_elsewhere`. To join the queue declines all of them with the reason `declined`. While a user is `accepting`, a new invite is refused with `Busy`, and `queue:join`, another `invite:accept` and `invite:decline` of the invite being accepted are refused with `StatusConflict`. The user may still decline another invite they hold. A user leaves `accepting` only when the inviter gives a definite answer. If it answers with the room, the user is `in_match`. If it answers `InviteClosed`, the user drops that invite and goes back to `invited` when another invite remains, or to `idle` when none does. `closeInvite` for the invite being accepted does the same, because the inviter closes an invite before it calls `closeInvite`. If the call to the inviter fails for good, the user stays `accepting`, because the inviter may have accepted and lost the answer, and a user who went back to `invited` could queue while the inviter holds a room with their seat. The user's alarm asks again every 10 seconds, with the inviter and the invite saved next to `accepting`, until the inviter answers. The same alarm recovers a user whose object was evicted mid-accept. `acceptInvite` gives the same answer to a repeat, so asking again is safe.
 
 A user who is `in_match` for a room that never started goes back to `queued`. This happens when the Matchmaker claimed the user, and then the opponent's claim failed ([Join the queue](#join-the-queue)). `unclaim(roomId)` is the only way to this arrow, and it works only for the room the Matchmaker claimed and only before `notifyMatch`.
 
@@ -309,9 +310,9 @@ The Matchmaker runs one pairing loop at a time. A `join` that arrives while the 
 
 Seat A goes to the player who waited longest. `firstSeat` is drawn at random, once, before the first `init` call, so a repeated `init` carries the same arguments. The setup comes from the mode and the preset in the Matchmaker's key: `presetRules(preset, mode)` with the preset's name.
 
-A claim can leave a user `in_match` for a room that never gets its notices: the claim's answer was lost, an `unclaim` or `release` failed, or the Matchmaker was evicted after the claim and before `notifyMatch`. The User object clears this lazily, without an alarm. `claim` saves `claimedAt`. The expiry does not fire at 30 seconds. It happens after 30 seconds, at the next event: whenever the object reads its status for the lobby (a lobby socket connects, a lobby message arrives, or a new claim comes), a user who is `in_match` with no saved opponent, more than 30 seconds after `claimedAt`, goes to `idle` through `transition(release)`, and every tab gets `lobby:status`. A match that `notifyMatch` announced is not touched. #44 adds the User alarm and puts the claim deadline on it.
+A claim can leave a user `in_match` for a room that never gets its notices: the claim's answer was lost, an `unclaim` or `release` failed, or the Matchmaker was evicted after the claim and before `notifyMatch`. The User object clears this with its alarm. `claim` saves `claimedAt` and sets the alarm to `claimedAt` and 30 seconds, so the deadline is not stored apart from `claimedAt`. When the alarm fires, a user who is `in_match` with no saved opponent, 30 seconds or more after `claimedAt`, goes to `idle` through `transition(release)`, and every tab gets `lobby:status`. A match that `notifyMatch` announced is not touched. The same check is lazy too: every handler and every call from another object that branches on the status reads it through one helper that runs the check first (a lobby socket connecting, every lobby message handler, and every call from another object), so an event that arrives before a late alarm sees the same status. The alarm and the lazy check both run `expireStaleClaim`, which is safe to repeat.
 
-Known limit: the Room can exist while a player never got `match:found`. `notifyMatch` failed for good, or the Matchmaker was evicted after `Room.init`. That player expires to `idle` after 30 seconds, at the next event, while the Room still holds their seat. The Room's start deadline (Phase 5) ends that room.
+Known limit: the Room can exist while a player never got `match:found`. `notifyMatch` failed for good, or the Matchmaker was evicted after `Room.init`. That player expires to `idle` after 30 seconds, when the User alarm fires, while the Room still holds their seat. The Room's start deadline (Phase 5) ends that room.
 
 Failure handling:
 
@@ -321,11 +322,13 @@ Failure handling:
   -> clear a stale claim                        R: UserStorage, Clock   E: StorageFailed -> die
   -> transition(joinQueue): status idle or invited   E: StatusConflict -> escape, error message
   -> write status queued, with mode and preset  R: UserStorage
+  -> empty invitesIn                            R: UserStorage
+  -> UserX.declineInvite(inviteId, userId, declined) for each held invite   R: UserNs   E: RpcFailed -> retry x2, then log
   -> MatchmakerNs.join(mmKey(mode, preset), userId)   R: MatchmakerNs   E: RpcFailed -> retry x2, then set idle and escape, error message
   -> push lobby:status to every tab             R: Sockets
 ```
 
-`queue:join` from `invited` only follows the arrow until #44: the step that declines each received invite (`declineInvite`) comes with #44.
+`queue:join` from `invited` also declines every invite the user holds, with the reason `declined`. After `queued` is written, the User object empties its `invitesIn`, then calls `UserA.declineInvite(inviteId, userId, declined)` for each invite (`RpcFailed -> retry x2, then log`: that invite expires on its own), then calls the Matchmaker.
 
 If the join fails for good, the User object sets `idle` only when the user is still `queued` on the same key. A user who was claimed meanwhile is in a match, and one who left and queued elsewhere is not this join's to reset.
 
@@ -405,10 +408,11 @@ Failure handling:
 
 ```
 -> invite:send { setup }                        (User object A)
-  -> decode, check the setup fits its mode      E: ParseError -> escape
+  -> decode, check the setup fits its mode      E: ParseError -> escape (a bad setup counts as a bad message)
+  -> clear a stale claim                        R: UserStorage, Clock
   -> require status idle                        E: StatusConflict -> escape
-  -> store the invite with no invitee, status inviting   R: UserStorage, Clock, Random
-  -> set the alarm for 10 min                   R: Alarm
+  -> set the deadline and the alarm for 10 min  R: UserStorage, Alarm, Clock
+  -> store the invite with no invitee, status inviting   R: UserStorage, Random
   -> send lobby:status with inviteOut           R: Sockets
 
 -> POST /api/invites/open { from, inviteId }    (Worker)
@@ -419,12 +423,17 @@ Failure handling:
   -> User(from).openInvite(inviteId, opener)    R: UserNs      E: InviteClosed -> escape 404 { error: "InviteClosed", reason }
                                                                E: InvalidTarget -> escape 400
                                                                E: InviteTaken -> escape 409
-                                                               E: RpcFailed -> retry x2, then escape 503
+                                                               E: RpcFailed for the call to A -> retry x2, then escape 503
+                                                               E: RpcFailed that A reports about B -> escape 503 (A expired the invite already)
   -> 204
 
 -> openInvite(inviteId, opener)                 (User object A)
+  -> load A's own card                          R: Profiles   E: D1Failed -> retry x1, then die
+  -> clear a stale claim                        R: UserStorage, Clock
   -> find the invite, require it pending        E: InviteClosed expired -> escape (an unknown or pruned inviteId, or a from with no such invite)
                                                 E: InviteClosed with the reason it closed with -> escape
+                                                E: InviteClosed expired -> escape, and expire the invite first, when expiresAt has passed and the alarm has not fired yet
+                                                E: InviteTaken -> escape, when the invite was accepted already
   -> require that the opener is not A           E: InvalidTarget -> escape
   -> require no other invitee                   E: InviteTaken -> escape
   -> if there is no invitee yet                 R: UserStorage, Clock, Alarm
@@ -434,31 +443,63 @@ Failure handling:
   -> send lobby:status with inviteOut.to = B    R: Sockets
 
 -> deliverInvite(invite)                        (User object B)
+  -> clear a stale claim                        R: UserStorage, Clock
   -> if B already holds this invite, return
-  -> require status idle or invited             E: Busy -> escape
+  -> require status idle or invited             E: Busy -> escape (queued, inviting, accepting and in_match are all Busy)
   -> store the invite, status invited           R: UserStorage
   -> send invite:received                       R: Sockets
+  -> send lobby:status                          R: Sockets
 
 -> invite:accept { inviteId }                   (User object B)
-  -> require the invite in B's list             E: InviteClosed -> escape
-  -> write status accepting                     R: UserStorage
-  -> UserA.acceptInvite(inviteId, B)            R: UserNs   E: InviteClosed -> set B idle, escape
-                                                            E: RpcFailed -> retry x2, then set B idle and escape
-  -> write status in_match
-  -> UserX.declineInvite(inviteId, B, accepted_elsewhere) for each other invite   R: UserNs   E: RpcFailed -> retry x2, then leave that invite to expire
-  -> send match:found
+  -> clear a stale claim                        R: UserStorage, Clock
+  -> require the invite in B's list             E: InviteClosed expired -> escape (the sender gets invite:closed)
+  -> transition(acceptInvite)                   E: StatusConflict -> escape
+  -> write status accepting, with the inviteId, the inviter and retryAt = now + 10 s   R: UserStorage, Clock
+  -> set the alarm                              R: Alarm
+  -> ask A until it answers (the alarm asks again at retryAt)
+    -> UserA.acceptInvite(inviteId, B)          R: UserNs   E: RpcFailed -> retry x2, then keep accepting, move retryAt, escape with an error message
+                                                            E: InviteClosed -> leave accepting (below)
+    -> on { roomId, opponent }, if B is still accepting this invite
+      -> write status in_match, with the roomId and A's card as the opponent   R: UserStorage
+      -> empty invitesIn, keeping the other invites to decline   R: UserStorage
+      -> set the alarm                          R: Alarm
+      -> send match:found                       R: Sockets
+      -> send lobby:status                      R: Sockets
+      -> UserX.declineInvite(inviteId, B, accepted_elsewhere) for each other invite   R: UserNs   E: RpcFailed -> retry x2, then leave that invite to expire
+    -> on InviteClosed, if B is still accepting this invite
+      -> drop the invite, status invited while B holds another invite, idle if none   R: UserStorage
+      -> send invite:closed                     R: Sockets  (nothing is sent if closeInvite did it first)
+      -> send lobby:status                      R: Sockets
 
--> acceptInvite(inviteId, B)                    (User object A)
-  -> require invite pending and A inviting      E: InviteClosed -> escape
-  -> require B is the invitee                   E: InviteClosed -> escape
-  -> write invite accepted, status in_match
-  -> Room.init(setup, seats, firstSeat)         R: RoomNs, Random   E: RpcFailed -> retry x2, then set A idle and escape InviteClosed
-  -> send match:found to A, return the roomId
+-> acceptInvite(inviteId, B)                    (User object A, one call at a time)
+  -> load A's own card                          R: Profiles   E: D1Failed -> retry x1, then die
+  -> clear a stale claim                        R: UserStorage, Clock
+  -> find the invite
+    -> if it is accepted for B                  (a repeat)
+      -> if A is in that room, answer { roomId, opponent: A's card }
+      -> if A is still inviting for it (a crash before the room was confirmed)
+        -> Room.init(same arguments)            R: RoomNs   E: RpcFailed -> retry x2, then write invite cancelled, set A idle, escape InviteClosed cancelled
+        -> write status in_match                R: UserStorage
+        -> send match:found to A                R: Sockets
+        -> answer the room
+      -> otherwise                              E: InviteClosed -> escape (A left the room, or B is not the invitee)
+    -> otherwise require invite pending         E: InviteClosed -> escape (expiresAt passed: expire it first, InviteClosed expired)
+  -> require B is the invitee and A inviting    E: InviteClosed -> escape
+  -> newRoomId, firstSeat                       R: Random
+  -> write invite accepted with the room and firstSeat   R: UserStorage
+  -> clear the invite's deadline                R: Alarm
+  -> Room.init(roomId, setup, seats, firstSeat) R: RoomNs   E: RpcFailed -> retry x2, then write invite cancelled, set A idle, tell A's tabs, escape InviteClosed cancelled
+  -> write status in_match with B's card as the opponent   R: UserStorage
+  -> send match:found to A                      R: Sockets
+  -> send lobby:status                          R: Sockets
+  -> answer { roomId, opponent: A's card }
 ```
 
-A creates an invite only from `idle`, and every invite A sent stays under A's User object. A second `invite:send` while A is `inviting` fails with `StatusConflict`, so A has one open link at a time.
+The row is what the outcomes race on, so `acceptInvite` writes it accepted before anything else. A's own status becomes `in_match` only after `Room.init` succeeded, so a lobby tab that connects while the room starts never hears of a room that may not exist. A cancel, an expiry or a decline that arrives meanwhile finds the row accepted: it does nothing and sends nothing, because an accepted invite has no close reason. A second `acceptInvite` that arrives while the first waits queues behind it and sees how it ended. An invitee who asks again after A left the room gets `InviteClosed`, so a late retry never puts B into a finished room. Those answers say `expired`: B only needs to hear that the invite is over. When `Room.init` fails for good, A cancels the invite, but the failed answers do not prove the room does not exist: a Room that was created whose reply was lost lingers until the Room's start deadline (Phase 5) ends it.
 
-A link that nobody opens expires after 10 minutes. After someone opens it, the invite has 60 seconds for that player to answer. Both are deadlines on A's alarm, and the second replaces the first. If the link is unknown, expired, closed or cancelled, opening it answers 404 with the reason (`expired` for an unknown or pruned invite), and the client shows "This invite is no longer open". If the opener is busy, the answer is 404 with the reason `busy`, and the client tells the opener to finish their match or leave the queue first. If A's call to the opener's User object still fails after the retries, A expires the invite and the answer is 503.
+A creates an invite only from `idle`, and every invite A sent stays under A's User object. The invite's deadline is written before the invite, so an invite that a crash left half written still expires. A second `invite:send` while A is `inviting` fails with `StatusConflict`, so A has one open link at a time.
+
+A link that nobody opens expires after 10 minutes. After someone opens it, the invite has 60 seconds for that player to answer. Both are deadlines on A's alarm, and the second replaces the first. If the link is unknown, expired, closed or cancelled, opening it answers 404 with the reason (`expired` for an unknown or pruned invite), and the client shows "This invite is no longer open". If the opener is busy, the answer is 404 with the reason `busy`, and the client tells the opener to finish their match or leave the queue first. If A's call to the opener's User object still fails after the retries, A expires the invite and answers `RpcFailed` naming the opener. The Worker does not retry that one, because A's call to the opener is what failed and the invite is closed now, and the answer is 503. The Worker retries only a failure of its own call to A.
 
 An invite goes to the first player who opens the link. A second player gets `InviteTaken` and the client shows "This invite was opened by someone else". The same player who opens the link twice, for example by reloading, runs `deliverInvite` again. B returns early if it already holds the invite, so B never gets two `invite:received`, and a repeat after a crash between "store the invitee" and "deliver" finishes the delivery.
 
@@ -466,39 +507,56 @@ Cancel and expiry:
 
 ```
 -> invite:cancel { inviteId }                   (User object A)
-  -> require the invite pending                 E: InviteClosed -> escape
+  -> clear a stale claim                        R: UserStorage, Clock
+  -> require the invite pending                 E: InviteClosed -> escape (the sender gets invite:closed with the reason)
+                                                E: InviteTaken -> escape, and nothing is sent: the invite is accepted, and the sender has match:found
   -> write invite cancelled, status idle        R: UserStorage
   -> clear the invite's deadline                R: Alarm
   -> if the invite has an invitee
     -> UserB.closeInvite(inviteId, cancelled)   R: UserNs   E: RpcFailed -> retry x2, then leave B's copy to fail on accept with InviteClosed
   -> send invite:closed to A                    R: Sockets
+  -> send lobby:status                          R: Sockets
 
--> alarm()                                      (User object A)
-  -> read the deadline list                     R: UserStorage, Clock
-  -> for each deadline at or before now whose invite is still pending and has that expiresAt
+-> alarm()                                      (User object A or B)
+  -> read the invites                           R: UserStorage, Clock
+  -> for each pending invite whose expiresAt is at or before now (whichever deadline fired)
     -> write invite expired, status idle
     -> if the invite has an invitee
       -> UserB.closeInvite(inviteId, expired)   R: UserNs   E: RpcFailed -> retry x2, then leave B's copy to fail on accept with InviteClosed
     -> send invite:closed to A                  R: Sockets
-  -> set the alarm to the next deadline, if there is one
+  -> for each pending invite that is not due, write its deadline again   R: UserStorage   (repairs one that a crash left stale)
+  -> clear the deadlines at or before now that are left   R: UserStorage   (their invites closed)
+  -> expireStaleClaim                           R: UserStorage, Clock
+  -> if B is accepting and retryAt has come
+    -> ask A again, as in invite:accept         R: UserNs   E: RpcFailed -> log (retryAt moved, the next alarm asks again)
+  -> set the alarm to the earliest of the invite deadlines, the claim deadline and retryAt, or remove it   R: Alarm
 
 -> closeInvite(inviteId, reason)                (User object B)
+  -> clear a stale claim                        R: UserStorage, Clock
   -> if B does not hold the invite, return
-  -> remove it from B's list, set B idle if no invites remain and B is not accepting   R: UserStorage
+  -> remove it from B's list                    R: UserStorage
+  -> if B is accepting this invite, set B invited while it holds another invite, idle if none (A answers InviteClosed anyway)
+  -> if B is not accepting this invite, set B idle if no invites remain and B is invited
   -> send invite:closed to B                    R: Sockets
+  -> send lobby:status                          R: Sockets
 ```
 
-A cancel before anyone opens the link has no invitee, so nobody else is told. A deadline that the open step replaced, or whose invite already closed, does nothing. `closeInvite` is safe to repeat. `closeInvite` is how B learns that A closed the invite. The `busy` cancel in `openInvite` skips `closeInvite`, because the busy user never held the invite. An expire after a failed delivery runs the same steps as the alarm, `closeInvite` included.
+A cancel before anyone opens the link has no invitee, so nobody else is told. The alarm goes by the invite, not by the deadline that fired: a deadline whose invite closed does nothing, and a pending invite past its `expiresAt` expires whichever deadline is left, so a crash between the open step's two writes cannot strand an invite. The open step writes the deadline before the row, as `invite:send` does. `closeInvite` is safe to repeat. `closeInvite` is how B learns that A closed the invite. The `busy` cancel in `openInvite` skips `closeInvite`, because the busy user never held the invite. An expire after a failed delivery runs the same steps as the alarm, `closeInvite` included.
+
+The first outcome to reach A's object wins, and the invite's row is what they race on: every close writes the row first and does nothing when the row is not `pending`. An accept or an open that arrives after `expiresAt` expires the invite first, even when the alarm has not fired yet, so it always loses. An accept that finds the invite expired, and an accept for a copy that `closeInvite` already removed, both end with `invite:closed` and the reason `expired` for B. Closed invites stay in `invitesOut` for an hour after their `expiresAt`, and are dropped the next time the list is written. A copy in `invitesIn` that nobody answered is dropped the same way.
 
 Decline:
 
 ```
 -> invite:decline { inviteId }                  (User object B)
-  -> require the invite in B's list             E: InviteClosed -> escape
-  -> remove it from B's list, set B idle if no invites remain   R: UserStorage
+  -> clear a stale claim                        R: UserStorage, Clock
+  -> require the invite in B's list             E: InviteClosed -> escape (the sender gets invite:closed with expired)
+  -> refuse the invite B is accepting           E: StatusConflict -> escape
+  -> remove it from B's list, set B idle if no invites remain and B is invited   R: UserStorage
   -> UserA.declineInvite(inviteId, B, declined) R: UserNs   E: RpcFailed -> retry x2, then leave A's invite to expire
 
 -> declineInvite(inviteId, B, reason)           (User object A)
+  -> clear a stale claim                        R: UserStorage, Clock
   -> if the invite is not pending, or B is not its invitee, do nothing
   -> close the invite with the reason, set A idle   R: UserStorage
   -> send invite:closed                         R: Sockets
@@ -650,6 +708,8 @@ The client draws the clock from `turnDeadline` and the gap between `serverNow` a
 
 The full list of deadlines is in [Timers](system-reference.md#timers).
 
+The User object has one alarm too. It keeps its invite deadlines in the `deadlines` list and always sets the alarm to the earliest of them, the stale-claim deadline (`claimedAt` and 30 seconds) and the accept retry (`retryAt`, while the user is `accepting`). Before it acts, it checks each invite deadline against the saved invite, as the Room does, and a late or repeated alarm does nothing. [Invite a friend](#invite-a-friend) has the `alarm()` steps.
+
 ### End the match and offer a rematch
 
 ```mermaid
@@ -716,27 +776,28 @@ An empty result shows the history screen's empty state.
 
 The flows above each say how a step fails. This table collects the decisions in one place.
 
-| Error                                   | Where       | What happens                                                                                                                                                                        |
-| --------------------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `IllegalTurn`, `IllegalDam`, `StaleSeq` | Room        | Escape. Only the sender gets `game:rejected`, and nothing changes. The client plays the invalid-move sound and keeps the path.                                                      |
-| `StatusConflict`, `InviteClosed`        | User object | Escape. The sender gets `error` or `invite:closed`. Opening a closed link answers 404.                                                                                              |
-| `InvalidTarget`, `InviteTaken`          | User object | Escape. The opener's request fails: `InvalidTarget` answers 400 and `InviteTaken` answers 409.                                                                                      |
-| `ParseError` on a client message        | Any socket  | Escape. The message is rejected, and the sender gets an `error` message with `tag: "ParseError"`. After 10 bad messages in one minute, the socket closes with code 1008.            |
-| `OAuthFailed`                           | Worker      | Escape to the landing page with a plain message                                                                                                                                     |
-| `RateLimited`                           | Worker      | Escape. `start` answers 429, and `callback` redirects to the landing page with `rate_limited`.                                                                                      |
-| `RateLimitError`                        | Worker      | The Worker logs it and the request goes on, so a broken limiter never blocks sign-in.                                                                                               |
-| `ProviderUnavailable`                   | Worker      | Retry twice with 200 ms between tries, then escape with "Try again"                                                                                                                 |
-| `RpcFailed` copying the profile         | Worker      | Retry twice with 100 ms between tries, then log it. The sign-in finishes, and the User object loads the profile from D1 when it has none.                                           |
-| `RpcFailed`                             | Any object  | Retry twice with 100 ms between tries, then the escape that the flow names                                                                                                          |
-| `D1Failed` during a request             | Worker      | Retry once, then escape 503. The sign-in callback retries twice.                                                                                                                    |
-| `D1Failed` extending a session          | Worker      | Escape. The failure is logged and the session stays valid on its old expiry. The next request tries again.                                                                          |
-| `D1Failed` in the daily session cleanup | Worker cron | Escape. The failure is logged, and the next day's run deletes the rows.                                                                                                             |
-| `D1Failed` in the history write         | Room        | Escape to the outbox. The alarm retries with a backoff of up to 1 hour.                                                                                                             |
-| `D1Failed` loading a profile            | Room        | Retry once, then close that socket with code 1011. The client reconnects and gets a snapshot.                                                                                       |
-| `D1Failed` loading the card for `claim` | User object | Retry once, then die. The Matchmaker sees `RpcFailed`, retries twice, and drops the user, who stays `queued` and can leave.                                                         |
-| `StorageFailed`                         | Any object  | Die. The object may keep running. On a socket message, the Room closes the sender's socket with code 1011, as it does for any bug there. The client reconnects and gets a snapshot. |
-| The engine throws                       | Room        | Die. The engine returns rule errors as values, so a throw is a bug.                                                                                                                 |
-| `ParseError` on our own stored data     | Any         | Die                                                                                                                                                                                 |
+| Error                                    | Where       | What happens                                                                                                                                                                                                       |
+| ---------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `IllegalTurn`, `IllegalDam`, `StaleSeq`  | Room        | Escape. Only the sender gets `game:rejected`, and nothing changes. The client plays the invalid-move sound and keeps the path.                                                                                     |
+| `StatusConflict`, `InviteClosed`         | User object | Escape. The sender gets `error` or `invite:closed`. Opening a closed link answers 404.                                                                                                                             |
+| `InvalidTarget`, `InviteTaken`           | User object | Escape. The opener's request fails: `InvalidTarget` answers 400 and `InviteTaken` answers 409.                                                                                                                     |
+| `ParseError` on a client message         | Any socket  | Escape. The message is rejected, and the sender gets an `error` message with `tag: "ParseError"`. After 10 bad messages in one minute, the socket closes with code 1008.                                           |
+| `OAuthFailed`                            | Worker      | Escape to the landing page with a plain message                                                                                                                                                                    |
+| `RateLimited`                            | Worker      | Escape. `start` answers 429, and `callback` redirects to the landing page with `rate_limited`.                                                                                                                     |
+| `RateLimitError`                         | Worker      | The Worker logs it and the request goes on, so a broken limiter never blocks sign-in.                                                                                                                              |
+| `ProviderUnavailable`                    | Worker      | Retry twice with 200 ms between tries, then escape with "Try again"                                                                                                                                                |
+| `RpcFailed` copying the profile          | Worker      | Retry twice with 100 ms between tries, then log it. The sign-in finishes, and the User object loads the profile from D1 when it has none.                                                                          |
+| `RpcFailed`                              | Any object  | Retry twice with 100 ms between tries, then the escape that the flow names. The Worker's open-invite call retries only its own call to the inviter: a failure the inviter reports about the opener is 503 at once. |
+| `RpcFailed` asking the inviter to accept | User object | Retry twice, then stay `accepting` and ask again from the alarm every 10 seconds until the inviter answers. The tab gets an `error` message.                                                                       |
+| `D1Failed` during a request              | Worker      | Retry once, then escape 503. The sign-in callback retries twice.                                                                                                                                                   |
+| `D1Failed` extending a session           | Worker      | Escape. The failure is logged and the session stays valid on its old expiry. The next request tries again.                                                                                                         |
+| `D1Failed` in the daily session cleanup  | Worker cron | Escape. The failure is logged, and the next day's run deletes the rows.                                                                                                                                            |
+| `D1Failed` in the history write          | Room        | Escape to the outbox. The alarm retries with a backoff of up to 1 hour.                                                                                                                                            |
+| `D1Failed` loading a profile             | Room        | Retry once, then close that socket with code 1011. The client reconnects and gets a snapshot.                                                                                                                      |
+| `D1Failed` loading the card for `claim`  | User object | Retry once, then die. The Matchmaker sees `RpcFailed`, retries twice, and drops the user, who stays `queued` and can leave.                                                                                        |
+| `StorageFailed`                          | Any object  | Die. The object may keep running. On a socket message, the Room closes the sender's socket with code 1011, as it does for any bug there. The client reconnects and gets a snapshot.                                |
+| The engine throws                        | Room        | Die. The engine returns rule errors as values, so a throw is a bug.                                                                                                                                                |
+| `ParseError` on our own stored data      | Any         | Die                                                                                                                                                                                                                |
 
 Every call that is retried must be safe to receive twice. `join`, `leave`, `claim`, `unclaim`, `notifyMatch`, `init`, `release`, `moveRoom`, `openInvite`, `deliverInvite`, `declineInvite`, `closeInvite` and `acceptInvite` all check the ids they get, and they give the same answer to a repeat.
 

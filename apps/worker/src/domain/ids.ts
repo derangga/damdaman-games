@@ -1,4 +1,4 @@
-import { RoomId, SessionToken, UserId } from "@damdaman/protocol"
+import { InviteId, RoomId, SessionToken, UserId } from "@damdaman/protocol"
 import { Effect } from "effect"
 import { Digest, SecureRandom } from "effect/crypto"
 import * as Base64Url from "effect/encoding/Base64Url"
@@ -32,6 +32,19 @@ export const newUserId = Effect.gen(function* () {
 export const newRoomId = Effect.gen(function* () {
 	const random = yield* SecureRandom.SecureRandom
 	return RoomId.make(`rm_${base32(yield* random.randomBytes(16))}`)
+})
+
+/** `iv_` and 16 random bytes: an invite link's id. */
+export const newInviteId = Effect.gen(function* () {
+	const random = yield* SecureRandom.SecureRandom
+	return InviteId.make(`iv_${base32(yield* random.randomBytes(16))}`)
+})
+
+/** Draws the seat that moves first. */
+export const randomSeat = Effect.gen(function* () {
+	const random = yield* SecureRandom.SecureRandom
+	const [byte] = yield* random.randomBytes(1)
+	return (byte ?? 0) % 2 === 0 ? ("A" as const) : ("B" as const)
 })
 
 /** 32 random bytes in base64url. The cookie holds this; D1 holds only its hash. */

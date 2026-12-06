@@ -1,8 +1,16 @@
-import type { PlayerCard, RoomId, UserId } from "@damdaman/protocol"
+import type {
+	InviteClosedReason,
+	InviteId,
+	InviteIn,
+	PlayerCard,
+	RoomId,
+	UserId,
+} from "@damdaman/protocol"
 import { Context } from "effect"
 import type { Effect } from "effect"
 import type * as HttpServerRequest from "effect/http/HttpServerRequest"
 import type * as HttpServerResponse from "effect/http/HttpServerResponse"
+import type { Busy, InvalidTarget, InviteClosed, InviteTaken } from "../domain/invite.ts"
 import type { MmKey } from "../domain/matchmaker-key.ts"
 import type { StatusConflict } from "../domain/user-status.ts"
 import type { Profile } from "./profiles.ts"
@@ -45,5 +53,45 @@ export class UserNs extends Context.Service<
 		readonly release: (userId: UserId, roomId: RoomId) => Effect.Effect<void, RpcFailed>
 		/** The profile the sign-in copies from D1. */
 		readonly setProfile: (userId: UserId, profile: Profile) => Effect.Effect<void, RpcFailed>
+		/**
+		 * The inviter `userId`'s object takes `opener` as the invitee of the invite link, and delivers the invite. The Worker calls it.
+		 * `InviteClosed`: the invite is not open (`busy` when the opener could not take it). `InvalidTarget`: the opener is the
+		 * inviter. `InviteTaken`: someone else opened the link.
+		 */
+		readonly openInvite: (
+			userId: UserId,
+			inviteId: InviteId,
+			opener: PlayerCard,
+		) => Effect.Effect<void, RpcFailed | InviteClosed | InvalidTarget | InviteTaken>
+		/** The invitee `userId` keeps the invite and goes `invited`. `Busy` when the user is not `idle` or `invited`. */
+		readonly deliverInvite: (
+			userId: UserId,
+			invite: InviteIn,
+		) => Effect.Effect<void, RpcFailed | Busy>
+		/**
+		 * The inviter `userId`'s object accepts for the invitee `inviteeId` and starts the room. The answer is the room and the
+		 * inviter's own card. `InviteClosed`: the invite closed first.
+		 */
+		readonly acceptInvite: (
+			userId: UserId,
+			inviteId: InviteId,
+			inviteeId: UserId,
+		) => Effect.Effect<
+			{ readonly roomId: RoomId; readonly opponent: PlayerCard },
+			RpcFailed | InviteClosed
+		>
+		/** The inviter `userId`'s object closes the invite if `inviteeId` is its invitee and it is pending. Does nothing otherwise. */
+		readonly declineInvite: (
+			userId: UserId,
+			inviteId: InviteId,
+			inviteeId: UserId,
+			reason: InviteClosedReason,
+		) => Effect.Effect<void, RpcFailed>
+		/** The invitee `userId` drops its copy of the invite, which the inviter closed. */
+		readonly closeInvite: (
+			userId: UserId,
+			inviteId: InviteId,
+			reason: InviteClosedReason,
+		) => Effect.Effect<void, RpcFailed>
 	}
 >()("UserNs") {}

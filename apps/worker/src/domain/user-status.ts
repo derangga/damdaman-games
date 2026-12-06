@@ -29,6 +29,8 @@ export const ARROWS = {
 	acceptInvite: { from: ["invited"], to: "accepting" },
 	inviterConfirms: { from: ["accepting"], to: "in_match" },
 	inviteGone: { from: ["accepting"], to: "idle" },
+	// The inviter answered `InviteClosed` (or `closeInvite` said so), and the user holds another invite. A failed call does not come here: the user stays `accepting`.
+	inviteGoneKeep: { from: ["accepting"], to: "invited" },
 	release: { from: ["in_match"], to: "idle" },
 } satisfies Record<string, Arrow>
 

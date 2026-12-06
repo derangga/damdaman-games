@@ -239,6 +239,22 @@ describe("a claim that no notifyMatch follows", () => {
 		expect(again.h.kv.map.get("status")).toEqual({ status: "idle" })
 	})
 
+	test("every call that reads the status sees the expiry first: notifyMatch, release, moveRoom and unclaim find idle", async () => {
+		const { h, user } = await started([status("queued", { queue })])
+		await user.claim(roomId)
+		await h.clock.advance(staleAfter + 1000)
+		await user.notifyMatch(roomId, budiCard)
+		expect(h.kv.map.get("status")).toEqual({ status: "idle" })
+
+		const other = await started([status("queued", { queue })])
+		await other.user.claim(roomId)
+		await other.h.clock.advance(staleAfter + 1000)
+		await other.user.moveRoom(roomId, otherRoom)
+		await other.user.unclaim(roomId)
+		await other.user.release(roomId)
+		expect(other.h.kv.map.get("status")).toEqual({ status: "idle" })
+	})
+
 	test("a match that notifyMatch announced never goes stale", async () => {
 		const { h, user } = await started([status("queued", { queue })])
 		await user.claim(roomId)
@@ -485,7 +501,7 @@ describe("lobby messages", () => {
 		const { user } = await started()
 		const a = await user.connect()
 		for (let i = 0; i < MAX_BAD_MESSAGES; i++) {
-			await user.send(a, client["invite:cancel"].make({ inviteId }))
+			await user.send(a, client["room:sync"].make({}))
 		}
 		expect(messages(a).at(-1)).toEqual(
 			server.error.make({ tag: "Unhandled", message: "The lobby does not handle this message" }),

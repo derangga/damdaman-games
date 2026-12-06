@@ -70,6 +70,11 @@ export const scriptedUserNs = (
 		moveRoom: () => never,
 		release: (userId, roomId) => Effect.sync(() => record("release", userId, roomId)),
 		setProfile: () => never,
+		openInvite: () => never,
+		deliverInvite: () => never,
+		acceptInvite: () => never,
+		declineInvite: () => never,
+		closeInvite: () => never,
 	})
 	return {
 		calls,
@@ -174,6 +179,11 @@ export const world = (options: { roomFailures?: number } = {}) => {
 		moveRoom: () => never,
 		release: (userId, roomId) => Effect.promise(() => who(userId).user.release(roomId)),
 		setProfile: () => never,
+		openInvite: () => never,
+		deliverInvite: () => never,
+		acceptInvite: () => never,
+		declineInvite: () => never,
+		closeInvite: () => never,
 	})
 	const player = async (userId: UserId, name: string) => {
 		const h = userHarness({

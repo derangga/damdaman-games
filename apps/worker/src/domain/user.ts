@@ -1,107 +1,53 @@
 import { ClientMsg, ServerMsg } from "@damdaman/protocol"
-import type { PlayerCard, RoomId, UserId } from "@damdaman/protocol"
-import { Clock, Context, Effect, Layer, Match, Option, Predicate, Schema } from "effect"
+import type {
+	InviteClosedReason,
+	InviteId,
+	InviteIn,
+	PlayerCard,
+	RoomId,
+	UserId,
+} from "@damdaman/protocol"
+import { Clock, Context, Effect, Layer, Match, Option, Predicate, Schema, Semaphore } from "effect"
+import { SecureRandom } from "effect/crypto"
+import { Alarm } from "../services/alarm.ts"
 import { MatchmakerNs } from "../services/matchmaker-ns.ts"
-import { Profiles } from "../services/profiles.ts"
+import { cardOf, Profiles } from "../services/profiles.ts"
 import type { Profile } from "../services/profiles.ts"
+import { RoomNs } from "../services/room-ns.ts"
 import { retryRpc } from "../services/rpc-retry.ts"
 import { Sockets } from "../services/sockets.ts"
 import type { Socket } from "../services/sockets.ts"
+import { UserNs } from "../services/user-ns.ts"
 import { UserStorage } from "../services/user-storage.ts"
-import type { StoredStatus } from "../services/user-storage.ts"
 import { mmKey } from "./matchmaker-key.ts"
 import type { MmKey, MmParts } from "./matchmaker-key.ts"
 import { BAD_MESSAGE_WINDOW_MS, CLOSE, MAX_BAD_MESSAGES } from "./room.ts"
-import { clientStatus, StatusConflict, transition } from "./user-status.ts"
-
-/** What one User instance keeps in memory. Hibernation drops it, and the constructor builds it again. */
-type UserMemory = {
-	readonly userId: UserId
-	/** Times of the recent bad messages of a socket. Waking from hibernation resets the count. */
-	readonly badMessages: WeakMap<object, Array<number>>
-}
-
-/** Does the user hold this match? `moveRoom` and `release` name a room, and a user in another room is not theirs to change. */
-const inRoom = (current: StoredStatus, roomId: RoomId) =>
-	current.status === "in_match" && current.roomId === roomId
-
-/** The `queue` of a status, for a write that keeps it. */
-const keepQueue = (current: StoredStatus) =>
-	current.queue === undefined ? {} : { queue: current.queue }
-
-/** The user's own card, as the opponent sees it. A user in the queue has the lobby open, so they show as connected. */
-const cardOf = (memory: UserMemory, own: Profile): PlayerCard => ({
-	userId: memory.userId,
-	name: own.name,
-	avatarUrl: own.avatarUrl,
-	connected: true,
-})
-
-/** `lobby:status` as the user's storage says now. `accepting` shows as `invited`. */
-const lobbyStatus = Effect.fn("user.lobbyStatus")(function* () {
-	const storage = yield* UserStorage
-	const { status } = yield* storage.status
-	const invitesIn = yield* storage.invitesIn
-	const invitesOut = yield* storage.invitesOut
-	const open = invitesOut.find((invite) => invite.status === "pending")
-	return ServerMsg.cases["lobby:status"].make({
-		status: clientStatus(status),
-		invitesIn,
-		inviteOut:
-			open === undefined
-				? null
-				: { inviteId: open.inviteId, to: open.to, setup: open.setup, expiresAt: open.expiresAt },
-	})
-})
-
-/** Every lobby socket of the user gets the message: one for each open tab. */
-const broadcast = Effect.fn("user.broadcast")(function* (msg: ServerMsg) {
-	const sockets = yield* Sockets
-	yield* Effect.forEach(yield* sockets.all, (socket) => sockets.send(socket, msg))
-})
-
-const pushStatus = Effect.fn("user.pushStatus")(function* () {
-	yield* broadcast(yield* lobbyStatus())
-})
-
-/** A claim that no `notifyMatch` follows is stale after this long, and expires at the next event after it. The Room's own start deadline takes over from `notifyMatch`. */
-const CLAIM_TTL_MS = 30_000
-
-/**
- * A user who is `in_match` with no saved opponent, more than 30 seconds after the claim, holds a room that never
- * started: the claim's answer was lost, an `unclaim` or `release` failed, or the Matchmaker went away before
- * `notifyMatch`. The user goes to `idle` and every tab is told. It is lazy: it runs at the next lobby connect, lobby
- * message or claim after the 30 seconds, and sets no alarm. #44 adds the User alarm and puts the claim deadline on it.
- */
-const expireStaleClaim = Effect.fn("user.expireStaleClaim")(
-	function* () {
-		const storage = yield* UserStorage
-		const current = yield* storage.status
-		if (
-			current.status !== "in_match" ||
-			current.opponent !== undefined ||
-			current.claimedAt === undefined
-		) {
-			return
-		}
-		const now = yield* Clock.currentTimeMillis
-		if (now - current.claimedAt <= CLAIM_TTL_MS) {
-			return
-		}
-		yield* storage.setStatus({
-			status: yield* Effect.fromResult(transition(current.status, "release")),
-		})
-		yield* pushStatus()
-	},
-	(effect) =>
-		effect.pipe(
-			Effect.catchTags({
-				// The status was just `in_match`, and the table has that arrow.
-				StatusConflict: Effect.die,
-				StorageFailed: Effect.die,
-			}),
-		),
-)
+import {
+	acceptInvite,
+	acceptReceived,
+	alarm,
+	cancelSent,
+	closeInvite,
+	declineInvite,
+	declineReceived,
+	declineTo,
+	deliverInvite,
+	openInvite,
+	sendInvite,
+} from "./user-invites.ts"
+import {
+	broadcast,
+	currentStatus,
+	errorReply,
+	inRoom,
+	keepQueue,
+	lobbyStatus,
+	profile,
+	pushStatus,
+	rearm,
+} from "./user-lobby.ts"
+import type { UserMemory } from "./user-lobby.ts"
+import { StatusConflict, transition } from "./user-status.ts"
 
 /**
  * The lobby socket's upgrade, forwarded by the Worker. Any number of tabs can connect. Each one is told the status
@@ -109,7 +55,8 @@ const expireStaleClaim = Effect.fn("user.expireStaleClaim")(
  */
 const connect = Effect.fn("user.connect")(
 	function* () {
-		yield* expireStaleClaim()
+		// The status the first message tells is the one after a stale claim expired.
+		yield* currentStatus()
 		const sockets = yield* Sockets
 		const { response, socket } = yield* sockets.upgrade(Option.none())
 		yield* sockets.send(socket, yield* lobbyStatus())
@@ -127,7 +74,7 @@ const connect = Effect.fn("user.connect")(
 const moveRoom = Effect.fn("user.moveRoom")(
 	function* (oldId: RoomId, newId: RoomId) {
 		const storage = yield* UserStorage
-		if (inRoom(yield* storage.status, oldId)) {
+		if (inRoom(yield* currentStatus(), oldId)) {
 			yield* storage.setStatus({ status: "in_match", roomId: newId })
 		}
 	},
@@ -138,7 +85,7 @@ const moveRoom = Effect.fn("user.moveRoom")(
 const release = Effect.fn("user.release")(
 	function* (roomId: RoomId) {
 		const storage = yield* UserStorage
-		const current = yield* storage.status
+		const current = yield* currentStatus()
 		if (!inRoom(current, roomId)) {
 			return
 		}
@@ -165,21 +112,6 @@ const setProfile = Effect.fn("user.setProfile")(
 	(effect) => effect.pipe(Effect.catchTag("StorageFailed", Effect.die)),
 )
 
-/** The stored profile. A user who has none (the sign-in call failed) loads it from D1 once and keeps it. */
-const profile = Effect.fn("user.profile")(
-	function* (memory: UserMemory) {
-		const storage = yield* UserStorage
-		const stored = yield* storage.profile
-		if (Option.isSome(stored)) {
-			return stored.value
-		}
-		const loaded = yield* Profiles.use((profiles) => profiles.load(memory.userId))
-		yield* storage.setProfile(loaded)
-		return loaded
-	},
-	(effect) => effect.pipe(Effect.catchTag("StorageFailed", Effect.die)),
-)
-
 /**
  * `claim(roomId)`: `queued` to `in_match`, and every tab gets `lobby:status`. The answer is the user's own card, which
  * the Matchmaker hands to the opponent. The same room again changes nothing, sends nothing, and answers with the card
@@ -188,10 +120,9 @@ const profile = Effect.fn("user.profile")(
 const claim = Effect.fn("user.claim")(
 	function* (memory: UserMemory, roomId: RoomId, key: MmKey) {
 		// The card comes first. Its D1 call can wait, and an event may change the status meanwhile.
-		const card = cardOf(memory, yield* profile(memory))
-		yield* expireStaleClaim()
+		const card = cardOf(memory.userId, yield* profile(memory))
 		const storage = yield* UserStorage
-		const current = yield* storage.status
+		const current = yield* currentStatus()
 		if (inRoom(current, roomId)) {
 			return card
 		}
@@ -206,6 +137,8 @@ const claim = Effect.fn("user.claim")(
 			claimedAt: yield* Clock.currentTimeMillis,
 			...keepQueue(current),
 		})
+		// The alarm expires the claim if no `notifyMatch` follows.
+		yield* rearm()
 		yield* pushStatus()
 		return card
 	},
@@ -223,7 +156,7 @@ const claim = Effect.fn("user.claim")(
 const unclaim = Effect.fn("user.unclaim")(
 	function* (roomId: RoomId) {
 		const storage = yield* UserStorage
-		const current = yield* storage.status
+		const current = yield* currentStatus()
 		if (!inRoom(current, roomId) || current.opponent !== undefined) {
 			return
 		}
@@ -248,7 +181,7 @@ const unclaim = Effect.fn("user.unclaim")(
 const notifyMatch = Effect.fn("user.notifyMatch")(
 	function* (roomId: RoomId, opponent: PlayerCard) {
 		const storage = yield* UserStorage
-		const current = yield* storage.status
+		const current = yield* currentStatus()
 		if (inRoom(current, roomId)) {
 			yield* storage.setStatus({ status: current.status, roomId, opponent })
 			yield* broadcast(ServerMsg.cases["match:found"].make({ roomId, opponent }))
@@ -283,8 +216,6 @@ const rejectBadMessage = Effect.fn("user.rejectBadMessage")(function* (
 
 const decodeClientMsg = Schema.decodeUnknownEffect(Schema.fromJsonString(ClientMsg))
 
-const errorReply = (tag: string, message: string) => ServerMsg.cases.error.make({ tag, message })
-
 /** A message that decodes but that no handler takes yet: the sender hears so, and nothing changes. */
 const UNHANDLED_REPLY = ServerMsg.cases.error.make({
 	tag: "Unhandled",
@@ -308,7 +239,7 @@ const refuse = (socket: Socket, error: StatusConflict) =>
 const backOut = Effect.fn("user.backOut")(
 	function* (queue: MmParts) {
 		const storage = yield* UserStorage
-		const current = yield* storage.status
+		const current = yield* currentStatus()
 		if (current.status !== "queued" || current.queue === undefined) {
 			return false
 		}
@@ -335,15 +266,21 @@ const backOut = Effect.fn("user.backOut")(
  * `queue:join { mode, preset }`: `idle` or `invited` to `queued`, then the Matchmaker adds the user. `queued` is the
  * in-between state ("Write the in-between state before you call another object"): a second `queue:join` that arrives
  * while the call waits sees it and is refused. A Matchmaker that never answers fails the call with `RpcFailed`,
- * after the user is back to `idle`.
- * shortcut: the invites a user in `invited` holds are not declined yet. `declineInvite` comes with #44.
+ * after the user is back to `idle`. A user in `invited` declines every invite they hold with the reason `declined`, after
+ * `queued` is written and before the Matchmaker is called: a decline that fails is logged, and that invite expires.
  */
 const joinQueue = Effect.fn("user.joinQueue")(
 	function* (queue: MmParts, memory: UserMemory) {
 		const storage = yield* UserStorage
-		const current = yield* storage.status
+		const current = yield* currentStatus()
 		const status = yield* Effect.fromResult(transition(current.status, "joinQueue"))
 		yield* storage.setStatus({ status, queue })
+		const invites = yield* storage.invitesIn
+		yield* storage.setInvitesIn([])
+		yield* Effect.forEach(invites, (invite) => declineTo(memory, invite, "declined"), {
+			concurrency: "unbounded",
+			discard: true,
+		})
 		const matchmakers = yield* MatchmakerNs
 		// The retry wraps the call alone: a retry of the whole body would find `queued` and refuse itself.
 		yield* matchmakers.join(mmKey(queue), memory.userId).pipe(retryRpc)
@@ -381,7 +318,7 @@ const dropFromQueue = Effect.fn("user.dropFromQueue")(
 const leaveQueue = Effect.fn("user.leaveQueue")(
 	function* (memory: UserMemory) {
 		const storage = yield* UserStorage
-		const current = yield* storage.status
+		const current = yield* currentStatus()
 		const status = yield* Effect.fromResult(transition(current.status, "leaveQueue"))
 		yield* storage.setStatus({ status })
 		if (current.queue !== undefined) {
@@ -398,11 +335,14 @@ const webSocketMessage = Effect.fn("user.webSocketMessage")(
 		// workerd hands over a text or a binary frame, and the schema parses the text.
 		const text = Predicate.isString(data) ? data : new TextDecoder().decode(data)
 		const msg = yield* decodeClientMsg(text)
-		yield* expireStaleClaim()
 		return yield* Match.value(msg).pipe(
 			Match.tag("queue:join", ({ mode, preset }) => joinQueue({ mode, preset }, memory)),
 			Match.tag("queue:leave", () => leaveQueue(memory)),
-			// The `invite:*` handlers come with their issue and route from here.
+			Match.tag("invite:send", ({ setup }) => sendInvite(setup)),
+			Match.tag("invite:cancel", ({ inviteId }) => cancelSent(inviteId)),
+			Match.tag("invite:accept", ({ inviteId }) => acceptReceived(memory, inviteId)),
+			Match.tag("invite:decline", ({ inviteId }) => declineReceived(memory, inviteId)),
+			// The room messages are the Room's: a lobby socket that sends one hears so.
 			Match.orElse(() => sockets.send(socket, UNHANDLED_REPLY)),
 		)
 	},
@@ -410,14 +350,27 @@ const webSocketMessage = Effect.fn("user.webSocketMessage")(
 		effect.pipe(
 			Effect.catchTags({
 				SchemaError: () => rejectBadMessage(memory, socket),
+				// A setup that does not fit its mode is as bad as one that does not decode.
+				BadSetup: () => rejectBadMessage(memory, socket),
 				StatusConflict: (error) => refuse(socket, error),
+				// The sender hears how the invite closed, as every tab of the user does.
+				InviteClosed: (error) =>
+					Sockets.use((sockets) =>
+						sockets.send(
+							socket,
+							ServerMsg.cases["invite:closed"].make({
+								inviteId: error.inviteId,
+								reason: error.reason,
+							}),
+						),
+					),
 				RpcFailed: (error) =>
 					Effect.logWarning("the lobby message failed", error).pipe(
 						Effect.andThen(
 							Sockets.use((sockets) =>
 								sockets.send(
 									socket,
-									errorReply("RpcFailed", "The queue is unavailable. Try again"),
+									errorReply("RpcFailed", "Another part of the game did not answer"),
 								),
 							),
 						),
@@ -438,8 +391,16 @@ const make = Effect.fn("user.make")(function* (options: { readonly userId: UserI
 		Context.add(Sockets, yield* Sockets),
 		Context.add(Profiles, yield* Profiles),
 		Context.add(MatchmakerNs, yield* MatchmakerNs),
+		Context.add(UserNs, yield* UserNs),
+		Context.add(RoomNs, yield* RoomNs),
+		Context.add(Alarm, yield* Alarm),
+		Context.add(SecureRandom.SecureRandom, yield* SecureRandom.SecureRandom),
 	)
-	const memory: UserMemory = { ...options, badMessages: new WeakMap() }
+	const memory: UserMemory = {
+		...options,
+		badMessages: new WeakMap(),
+		acceptLock: yield* Semaphore.make(1),
+	}
 	return {
 		claim: (roomId: RoomId, key: MmKey) =>
 			claim(memory, roomId, key).pipe(Effect.provideContext(services)),
@@ -450,6 +411,20 @@ const make = Effect.fn("user.make")(function* (options: { readonly userId: UserI
 			moveRoom(oldId, newId).pipe(Effect.provideContext(services)),
 		release: (roomId: RoomId) => release(roomId).pipe(Effect.provideContext(services)),
 		setProfile: (card: Profile) => setProfile(card).pipe(Effect.provideContext(services)),
+		openInvite: (inviteId: InviteId, opener: PlayerCard) =>
+			openInvite(memory, inviteId, opener).pipe(Effect.provideContext(services)),
+		deliverInvite: (invite: InviteIn) =>
+			deliverInvite(memory, invite).pipe(Effect.provideContext(services)),
+		acceptInvite: (inviteId: InviteId, inviteeId: UserId) =>
+			memory.acceptLock
+				.withPermit(acceptInvite(memory, inviteId, inviteeId))
+				.pipe(Effect.provideContext(services)),
+		declineInvite: (inviteId: InviteId, inviteeId: UserId, reason: InviteClosedReason) =>
+			declineInvite(inviteId, inviteeId, reason).pipe(Effect.provideContext(services)),
+		closeInvite: (inviteId: InviteId, reason: InviteClosedReason) =>
+			closeInvite(inviteId, reason).pipe(Effect.provideContext(services)),
+		/** The Durable Object's alarm: the invite deadlines and the stale claim. */
+		alarm: () => alarm(memory).pipe(Effect.provideContext(services)),
 		/** Not an RPC method: the invite handlers need the user's own card. */
 		profile: profile(memory).pipe(Effect.provideContext(services)),
 		fetch: connect().pipe(Effect.provideContext(services)),
@@ -460,7 +435,7 @@ const make = Effect.fn("user.make")(function* (options: { readonly userId: UserI
 	}
 })
 
-/** The User object's methods. `layerUser` builds them over UserStorage, Sockets, Profiles and MatchmakerNs. */
+/** The User object's methods. `layerUser` builds them over UserStorage, Sockets, Profiles, MatchmakerNs, UserNs, RoomNs, Alarm and SecureRandom. */
 export class UserMethods extends Context.Service<
 	UserMethods,
 	Effect.Success<ReturnType<typeof make>>

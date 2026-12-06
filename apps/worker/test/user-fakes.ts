@@ -1,17 +1,27 @@
 import { ClientMsg } from "@damdaman/protocol"
-import type { PlayerCard, RoomId, UserId } from "@damdaman/protocol"
-import { Effect, Layer, Schema } from "effect"
+import type {
+	InviteClosedReason,
+	InviteId,
+	InviteIn,
+	PlayerCard,
+	RoomId,
+	UserId,
+} from "@damdaman/protocol"
+import { Effect, Layer, Option, Schema } from "effect"
+import { SecureRandom } from "effect/crypto"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import { layerUser, UserMethods } from "../src/domain/user.ts"
 import { mmKey } from "../src/domain/matchmaker-key.ts"
 import type { MmKey } from "../src/domain/matchmaker-key.ts"
+import { Alarm } from "../src/services/alarm.ts"
 import { MatchmakerNs } from "../src/services/matchmaker-ns.ts"
 import type { Profile } from "../src/services/profiles.ts"
 import { RpcFailed } from "../src/services/room-ns.ts"
+import type { RoomNs } from "../src/services/room-ns.ts"
 import { UserNs } from "../src/services/user-ns.ts"
 import { layerKv } from "../src/services/user-storage.ts"
 import type { Kv, StoredValue } from "../src/services/user-storage.ts"
-import { alice, fakeSockets, memoryProfiles, testClock } from "./room-fakes.ts"
+import { alice, fakeRoomNs, fakeSockets, memoryProfiles, roomId, testClock } from "./room-fakes.ts"
 import type { FakeSocket } from "./room-fakes.ts"
 
 /** A Map as a key-value storage. A test keeps the Map to look inside. */
@@ -45,18 +55,29 @@ export const userHarness = (
 		profiles?: Readonly<Record<string, Profile>>
 		/** What the object calls to join and leave a queue. The default records the calls and answers. */
 		matchmaker?: Layer.Layer<MatchmakerNs>
+		/** What the object calls on other users. The default records the calls and answers. */
+		users?: Layer.Layer<UserNs>
+		/** What the object calls to start a room. The default records the calls and answers. */
+		rooms?: Layer.Layer<RoomNs>
+		/** Objects that talk to each other share one clock. */
+		clock?: ReturnType<typeof testClock>
 	} = {},
 ) => {
 	const userId = options.userId ?? alice
 	const kv = memoryKv(options.seed)
 	const sockets = fakeSockets()
 	const profiles = memoryProfiles(options.profiles ?? {})
-	const clock = testClock(1_700_000_000_000)
+	const clock = options.clock ?? testClock(1_700_000_000_000)
+	const alarm = fakeAlarm()
 	const services = Layer.mergeAll(
 		layerKv(kv),
 		sockets.layer,
 		profiles.layer,
+		alarm.layer,
+		SecureRandom.layerWebCrypto,
 		options.matchmaker ?? fakeMatchmakerNs().layer,
+		options.users ?? fakeUserNs().layer,
+		options.rooms ?? fakeRoomNs().layer,
 	)
 	const run = <A, E>(effect: Effect.Effect<A, E>) => clock.runtime.runPromise(effect)
 	const runExit = <A, E>(effect: Effect.Effect<A, E>) => clock.runtime.runPromiseExit(effect)
@@ -80,6 +101,22 @@ export const userHarness = (
 			setProfile: (profile: Profile) => run(user.setProfile(profile)),
 			profile: () => run(user.profile),
 			profileExit: () => runExit(user.profile),
+			openInvite: (inviteId: InviteId, opener: PlayerCard) =>
+				run(user.openInvite(inviteId, opener)),
+			openInviteExit: (inviteId: InviteId, opener: PlayerCard) =>
+				runExit(user.openInvite(inviteId, opener)),
+			deliverInvite: (invite: InviteIn) => run(user.deliverInvite(invite)),
+			deliverInviteExit: (invite: InviteIn) => runExit(user.deliverInvite(invite)),
+			acceptInvite: (inviteId: InviteId, inviteeId: UserId) =>
+				run(user.acceptInvite(inviteId, inviteeId)),
+			acceptInviteExit: (inviteId: InviteId, inviteeId: UserId) =>
+				runExit(user.acceptInvite(inviteId, inviteeId)),
+			declineInvite: (inviteId: InviteId, inviteeId: UserId, reason: InviteClosedReason) =>
+				run(user.declineInvite(inviteId, inviteeId, reason)),
+			closeInvite: (inviteId: InviteId, reason: InviteClosedReason) =>
+				run(user.closeInvite(inviteId, reason)),
+			/** The Durable Object's alarm, fired by hand. */
+			alarm: () => run(user.alarm()),
 			/** Sends a message encoded as the client would. */
 			send: (socket: FakeSocket, msg: ClientMsg) =>
 				run(user.webSocketMessage(socket, encodeClient(msg))),
@@ -88,7 +125,7 @@ export const userHarness = (
 				run(user.webSocketMessage(socket, frame)),
 		}
 	}
-	return { userId, kv, sockets, profiles, clock, build }
+	return { userId, kv, sockets, profiles, clock, alarm, build }
 }
 
 /** The card a user shows to an opponent in these tests. */
@@ -98,6 +135,19 @@ export const cardOf = (userId: UserId): PlayerCard => ({
 	avatarUrl: null,
 	connected: true,
 })
+
+/** `Alarm` that records each time it is set. A test fires the object's `alarm` by hand. */
+export const fakeAlarm = () => {
+	const sets: Array<Option.Option<number>> = []
+	const layer = Layer.succeed(Alarm, {
+		set: (at) =>
+			Effect.sync(() => {
+				sets.push(at)
+			}),
+	})
+	/** When the alarm is set to fire now, in epoch milliseconds. */
+	return { sets, layer, at: () => sets.at(-1) ?? Option.none<number>() }
+}
 
 /**
  * `MatchmakerNs` that records each call and answers. The first `failFirst` calls of either kind fail with `RpcFailed`.
@@ -148,6 +198,15 @@ export const fakeUserNs = (options: { failFirst?: number } = {}) => {
 		moveRoom: (userId, oldId, newId) => attempt("moveRoom", userId, [oldId, newId]),
 		release: (userId, roomId) => attempt("release", userId, [roomId]),
 		setProfile: (userId, profile) => attempt("setProfile", userId, [profile]),
+		openInvite: (userId, inviteId, opener) => attempt("openInvite", userId, [inviteId, opener]),
+		deliverInvite: (userId, invite) => attempt("deliverInvite", userId, [invite]),
+		acceptInvite: (userId, inviteId, inviteeId) =>
+			attempt("acceptInvite", userId, [inviteId, inviteeId]).pipe(
+				Effect.as({ roomId, opponent: cardOf(userId) }),
+			),
+		declineInvite: (userId, inviteId, inviteeId, reason) =>
+			attempt("declineInvite", userId, [inviteId, inviteeId, reason]),
+		closeInvite: (userId, inviteId, reason) => attempt("closeInvite", userId, [inviteId, reason]),
 	})
 	return { calls, headers, layer }
 }

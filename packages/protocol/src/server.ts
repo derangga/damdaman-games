@@ -29,6 +29,13 @@ export const InviteOut = Schema.Struct({
 })
 export type InviteOut = typeof InviteOut.Type
 
+/** The 404 body of `POST /api/invites/open`: the link is closed, and `reason` says why. */
+export const InviteClosedBody = Schema.Struct({
+	error: Schema.Literal("InviteClosed"),
+	reason: InviteClosedReason,
+})
+export type InviteClosedBody = typeof InviteClosedBody.Type
+
 /** Every message the server sends, on the lobby and the room socket. The tag is `_tag`. */
 export const ServerMsg = Schema.TaggedUnion({
 	// Lobby

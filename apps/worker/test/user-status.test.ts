@@ -27,6 +27,7 @@ const arrows: ReadonlyArray<readonly [InternalStatus, StatusEvent, InternalStatu
 	["invited", "acceptInvite", "accepting"],
 	["accepting", "inviterConfirms", "in_match"],
 	["accepting", "inviteGone", "idle"],
+	["accepting", "inviteGoneKeep", "invited"],
 	["in_match", "release", "idle"],
 	// The doc says an `invited` user "can hold several invites", so a second one is not a conflict.
 	["invited", "receiveInvite", "invited"],

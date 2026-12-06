@@ -37,8 +37,46 @@ export const roomNs = (rooms: Effect.Success<typeof Room>): RoomNs["Service"] =>
 			.pipe(Effect.mapError(rpcFailed(roomId))),
 })
 
-/** The User namespace as the Worker's routes and the Matchmaker use it. The User is addressed by name, and the name is the user id. */
-export const userNs = (users: Effect.Success<typeof User>): UserNs["Service"] => ({
+/** The error a User method may raise on purpose passes. Anything else is the platform's, and becomes `RpcFailed`. */
+const keepDomain =
+	<const Tag extends string>(userId: UserId, ...tags: ReadonlyArray<Tag>) =>
+	<E>(error: E): Extract<E, { readonly _tag: Tag }> | RpcFailed =>
+		isDomain(error, tags) ? error : rpcFailed(userId)(error)
+
+const isDomain = <E, Tag extends string>(
+	error: E,
+	tags: ReadonlyArray<Tag>,
+): error is Extract<E, { readonly _tag: Tag }> => tags.some((tag) => Predicate.isTagged(error, tag))
+
+/** A User stub: the RPC methods and `fetch`. */
+type UserStub = ReturnType<Effect.Success<typeof User>["getByName"]>
+
+/** The User namespace: the stubs of its objects, by user id. */
+export type UserBinding = { readonly getByName: (userId: UserId) => UserStub }
+
+/**
+ * The User namespace as the User object itself uses it, to call another user's object. `yield* User` inside `User.make`
+ * is a cycle, like the Matchmaker's. See `matchmakerBinding` for how this resolves and its limit.
+ * shortcut: the same internal `resolveDurableObjectNamespace` and `Cloudflare.makeRpcStub`, as pinned by alchemy
+ * 2.0.0-beta.88. Replace it when alchemy offers a binding that needs no layer.
+ */
+export const userBinding = Effect.gen(function* () {
+	const ns = yield* resolveDurableObjectNamespace<cf.DurableObjectNamespace>("User")
+	return {
+		getByName: (userId) => {
+			if (ns === undefined) {
+				throw new Error("The User can only be called at runtime")
+			}
+			return Cloudflare.makeRpcStub<UserStub>(ns.getByName(userId), {
+				traceContext: true,
+				renew: () => ns.getByName(userId),
+			})
+		},
+	} satisfies UserBinding
+})
+
+/** The User namespace as the Worker's routes and the other objects use it. The User is addressed by name, and the name is the user id. */
+export const userNs = (users: UserBinding): UserNs["Service"] => ({
 	fetch: (userId, request) =>
 		users
 			.getByName(userId)
@@ -78,6 +116,35 @@ export const userNs = (users: Effect.Success<typeof User>): UserNs["Service"] =>
 		users
 			.getByName(userId)
 			.setProfile(profile)
+			.pipe(Effect.mapError(rpcFailed(userId))),
+	openInvite: (userId, inviteId, opener) =>
+		users
+			.getByName(userId)
+			.openInvite(inviteId, opener)
+			.pipe(
+				Effect.mapError(
+					keepDomain(userId, "InviteClosed", "InvalidTarget", "InviteTaken", "RpcFailed"),
+				),
+			),
+	deliverInvite: (userId, invite) =>
+		users
+			.getByName(userId)
+			.deliverInvite(invite)
+			.pipe(Effect.mapError(keepDomain(userId, "Busy"))),
+	acceptInvite: (userId, inviteId, inviteeId) =>
+		users
+			.getByName(userId)
+			.acceptInvite(inviteId, inviteeId)
+			.pipe(Effect.mapError(keepDomain(userId, "InviteClosed", "RpcFailed"))),
+	declineInvite: (userId, inviteId, inviteeId, reason) =>
+		users
+			.getByName(userId)
+			.declineInvite(inviteId, inviteeId, reason)
+			.pipe(Effect.mapError(rpcFailed(userId))),
+	closeInvite: (userId, inviteId, reason) =>
+		users
+			.getByName(userId)
+			.closeInvite(inviteId, reason)
 			.pipe(Effect.mapError(rpcFailed(userId))),
 })
 
