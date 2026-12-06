@@ -328,25 +328,54 @@ Outside data is decoded with `Schema` where it enters. Inside the system, the ty
 
 Calls between objects are not decoded again. Both sides ship in the same deployment, and TypeScript checks the call.
 
+### HTTP route for history
+
+| Route                      | Answers                                                                                                                                                            |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /api/history?cursor=` | 200 `HistoryPage`. No session is 401 `NotSignedIn`. A `cursor` that does not decode with `HistoryCursor` is 400 `BadCursor`. `D1Failed` is retried once, then 503. |
+
+```ts
+type HistoryCursor = `${endedAt}.${RoomId}` // decodes to [endedAt, ".", roomId]; opaque to the client
+type HistoryEntry = {
+	roomId: RoomId
+	mode: Mode
+	preset: PresetName | "custom"
+	seat: Seat
+	outcome: "win" | "loss" | "draw" | "aborted"
+	reason: WinReason | DrawReason | null
+	opponent: PlayerCard | null // null: the opponent deleted their account, shown as "Deleted player"
+	turns: number
+	startedAt: Millis
+	endedAt: Millis
+}
+type HistoryPage = {
+	matches: Array<HistoryEntry> /* at most 20, newest first */
+	nextCursor: string | null /* null on the last page */
+}
+```
+
+The read side is `loadHistoryPage(userId, cursor)` in `services/history.ts`, over `Db`. `History.save` is the write side.
+
 ## Services
 
-| Service                            | Used by                                    | Production                     | Test                                   |
-| ---------------------------------- | ------------------------------------------ | ------------------------------ | -------------------------------------- |
-| `Clock`                            | All                                        | Effect `Clock`                 | `TestClock`                            |
-| `Random`                           | Worker, User, Matchmaker                   | Web Crypto                     | Web Crypto                             |
-| `Digest`                           | Worker, Room                               | Web Crypto                     | Web Crypto                             |
-| `Db`                               | Worker, Room and User (through `Profiles`) | D1 binding                     | SQLite in memory                       |
-| `Profiles`                         | Room, User                                 | `Db`: "Load a profile"         | In-memory map                          |
-| `History`                          | Room                                       | `Db`: "Save a finished match"  | `Db` on SQLite in memory               |
-| `RoomStorage`                      | Room                                       | `ctx.storage.sql`              | SQLite in memory                       |
-| `UserStorage`                      | User                                       | `ctx.storage`                  | In-memory map                          |
-| `QueueStorage`                     | Matchmaker                                 | `ctx.storage`                  | In-memory map                          |
-| `Sockets`                          | User, Room                                 | `ctx.getWebSockets(tag)`       | A fake that records sent messages      |
-| `Alarm`                            | User, Room                                 | `ctx.storage.setAlarm`         | Records the time. The test fires it.   |
-| `UserNs`, `RoomNs`, `MatchmakerNs` | Callers of other objects                   | Durable Object namespace stubs | In-process objects wired to each other |
-| `HttpClient`                       | Worker                                     | `fetch`                        | Canned provider responses              |
-| `OAuthConfig`                      | Worker                                     | `Config` from Alchemy secrets  | Fixed values                           |
-| `RateLimiter`                      | Worker (sign-in routes)                    | Cloudflare Rate Limit binding  | A fake `limit` that counts keys        |
+| Service                                       | Used by                                    | Production                     | Test                                   |
+| --------------------------------------------- | ------------------------------------------ | ------------------------------ | -------------------------------------- |
+| `Clock`                                       | All                                        | Effect `Clock`                 | `TestClock`                            |
+| `Random`                                      | Worker, User, Matchmaker                   | Web Crypto                     | Web Crypto                             |
+| `Digest`                                      | Worker, Room                               | Web Crypto                     | Web Crypto                             |
+| `Db`                                          | Worker, Room and User (through `Profiles`) | D1 binding                     | SQLite in memory                       |
+| `Profiles`                                    | Room, User                                 | `Db`: "Load a profile"         | In-memory map                          |
+| `History`                                     | Room                                       | `Db`: "Save a finished match"  | `Db` on SQLite in memory               |
+| `loadHistoryPage` (a function, not a service) | Worker (`GET /api/history`)                | `Db`: "Load history"           | `Db` on SQLite in memory               |
+| `RoomStorage`                                 | Room                                       | `ctx.storage.sql`              | SQLite in memory                       |
+| `UserStorage`                                 | User                                       | `ctx.storage`                  | In-memory map                          |
+| `QueueStorage`                                | Matchmaker                                 | `ctx.storage`                  | In-memory map                          |
+| `Sockets`                                     | User, Room                                 | `ctx.getWebSockets(tag)`       | A fake that records sent messages      |
+| `Alarm`                                       | User, Room                                 | `ctx.storage.setAlarm`         | Records the time. The test fires it.   |
+| `UserNs`, `RoomNs`, `MatchmakerNs`            | Callers of other objects                   | Durable Object namespace stubs | In-process objects wired to each other |
+| `HttpClient`                                  | Worker                                     | `fetch`                        | Canned provider responses              |
+| `OAuthConfig`                                 | Worker                                     | `Config` from Alchemy secrets  | Fixed values                           |
+| `RateLimiter`                                 | Worker (sign-in routes)                    | Cloudflare Rate Limit binding  | A fake `limit` that counts keys        |
 
 ## Client
 

@@ -4,6 +4,7 @@ import { fetchMe } from "../auth/api"
 import { useLobby } from "../lobby/store"
 import { acceptingAtom } from "./accepting"
 import { Alert } from "./Alert"
+import { History } from "./History"
 import { Landing } from "./Landing"
 import { Link } from "./Link"
 import { Lobby } from "./Lobby"
@@ -25,6 +26,8 @@ const Screen = ({ route }: { route: Route }) => {
 			return <Setup />
 		case "settings":
 			return <Settings />
+		case "history":
+			return <History />
 		default:
 			return <h1>{screens[route].title}</h1>
 	}

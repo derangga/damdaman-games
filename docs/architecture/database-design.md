@@ -182,19 +182,30 @@ Every query the app runs is listed here, with the index it uses. A new query nee
 | Save a finished match     | Match ends                                            | `INSERT OR IGNORE` into `matches`, then two `INSERT OR IGNORE` into `match_players`, in one `batch` |                         |
 | Load history              | History page                                          | See below                                                                                           | `match_players_by_user` |
 
-The history query pages by `ended_at` and `room_id`, not by offset. An offset page shifts when a new match ends while the player scrolls. The cursor is the last row's `ended_at` and `room_id`:
+The history query pages by `ended_at` and `room_id`, not by offset. An offset page shifts when a new match ends while the player scrolls. The cursor is the last row's `ended_at` and `room_id`, sent as `<endedAt>.<roomId>`. The first page has no cursor, so it leaves out the `AND (...)` line:
 
 ```sql
-SELECT m.*, mp.seat, mp.outcome
+SELECT m.room_id, m.mode, m.preset, m.reason, m.turns, m.started_at, m.ended_at, mp.seat, mp.outcome
 FROM match_players mp
 JOIN matches m ON m.room_id = mp.room_id
 WHERE mp.user_id = ?1
 	AND (mp.ended_at < ?2 OR (mp.ended_at = ?2 AND mp.room_id < ?3))
 ORDER BY mp.ended_at DESC, mp.room_id DESC
-LIMIT 20;
+LIMIT 21;
 ```
 
-To show the opponent's name, the Worker runs one more query for the opponents on the page: `SELECT ... FROM match_players JOIN users ... WHERE room_id IN (...) AND user_id != ?`.
+The query asks for 21 rows and returns the first 20. The `nextCursor` is set only when a 21st row exists, so the last page always has `nextCursor: null`, even when a player has exactly 20 or 40 matches.
+
+To show the opponent's name, the Worker runs one more query for the opponents on the page, and skips it when the page is empty:
+
+```sql
+SELECT mp.room_id, mp.user_id, u.display_name, u.avatar_url
+FROM match_players mp
+JOIN users u ON u.id = mp.user_id
+WHERE mp.room_id IN (...) AND mp.user_id != ?1;
+```
+
+A deleted opponent's `match_players` row is gone (`ON DELETE CASCADE`), so the match has no opponent row and shows as "Deleted player".
 
 ### Rules for writes
 

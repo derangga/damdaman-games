@@ -1,0 +1,215 @@
+import { describe, expect, test } from "bun:test"
+import { HISTORY_PAGE_SIZE, HistoryPage } from "@damdaman/protocol"
+import type { RoomId, UserId } from "@damdaman/protocol"
+import { Layer, Schema } from "effect"
+import { Digest, SecureRandom } from "effect/crypto"
+import * as HttpRouter from "effect/http/HttpRouter"
+import { layerRoutes } from "../src/http/routes.ts"
+import { memoryDb } from "./db-sqlite.ts"
+import { fakeRoomNs } from "./room-fakes.ts"
+import { fakeUserNs } from "./user-fakes.ts"
+
+const opponent = `us_${"b".repeat(26)}` as UserId
+const stranger = `us_${"c".repeat(26)}` as UserId
+const letter = (n: number) => String.fromCharCode(97 + n)
+const roomOf = (n: number) =>
+	`rm_${"a".repeat(24)}${letter(Math.floor(n / 26))}${letter(n % 26)}` as RoomId
+
+const setup = () => {
+	const db = memoryDb()
+	const routes = layerRoutes({
+		devAuth: true,
+		localDev: true,
+		sessionCookieSecure: false,
+		appOrigin: "http://localhost:5173",
+	}).pipe(
+		HttpRouter.provideRequest(
+			Layer.mergeAll(
+				db.layer,
+				fakeRoomNs().layer,
+				fakeUserNs().layer,
+				SecureRandom.layerWebCrypto,
+				Digest.layerWebCrypto,
+			),
+		),
+	)
+	const { handler } = HttpRouter.toWebHandler(routes, { disableLogger: true })
+	const signIn = async () => {
+		const response = await handler(
+			new Request("http://localhost/auth/dev", {
+				method: "POST",
+				headers: { "content-type": "application/json" },
+				body: JSON.stringify({ name: "Budi" }),
+			}),
+		)
+		const { userId } = (await response.json()) as { userId: UserId }
+		return { userId, cookie: response.headers.get("set-cookie")!.split(";")[0]! }
+	}
+	const get = (cookie: string | null, cursor?: string) =>
+		handler(
+			new Request(
+				`http://localhost/api/history${cursor === undefined ? "" : `?cursor=${encodeURIComponent(cursor)}`}`,
+				{ headers: cookie === null ? {} : { cookie } },
+			),
+		)
+	const page = async (cookie: string, cursor?: string) =>
+		Schema.decodeUnknownSync(HistoryPage)(await (await get(cookie, cursor)).json())
+	/** A finished match of `userId` against `other`, who has the other seat. `reason` null is an aborted match. */
+	const addMatch = (n: number, endedAt: number, userId: UserId, other: UserId) => {
+		const aborted = n % 5 === 0
+		db.sqlite.run(
+			`INSERT INTO matches (room_id, mode, preset, rules, first_seat, result, winner_seat, reason, turns, started_at, ended_at)
+			VALUES (?, 16, 'klasik', '{}', 'A', ?, ?, ?, 12, ?, ?)`,
+			[
+				roomOf(n),
+				aborted ? "aborted" : "win",
+				aborted ? null : "A",
+				aborted ? null : "resign",
+				endedAt - 5,
+				endedAt,
+			],
+		)
+		const outcome = aborted ? "aborted" : "win"
+		db.sqlite.run(
+			"INSERT INTO match_players (room_id, user_id, seat, outcome, ended_at) VALUES (?, ?, 'A', ?, ?)",
+			[roomOf(n), userId, outcome, endedAt],
+		)
+		db.sqlite.run(
+			"INSERT INTO match_players (room_id, user_id, seat, outcome, ended_at) VALUES (?, ?, 'B', ?, ?)",
+			[roomOf(n), other, aborted ? "aborted" : "loss", endedAt],
+		)
+	}
+	const addUser = (id: UserId, name: string) =>
+		db.sqlite.run(
+			"INSERT INTO users (id, display_name, avatar_url, created_at) VALUES (?, ?, NULL, 0)",
+			[id, name],
+		)
+	return { db, get, page, signIn, addMatch, addUser }
+}
+
+describe("GET /api/history", () => {
+	test("45 matches come in pages of 20, 20 and 5 with no duplicate or gap, ties on ended_at included", async () => {
+		const app = setup()
+		const { userId, cookie } = await app.signIn()
+		app.addUser(opponent, "Sekar")
+		app.addUser(stranger, "Raka")
+		// Three matches share each ended_at, so a page boundary (20) cuts through a tie.
+		for (let n = 0; n < 45; n++) {
+			app.addMatch(n, 1000 + Math.floor(n / 3), userId, opponent)
+		}
+		// Someone else's matches never show.
+		app.addMatch(45, 5000, stranger, opponent)
+
+		const first = await app.page(cookie)
+		expect(first.matches).toHaveLength(HISTORY_PAGE_SIZE)
+		expect(first.nextCursor).toBe(`${first.matches[19]!.endedAt}.${first.matches[19]!.roomId}`)
+		const second = await app.page(cookie, first.nextCursor!)
+		expect(second.matches).toHaveLength(20)
+		expect(second.nextCursor).not.toBeNull()
+		const third = await app.page(cookie, second.nextCursor!)
+		expect(third.matches).toHaveLength(5)
+		expect(third.nextCursor).toBeNull()
+
+		const all = [...first.matches, ...second.matches, ...third.matches]
+		const endedAt = (n: number) => 1000 + Math.floor(n / 3)
+		const expected = Array.from({ length: 45 }, (_, n) => n)
+			.sort((a, b) => endedAt(b) - endedAt(a) || (roomOf(b) < roomOf(a) ? -1 : 1))
+			.map(roomOf)
+		expect(all.map((entry) => entry.roomId)).toEqual(expected)
+		expect(new Set(all.map((entry) => entry.roomId)).size).toBe(45)
+	})
+
+	test("an entry carries the match, the seat, the outcome and the opponent's card", async () => {
+		const app = setup()
+		const { userId, cookie } = await app.signIn()
+		app.addUser(opponent, "Sekar")
+		app.addMatch(1, 2000, userId, opponent)
+		app.addMatch(5, 1000, userId, opponent)
+		const { matches, nextCursor } = await app.page(cookie)
+		expect(nextCursor).toBeNull()
+		expect(matches[0]).toEqual({
+			roomId: roomOf(1),
+			mode: 16,
+			preset: "klasik",
+			seat: "A",
+			outcome: "win",
+			reason: "resign",
+			opponent: { userId: opponent, name: "Sekar", avatarUrl: null, connected: false },
+			turns: 12,
+			startedAt: 1995,
+			endedAt: 2000,
+		})
+		expect(matches[1]).toMatchObject({ outcome: "aborted", reason: null })
+	})
+
+	test("a deleted opponent is null and the match stays", async () => {
+		const app = setup()
+		const { userId, cookie } = await app.signIn()
+		app.addUser(opponent, "Sekar")
+		app.addMatch(1, 2000, userId, opponent)
+		app.db.sqlite.run("DELETE FROM users WHERE id = ?", [opponent])
+		const { matches } = await app.page(cookie)
+		expect(matches).toHaveLength(1)
+		expect(matches[0]!.opponent).toBeNull()
+	})
+
+	test("a player with no matches gets an empty last page", async () => {
+		const app = setup()
+		const { cookie } = await app.signIn()
+		expect(await app.page(cookie)).toEqual({ matches: [], nextCursor: null })
+	})
+
+	test("exactly 20 matches are one last page, and exactly 40 are two", async () => {
+		const app = setup()
+		const { userId, cookie } = await app.signIn()
+		app.addUser(opponent, "Sekar")
+		for (let n = 0; n < 20; n++) {
+			app.addMatch(n, 1000 + n, userId, opponent)
+		}
+		const only = await app.page(cookie)
+		expect(only.matches).toHaveLength(20)
+		expect(only.nextCursor).toBeNull()
+
+		for (let n = 20; n < 40; n++) {
+			app.addMatch(n, 1000 + n, userId, opponent)
+		}
+		const first = await app.page(cookie)
+		expect(first.matches).toHaveLength(20)
+		expect(first.nextCursor).toBe(`${first.matches[19]!.endedAt}.${first.matches[19]!.roomId}`)
+		const second = await app.page(cookie, first.nextCursor!)
+		expect(second.matches).toHaveLength(20)
+		expect(second.nextCursor).toBeNull()
+	})
+
+	test("401 with no session, even when the cursor is bad too", async () => {
+		const app = setup()
+		expect((await app.get(null)).status).toBe(401)
+		expect((await app.get("session=nope", "garbage")).status).toBe(401)
+	})
+
+	test("400 for a cursor that is not endedAt.roomId", async () => {
+		const app = setup()
+		const { cookie } = await app.signIn()
+		for (const cursor of [
+			"garbage",
+			"12",
+			"12.rm_short",
+			`x.${roomOf(1)}`,
+			`-1.${roomOf(1)}`,
+			`1.5.${roomOf(1)}`,
+		]) {
+			expect((await app.get(cookie, cursor)).status).toBe(400)
+		}
+	})
+
+	test("one D1 failure is retried once, and two in a row answer 503", async () => {
+		const app = setup()
+		const { cookie } = await app.signIn()
+		app.db.failNext(1)
+		expect((await app.get(cookie)).status).toBe(200)
+		app.db.failNext(2)
+		const response = await app.get(cookie)
+		expect(response.status).toBe(503)
+		expect(await response.json()).toEqual({ error: "D1Failed" })
+	})
+})

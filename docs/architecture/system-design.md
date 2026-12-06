@@ -808,11 +808,14 @@ The players stay `in_match` until the rematch window closes or the move to the n
 -> GET /api/history?cursor=                     (Worker)
   -> check the session                          R: Db   E: NotSignedIn -> escape 401
   -> decode the cursor                                  E: ParseError -> escape 400
-  -> read 20 matches for this user              R: Db   E: D1Failed -> retry x1, then escape 503
+  -> read up to 21 matches for this user        R: Db   E: D1Failed -> retry x1, then escape 503
+                                                (20 are returned, the 21st only says that more follow)
+  -> read the opponents' names for the page     R: Db   E: D1Failed -> as above
+                                                (one query, skipped when the page is empty)
   -> return the matches and the next cursor
 ```
 
-An empty result shows the history screen's empty state.
+The `nextCursor` is set only when a match follows the page, so the last page has `nextCursor: null` and the client never loads an empty page. The history screen shows its empty state when the first page is empty.
 
 ## Error policy
 

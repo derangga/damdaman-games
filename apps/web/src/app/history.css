@@ -1,0 +1,90 @@
+/* The history screen, from docs/design/screens/History.dc.html. The win/loss/draw totals and the filters are left out: they need counts over every match, not one page. */
+.history {
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	width: 100%;
+	max-width: 640px;
+	margin-inline: auto;
+	padding: var(--space-3) var(--space-4) var(--space-5);
+}
+.history h1 {
+	padding: 0;
+	font-size: var(--text-xl);
+	font-weight: 700;
+}
+.history-list {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.history-row {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	padding: var(--space-2);
+	border-radius: var(--radius-md);
+}
+.history-outcome {
+	flex: none;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	width: 84px;
+	height: 36px;
+	border-radius: var(--radius-sm);
+	background: var(--color-slate);
+	color: var(--color-text);
+	font-size: 15px;
+	font-weight: 700;
+}
+.history-outcome[data-outcome="win"] {
+	background: var(--color-sun);
+	color: var(--color-on-sun);
+}
+.history-outcome[data-outcome="draw"] {
+	background: var(--color-paper);
+	color: var(--color-navy);
+}
+.history-outcome[data-outcome="aborted"] {
+	border: 2px dashed var(--color-line);
+	background: transparent;
+}
+.history-text {
+	flex: 1;
+	min-width: 0;
+}
+.history-opponent {
+	font-size: var(--text-md);
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+.history-detail {
+	font-size: var(--text-sm);
+	color: var(--color-text-muted);
+	font-variant-numeric: tabular-nums;
+}
+.history-note {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--space-3);
+	margin: 0;
+	padding: var(--space-3) var(--space-4);
+	border: 1px dashed var(--color-line);
+	border-radius: var(--radius-md);
+	color: var(--color-text-muted);
+}
+.history-note p {
+	margin: 0;
+}
+.history-empty-title {
+	color: var(--color-text);
+	font-size: 17px;
+	font-weight: 700;
+}
