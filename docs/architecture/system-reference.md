@@ -119,6 +119,7 @@ Domain errors are expected. The user sees a message.
 | `Busy`           | User object              | `userId`                                                                                                                          |
 | `NotSignedIn`    | Worker                   |                                                                                                                                   |
 | `BadOrigin`      | Worker                   | `origin`                                                                                                                          |
+| `RateLimited`    | Worker                   |                                                                                                                                   |
 | `OAuthFailed`    | Worker                   | `step`: `state_mismatch`, `token_exchange`, `profile`, `email_not_verified`, `denied`                                             |
 | `ParseError`     | Any boundary             | The Schema issue                                                                                                                  |
 
@@ -129,11 +130,12 @@ Platform errors are usually short-lived:
 | `RpcFailed`           | A call to another Durable Object. Fields: `roomId`, `message`. The Worker raises it when the Room stub fails. |
 | `StorageFailed`       | Durable Object storage                                                                                        |
 | `D1Failed`            | D1                                                                                                            |
+| `RateLimitError`      | The Cloudflare Rate Limit binding. Fields: `message`, `cause`. The Worker logs it and lets the request pass.  |
 | `ProviderUnavailable` | Google or GitHub                                                                                              |
 
 [Error policy](system-design.md#error-policy) gives the action for each error.
 
-The sign-in callback answers a failure with a redirect to `/?signin_error=<value>`. The value is one of `state_mismatch`, `token_exchange`, `profile`, `email_not_verified`, `denied` (the `OAuthFailed` steps) or `provider_unavailable`. `SignInError` in `apps/worker/src/domain/oauth.ts` lists them, and the web client reads that list.
+The sign-in callback answers a failure with a redirect to `/?signin_error=<value>`. The value is one of `state_mismatch`, `token_exchange`, `profile`, `email_not_verified`, `denied` (the `OAuthFailed` steps) or `provider_unavailable` or `rate_limited` (the callback is over its limit). `SignInError` in `apps/worker/src/domain/oauth.ts` lists them, and the web client reads that list.
 
 ## Engine
 
@@ -313,6 +315,7 @@ Calls between objects are not decoded again. Both sides ship in the same deploym
 | `UserNs`, `RoomNs`, `MatchmakerNs` | Callers of other objects          | Durable Object namespace stubs | In-process objects wired to each other |
 | `HttpClient`                       | Worker                            | `fetch`                        | Canned provider responses              |
 | `OAuthConfig`                      | Worker                            | `Config` from Alchemy secrets  | Fixed values                           |
+| `RateLimiter`                      | Worker (sign-in routes)           | Cloudflare Rate Limit binding  | A fake `limit` that counts keys        |
 
 ## Client
 

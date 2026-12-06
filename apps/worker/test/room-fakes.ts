@@ -188,6 +188,8 @@ export const roomHarness = (
 export const fakeRoomNs = (options: { failFirst?: number } = {}) => {
 	let failures = options.failFirst ?? 0
 	const calls: Array<{ roomId: RoomId; userId: string | undefined }> = []
+	/** The headers of each forwarded request, in the order of `calls`. */
+	const headers: Array<Record<string, string>> = []
 	const inits: Array<{ roomId: RoomId; setup: MatchSetup; seats: Seats; firstSeat: Seat }> = []
 	const down = (roomId: RoomId) =>
 		failures-- > 0
@@ -197,6 +199,7 @@ export const fakeRoomNs = (options: { failFirst?: number } = {}) => {
 		fetch: (roomId, request) =>
 			Effect.suspend(() => {
 				calls.push({ roomId, userId: request.headers["x-user-id"] })
+				headers.push({ ...request.headers })
 				return down(roomId) ?? Effect.succeed(HttpServerResponse.text("room"))
 			}),
 		init: (roomId, setup, seats, firstSeat) =>
@@ -205,5 +208,5 @@ export const fakeRoomNs = (options: { failFirst?: number } = {}) => {
 				return down(roomId) ?? Effect.void
 			}),
 	})
-	return { calls, inits, layer }
+	return { calls, headers, inits, layer }
 }

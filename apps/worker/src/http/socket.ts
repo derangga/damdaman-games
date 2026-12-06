@@ -1,4 +1,5 @@
 import { RoomId } from "@damdaman/protocol"
+import type { UserId } from "@damdaman/protocol"
 import { Effect, Schedule, Schema } from "effect"
 import * as Headers from "effect/http/Headers"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
@@ -15,6 +16,12 @@ class BadRoomId extends Schema.TaggedError<BadRoomId>()("BadRoomId", {}) {}
 
 const RoomQuery = Schema.Struct({ id: RoomId })
 
+/** The upgrade as the Room sees it: no `Cookie`, and `x-user-id` is the session's. The upgrade headers stay. */
+const forwarded = (request: HttpServerRequest.HttpServerRequest, userId: UserId) =>
+	request.modify({
+		headers: Headers.remove(Headers.set(request.headers, "x-user-id", userId), "cookie"),
+	})
+
 /** `APP_ORIGIN` is a comma-separated list. A request with no Origin header is refused too: browsers always send one. */
 const checkOrigin = (allowed: string, origin: string | undefined) =>
 	allowed.split(",").some((one) => one.trim() === origin)
@@ -23,7 +30,7 @@ const checkOrigin = (allowed: string, origin: string | undefined) =>
 
 /**
  * GET /ws/room?id=: the room socket's upgrade. The Room trusts `x-user-id`, so the Worker sets it from the
- * session and replaces any value the client sent.
+ * session and replaces any value the client sent. The session cookie is dropped: the Room never needs the token.
  */
 export const roomSocket = (cookie: SessionCookie, appOrigin: string) =>
 	Effect.fn("http.roomSocket")(
@@ -37,7 +44,7 @@ export const roomSocket = (cookie: SessionCookie, appOrigin: string) =>
 			const rooms = yield* RoomNs
 			// "Error policy": an RPC call is retried twice with 100 ms between tries. Only the call, not the session lookup.
 			return yield* rooms
-				.fetch(id, request.modify({ headers: Headers.set(request.headers, "x-user-id", userId) }))
+				.fetch(id, forwarded(request, userId))
 				.pipe(Effect.retry({ times: 2, schedule: Schedule.spaced("100 millis") }))
 		},
 		(effect) =>

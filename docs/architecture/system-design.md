@@ -188,6 +188,12 @@ sequenceDiagram
 Failure handling:
 
 ```
+-> GET /auth/:provider/start or /callback
+  -> count the request against the client address   R: RateLimiter   E: RateLimited -> escape (429 on start, landing page on callback)
+                                                                      E: RateLimitError (the binding failed) -> log, let the request through
+```
+
+```
 -> GET /auth/:provider/callback
   -> decode the query { code, state }           E: `error` param -> OAuthFailed denied; ParseError -> OAuthFailed state_mismatch
   -> compare state and provider with the cookie                              E: OAuthFailed state_mismatch -> escape, landing page
@@ -200,7 +206,9 @@ Failure handling:
   -> create the session, store the token hash   R: Db, Random, Clock         E: D1Failed -> retry x2, then escape 503
 ```
 
-Every escape to the landing page is a redirect to `/?signin_error=<step>` that also clears the state cookie. The step is one of the `OAuthFailed` steps, or `provider_unavailable`. The state cookie is `Lax`, not `Strict`, because the callback is a redirect from another site. It lives 10 minutes and is cleared when the sign-in ends in a redirect.
+Every escape to the landing page is a redirect to `/?signin_error=<step>` that also clears the state cookie. The step is one of the `OAuthFailed` steps, `provider_unavailable`, or `rate_limited`. The state cookie is `Lax`, not `Strict`, because the callback is a redirect from another site. It lives 10 minutes and is cleared when the sign-in ends in a redirect.
+
+Rate limits: `start` and `callback` share one allowance of 10 requests in 60 seconds for each client address (`cf-connecting-ip`). A normal sign-in uses two. The Worker counts the request with a Cloudflare Rate Limit binding (`SIGN_IN_LIMIT`) before it does anything else. Over the limit, `start` answers 429 with `{ "error": "RateLimited" }` and `Retry-After: 60`, and `callback` redirects to `/?signin_error=rate_limited`. Cloudflare counts each limit per location and does not make the count exact, so treat the limit as a brake on abuse and not as a precise quota. A request with no `cf-connecting-ip` (local dev) uses one shared key, `no-ip`. If the binding itself fails, the Worker logs `RateLimitError` and lets the request through, because a broken limiter must not block sign-in.
 
 The code is good once, so a D1 failure retries the last two steps and never the code exchange. Those two steps are safe to run again: a repeat finds the account the first run made.
 
@@ -232,10 +240,10 @@ The client opens two sockets:
   -> hash the session cookie, look it up        R: Db, Clock   E: NotSignedIn -> escape 401
     -> fewer than 7 days left: extend the row   R: Db          E: D1Failed -> log, keep the session
   -> decode the room id (room socket only)                     E: ParseError -> escape 400
-  -> forward the upgrade with x-user-id         R: UserNs or RoomNs
+  -> forward the upgrade without Cookie, with x-user-id   R: UserNs or RoomNs (the room socket today)
 ```
 
-The objects trust the `x-user-id` header because only the Worker can reach them.
+The objects trust the `x-user-id` header because only the Worker can reach them. The Worker sets it from the session and replaces any value the client sent. The room socket also removes the `Cookie` header, so the session token never reaches the Room. The lobby socket (Phase 4) must do the same when it is added. The headers the upgrade needs (`Upgrade`, `Connection`, `Sec-WebSocket-*`) stay. The checks run in this order, and a request that fails one never reaches the next: a socket from another origin or with no `Origin` gets 403 before any D1 query, and a socket with no valid session gets 401 before any call to the Room.
 
 A user can have several lobby sockets, one for each tab. The Room allows one socket per seat. A second socket for the same seat replaces the first, and the first closes with code 4001 ("opened in another tab"). A socket from a user who holds no seat closes with code 4003.
 
@@ -549,6 +557,8 @@ The flows above each say how a step fails. This table collects the decisions in 
 | `StatusConflict`, `InviteClosed`        | User object | Escape. The sender gets `error` or `invite:closed`.                                                                                                                                 |
 | `ParseError` on a client message        | Any socket  | Escape. The message is rejected, and the sender gets an `error` message with `tag: "ParseError"`. After 10 bad messages in one minute, the socket closes with code 1008.            |
 | `OAuthFailed`                           | Worker      | Escape to the landing page with a plain message                                                                                                                                     |
+| `RateLimited`                           | Worker      | Escape. `start` answers 429, and `callback` redirects to the landing page with `rate_limited`.                                                                                      |
+| `RateLimitError`                        | Worker      | The Worker logs it and the request goes on, so a broken limiter never blocks sign-in.                                                                                               |
 | `ProviderUnavailable`                   | Worker      | Retry twice with 200 ms between tries, then escape with "Try again"                                                                                                                 |
 | `RpcFailed`                             | Any object  | Retry twice with 100 ms between tries, then the escape that the flow names                                                                                                          |
 | `D1Failed` during a request             | Worker      | Retry once, then escape 503. The sign-in callback retries twice.                                                                                                                    |

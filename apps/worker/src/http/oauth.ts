@@ -16,7 +16,8 @@ import {
 import type { OAuthProvider, SignInError } from "../domain/oauth.ts"
 import { authenticate } from "./auth.ts"
 import type { SessionCookie } from "./auth.ts"
-import { onlyD1, unavailable } from "./respond.ts"
+import { RateLimiter, SIGN_IN_LIMIT } from "../services/rate-limit.ts"
+import { failed, onlyD1, unavailable } from "./respond.ts"
 
 /** How long a player has to sign in at the provider. */
 const STATE_MS = 10 * 60 * 1000
@@ -35,21 +36,44 @@ const stateCookie = (session: SessionCookie) => ({
 
 const DecodeStateCookie = Schema.fromJsonString(StateCookie)
 
+/**
+ * "Rate limits": the start and callback routes share one allowance for each client address. Cloudflare sets
+ * `cf-connecting-ip`; where it is missing (local dev) every request shares the one key `no-ip`.
+ */
+const limitByIp = Effect.fn("http.limitByIp")(function* () {
+	const request = yield* HttpServerRequest.HttpServerRequest
+	const limiter = yield* RateLimiter
+	yield* limiter.check(request.headers["cf-connecting-ip"] ?? "no-ip")
+})
+
 /** GET /auth/:provider/start: remember the state and the verifier, then go to the provider. */
 export const start = (provider: OAuthProvider, session: SessionCookie) => {
 	const state = stateCookie(session)
-	return Effect.fn(`http.oauth.${provider.name}.start`)(function* () {
-		const client = yield* clientOf(provider.name)
-		const pkce = yield* newOAuthState
-		const saved = JSON.stringify({
-			provider: provider.name,
-			state: pkce.state,
-			verifier: pkce.verifier,
-		})
-		return HttpServerResponse.redirect(authorizeUrl(provider, client, pkce)).pipe(
-			HttpServerResponse.setCookieUnsafe(state.name, saved, state.options),
-		)
-	})
+	return Effect.fn(`http.oauth.${provider.name}.start`)(
+		function* () {
+			yield* limitByIp()
+			const client = yield* clientOf(provider.name)
+			const pkce = yield* newOAuthState
+			const saved = JSON.stringify({
+				provider: provider.name,
+				state: pkce.state,
+				verifier: pkce.verifier,
+			})
+			return HttpServerResponse.redirect(authorizeUrl(provider, client, pkce)).pipe(
+				HttpServerResponse.setCookieUnsafe(state.name, saved, state.options),
+			)
+		},
+		(effect) =>
+			effect.pipe(
+				Effect.catchTag("RateLimited", () =>
+					Effect.succeed(
+						failed(429, "RateLimited").pipe(
+							HttpServerResponse.setHeader("retry-after", String(SIGN_IN_LIMIT.period)),
+						),
+					),
+				),
+			),
+	)
 }
 
 /** A cookie that is not a session is the same as no session. A player who is signed in gets the provider linked. */
@@ -73,6 +97,7 @@ export const callback = (provider: OAuthProvider, session: SessionCookie) => {
 		HttpServerResponse.redirect(`/?signin_error=${error}`).pipe(clearState)
 	return Effect.fn(`http.oauth.${provider.name}.callback`)(
 		function* () {
+			yield* limitByIp()
 			const query = yield* HttpServerRequest.schemaSearchParams(CallbackQuery)
 			const request = yield* HttpServerRequest.HttpServerRequest
 			const saved = yield* Schema.decodeUnknownEffect(DecodeStateCookie)(
@@ -91,6 +116,7 @@ export const callback = (provider: OAuthProvider, session: SessionCookie) => {
 		(effect) =>
 			effect.pipe(
 				Effect.catchTags({
+					RateLimited: () => Effect.succeed(landing("rate_limited")),
 					SchemaError: () => Effect.succeed(landing("state_mismatch")),
 					OAuthFailed: (error) => Effect.succeed(landing(error.step)),
 					ProviderUnavailable: (error) =>

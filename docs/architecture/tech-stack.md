@@ -72,7 +72,7 @@ damdaman-games/
 │       │   ├── http/         routes.ts, auth.ts, oauth.ts, dev-match.ts, history.ts, socket.ts, respond.ts
 │       │   ├── objects/      user.ts, matchmaker.ts, room.ts
 │       │   ├── oauth/        one module per provider: github.ts, google.ts
-│       │   ├── services/     db.ts and db-d1.ts (Db), profiles.ts (Profiles), room-storage.ts (RoomStorage), sockets.ts and sockets-do.ts (Sockets), room-ns.ts (RoomNs), History, Alarm
+│       │   ├── services/     db.ts and db-d1.ts (Db), rate-limit.ts (RateLimiter), profiles.ts (Profiles), room-storage.ts (RoomStorage), sockets.ts and sockets-do.ts (Sockets), room-ns.ts (RoomNs), History, Alarm
 │       │   └── domain/       auth.ts, oauth.ts (the provider-generic flow and OAuthConfig), engine.ts (the Effect wrapper around the engine), ids.ts, room.ts, view.ts
 │       └── test/             service fakes (db-sqlite.ts, room-fakes.ts) and handler checks, run by bun test
 ├── packages/
@@ -126,6 +126,7 @@ Each package exports TypeScript source through `exports` in its `package.json`. 
 | Sign-in and sessions: user, session and profile queries            | `apps/worker/src/domain/auth.ts`               |
 | ID, session token and token hash generation                        | `apps/worker/src/domain/ids.ts`                |
 | Socket checks and forwarding                                       | `apps/worker/src/http/socket.ts`               |
+| OAuth start and callback, with their rate limits                   | `apps/worker/src/http/oauth.ts`                |
 | History API                                                        | `apps/worker/src/http/history.ts`              |
 | User object                                                        | `apps/worker/src/objects/user.ts`              |
 | Matchmaker object                                                  | `apps/worker/src/objects/matchmaker.ts`        |
@@ -253,6 +254,12 @@ Effect 4 keeps some modules under an unstable import path that may change in min
 | Client state                 | Atoms, with `@effect/atom-react`                      |
 | Client sockets               | None: the browser `WebSocket`, with `Schema` decoding |
 | Handler checks               | `TestClock` and in-memory service layers              |
+
+## One OAuth app for each stage
+
+Local dev, each preview stage and production each have their own OAuth app with each provider, and each app has one exact callback URL: `<that stage's APP_ORIGIN>/auth/<provider>/callback`. Local dev uses `http://localhost:5173/auth/<provider>/callback` ([local development](../guides/local-development.md)). A preview stage or production never reuses another stage's client ID and secret, because a provider redirects to the registered callback URL only. Set each stage's `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `APP_ORIGIN` when you deploy it. Alchemy binds the secrets to that stage's Worker only.
+
+The sign-in rate limit is a Cloudflare Rate Limit binding, `SIGN_IN_LIMIT`, declared in the Worker's init: 10 requests in 60 seconds. It is a platform binding, not a package.
 
 ## Versions to pin
 

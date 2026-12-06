@@ -112,6 +112,8 @@ Put the client IDs and secrets in `.env`. Never use the production OAuth apps lo
 
 A provider with an empty or unset client ID or secret has no routes: `GET /auth/github/start` or `GET /auth/google/start` answers 404, and the Worker boots as before. GitHub and Google are set up apart, so one can run without the other. The callback URL the Worker sends is the first `APP_ORIGIN` entry plus `/auth/<provider>/callback`. Vite proxies `/auth` to the Worker, so the browser sees the origin on port 5173. The Worker reads the values in its init, and Alchemy binds them as Worker secrets.
 
+The Worker limits the sign-in routes to 10 requests in 60 seconds for each client address, counting start and callback together. Under `alchemy dev` requests carry no `cf-connecting-ip`, so every local request shares one key. After 10 sign-in requests in a minute, `/auth/<provider>/start` answers 429 and `/auth/<provider>/callback` redirects to `/?signin_error=rate_limited`. Wait 60 seconds and try again.
+
 ## Play a match with two players
 
 Each player needs their own session cookie, so use two separate browser sessions. The Matchmaker comes in Phase 4, so until then a dev match starts from the dev panel on the lobby page (`DEV_AUTH=true` and `bun run dev`). A signed-in player who opens the landing page goes straight to the lobby, so the panel is not on the landing page:

@@ -13,6 +13,8 @@ import { layerOAuthRoutes, layerRoutes } from "./http/routes.ts"
 import RoomLive, { Room } from "./objects/room.ts"
 import type { Db } from "./services/db.ts"
 import { layerD1 } from "./services/db-d1.ts"
+import { layerRateLimit, SIGN_IN_LIMIT, SIGN_IN_NAMESPACE_ID } from "./services/rate-limit.ts"
+import type { Limit } from "./services/rate-limit.ts"
 import { RoomNs, RpcFailed } from "./services/room-ns.ts"
 
 /** The Room namespace as the Worker's routes use it. A fresh room id cannot clash with an earlier match, so `InitConflict` is a bug and dies. */
@@ -58,6 +60,16 @@ export default class Worker extends Cloudflare.Worker<Worker>()(
 		const d1 = yield* Cloudflare.D1.QueryDatabase(yield* Database)
 		const rooms = yield* Room
 		const oauth = oauthClients(config.appOrigin, yield* OAuthEnv)
+		const signInLimit = yield* Cloudflare.Workers.RateLimit("SIGN_IN_LIMIT", {
+			namespaceId: SIGN_IN_NAMESPACE_ID,
+			simple: SIGN_IN_LIMIT,
+		})
+		const limit: Limit = (options) => {
+			const counted = signInLimit.limit(options)
+			// `limit` only reads the Worker env. Its RuntimeContext requirement is a type artifact, so the cast is safe.
+			// oxlint-disable-next-line typescript/no-unsafe-type-assertion
+			return counted as Effect.Effect<Effect.Success<typeof counted>, Effect.Error<typeof counted>>
+		}
 		// `raw` only reads the Worker env. Its RuntimeContext requirement is a type artifact, so the cast is safe.
 		// oxlint-disable-next-line typescript/no-unsafe-type-assertion
 		const dbLayer = layerD1(d1.raw as Effect.Effect<D1Database>)
@@ -72,6 +84,7 @@ export default class Worker extends Cloudflare.Worker<Worker>()(
 					dbLayer,
 					Layer.succeed(RoomNs, roomNs(rooms)),
 					Layer.succeed(OAuthConfig, oauth),
+					layerRateLimit(limit),
 					FetchHttpClient.layer,
 					SecureRandom.layerWebCrypto,
 					Digest.layerWebCrypto,
@@ -84,6 +97,7 @@ export default class Worker extends Cloudflare.Worker<Worker>()(
 			Layer.mergeAll(
 				RoomLive.pipe(Layer.provide(Cloudflare.D1.QueryDatabaseBinding)),
 				Cloudflare.D1.QueryDatabaseBinding,
+				Cloudflare.Workers.RateLimitBinding,
 				Cloudflare.Workers.CronEventSourceLive,
 			),
 		),

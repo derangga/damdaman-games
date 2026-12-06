@@ -26,10 +26,14 @@ export class OAuthFailed extends Schema.TaggedError<OAuthFailed>()("OAuthFailed"
 }) {}
 
 /**
- * The `signin_error` value on the landing page's URL: an `OAuthFailed` step, or `provider_unavailable` once the
- * retries are spent. The web client reads this list.
+ * The `signin_error` value on the landing page's URL: an `OAuthFailed` step, `provider_unavailable` once the
+ * retries are spent, or `rate_limited` when the callback is over its limit. The web client reads this list.
  */
-export const SignInError = Schema.Literals([...OAuthStep.literals, "provider_unavailable"])
+export const SignInError = Schema.Literals([
+	...OAuthStep.literals,
+	"provider_unavailable",
+	"rate_limited",
+])
 export type SignInError = typeof SignInError.Type
 
 /** The provider did not answer in time, answered 5xx, or said 429. */

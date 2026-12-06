@@ -199,11 +199,11 @@ Write the OAuth code yourself, with no auth library. Use the authorization code 
 
 Security checklist:
 
-- [ ] The state cookie is `Lax`, not `Strict`. The callback is a redirect from another site, and the browser drops a Strict cookie there.
-- [ ] `/ws` upgrades check the `Origin` header. Browsers send cookies with WebSocket requests from other sites. Without this check, another site could open a game socket as the user.
-- [ ] Local dev, preview stages and production each have their own OAuth app and exact callback URL.
-- [ ] The start and callback routes have rate limits.
-- [ ] Client secrets live only in the Alchemy stack's secrets, never in the client bundle.
+- [x] The state cookie is `Lax`, not `Strict`. The callback is a redirect from another site, and the browser drops a Strict cookie there.
+- [x] `/ws` upgrades check the `Origin` header. Browsers send cookies with WebSocket requests from other sites. Without this check, another site could open a game socket as the user.
+- [x] Local dev, preview stages and production each have their own OAuth app and exact callback URL.
+- [x] The start and callback routes have rate limits.
+- [x] Client secrets live only in the Alchemy stack's secrets, never in the client bundle.
 
 In Effect, each step is an Effect with tagged errors (`StateMismatch`, `TokenExchangeFailed`, `EmailNotVerified`). `Schema` decodes the provider responses, and `Config` supplies the OAuth app settings. The Worker checks the session cookie before any `/ws` upgrade and passes only `userId` to the Durable Object.
 

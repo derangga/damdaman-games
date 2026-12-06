@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test"
-import { Layer } from "effect"
+import { Effect, Layer } from "effect"
 import { Digest, SecureRandom } from "effect/crypto"
 import * as HttpRouter from "effect/http/HttpRouter"
 import { layerRoutes } from "../src/http/routes.ts"
+import { Db } from "../src/services/db.ts"
 import { memoryDb } from "./db-sqlite.ts"
 import { fakeRoomNs, roomId } from "./room-fakes.ts"
 
@@ -11,6 +12,18 @@ const origin = "http://localhost:5173"
 const setup = (appOrigin = `${origin},https://damdaman.example`, failFirst = 0) => {
 	const db = memoryDb()
 	const rooms = fakeRoomNs({ failFirst })
+	// Counts every D1 call, so a test can say a request never reached the session lookup.
+	const d1 = { calls: 0 }
+	const countedDb = Layer.effect(
+		Db,
+		Effect.gen(function* () {
+			const inner = yield* Db
+			return {
+				query: (sql, params) => Effect.suspend(() => ((d1.calls += 1), inner.query(sql, params))),
+				batch: (statements) => Effect.suspend(() => ((d1.calls += 1), inner.batch(statements))),
+			}
+		}),
+	).pipe(Layer.provide(db.layer))
 	const routes = layerRoutes({
 		devAuth: true,
 		localDev: true,
@@ -18,7 +31,7 @@ const setup = (appOrigin = `${origin},https://damdaman.example`, failFirst = 0) 
 		appOrigin,
 	}).pipe(
 		HttpRouter.provideRequest(
-			Layer.mergeAll(db.layer, rooms.layer, SecureRandom.layerWebCrypto, Digest.layerWebCrypto),
+			Layer.mergeAll(countedDb, rooms.layer, SecureRandom.layerWebCrypto, Digest.layerWebCrypto),
 		),
 	)
 	const { handler } = HttpRouter.toWebHandler(routes, { disableLogger: true })
@@ -35,13 +48,14 @@ const setup = (appOrigin = `${origin},https://damdaman.example`, failFirst = 0) 
 	}
 	const upgrade = (query: string, headers: Record<string, string>) =>
 		handler(new Request(`http://localhost/ws/room${query}`, { headers }))
-	return { rooms, signIn, upgrade }
+	return { rooms, d1, signIn, upgrade }
 }
 
 describe("GET /ws/room", () => {
-	test("403 for another origin and for no origin, before the session is looked at", async () => {
+	test("403 for another origin and for no origin, before the session or the Room is touched", async () => {
 		const app = setup()
 		const { cookie } = await app.signIn()
+		const signedIn = app.d1.calls
 		expect(
 			(await app.upgrade(`?id=${roomId}`, { origin: "https://evil.example", cookie })).status,
 		).toBe(403)
@@ -49,6 +63,7 @@ describe("GET /ws/room", () => {
 		expect((await app.upgrade(`?id=${roomId}`, { origin: "https://evil.example" })).status).toBe(
 			403,
 		)
+		expect(app.d1.calls).toBe(signedIn)
 		expect(app.rooms.calls).toHaveLength(0)
 	})
 
@@ -60,7 +75,7 @@ describe("GET /ws/room", () => {
 		expect((await app.upgrade(`?id=${roomId}`, { ...headers, origin })).status).toBe(403)
 	})
 
-	test("401 with no cookie, a malformed token, and an unknown token", async () => {
+	test("401 with no cookie, a malformed token, and an unknown token, and the Room is never called", async () => {
 		const app = setup()
 		expect((await app.upgrade(`?id=${roomId}`, { origin })).status).toBe(401)
 		expect((await app.upgrade(`?id=${roomId}`, { origin, cookie: "session=nope" })).status).toBe(
@@ -91,6 +106,23 @@ describe("GET /ws/room", () => {
 		})
 		expect(response.status).toBe(200)
 		expect(app.rooms.calls).toEqual([{ roomId, userId }])
+	})
+
+	test("forwards no cookie and keeps the headers the upgrade needs", async () => {
+		const app = setup()
+		const { cookie } = await app.signIn()
+		const upgradeHeaders = {
+			upgrade: "websocket",
+			connection: "Upgrade",
+			"sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==",
+			"sec-websocket-version": "13",
+		}
+		await app.upgrade(`?id=${roomId}`, { origin, cookie, ...upgradeHeaders })
+		const [forwarded] = app.rooms.headers
+		expect(forwarded).toBeDefined()
+		expect(Object.keys(forwarded!)).not.toContain("cookie")
+		expect(JSON.stringify(forwarded)).not.toContain(cookie.split("=")[1]!)
+		expect(forwarded).toMatchObject(upgradeHeaders)
 	})
 
 	test("retries a failed call to the Room twice, then answers 502", async () => {
