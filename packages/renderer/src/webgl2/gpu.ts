@@ -1,4 +1,6 @@
 import { drawStone } from "../canvas2d/draw"
+import { newCanvas } from "../shared/canvas"
+import type { AnyCanvas } from "../shared/canvas"
 import type { Layout } from "../shared/layout"
 import { STONE_R, SUN, TILES, tileLook } from "../shared/look"
 import { STONE_STYLES } from "../shared/style"
@@ -17,9 +19,8 @@ const rgb = (hex: string): [number, number, number] => {
 }
 
 /** The stone seen from above in each look, painted by the Canvas 2D `drawStone`: you, opponent, you king, opponent king. */
-const paintAtlas = (style: ResolvedStyle): HTMLCanvasElement => {
-	const atlas = document.createElement("canvas")
-	atlas.width = atlas.height = TILE * 2
+const paintAtlas = (style: ResolvedStyle): AnyCanvas => {
+	const atlas = newCanvas(TILE * 2, TILE * 2)
 	const c = atlas.getContext("2d")
 	if (!c) {
 		throw new Error("Canvas 2D is not available")

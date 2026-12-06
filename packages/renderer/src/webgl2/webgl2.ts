@@ -1,6 +1,8 @@
-import type { BoardData, Renderer, Seat } from "../renderer"
+import type { Backend, BoardData, Seat } from "../renderer"
 import { createBoardArt } from "../canvas2d/board-art"
 import { drawHints, drawPath } from "../canvas2d/draw"
+import { newCanvas } from "../shared/canvas"
+import type { AnyCanvas, Ctx2D } from "../shared/canvas"
 import { camera } from "../shared/camera"
 import type { Camera } from "../shared/camera"
 import { MAX_INSTANCES, STRIDE, writeInstances } from "../shared/instances"
@@ -8,7 +10,7 @@ import { layout } from "../shared/layout"
 import type { Layout } from "../shared/layout"
 import { STONE_R } from "../shared/look"
 import { createLookState } from "../shared/look-state"
-import { contentSize, createPlayback } from "../shared/playback"
+import { createPlayback } from "../shared/playback"
 import { rayPick } from "../shared/ray"
 import { createGpu } from "./gpu"
 import type { Gpu } from "./gpu"
@@ -16,7 +18,7 @@ import type { Gpu } from "./gpu"
 /** Whether a WebGL2 context can be made. It probes a throwaway canvas, because a canvas keeps the first context type it gets. */
 export const supportsWebGL2 = (): boolean => {
 	try {
-		const probe = document.createElement("canvas").getContext("webgl2")
+		const probe = newCanvas().getContext("webgl2")
 		probe?.getExtension("WEBGL_lose_context")?.loseContext() // frees the context slot at once
 		return probe !== null
 	} catch {
@@ -30,13 +32,12 @@ export const supportsWebGL2 = (): boolean => {
  * Canvas 2D drawing over the stones. It draws on demand, like Canvas 2D. `random` picks Glossy or Paper for a Random
  * style, once per `setBoard`. Tests pass a fixed one.
  */
-export const createWebGL2Renderer = (random: () => number = Math.random): Renderer => {
-	let canvas: HTMLCanvasElement | null = null
+export const createWebGL2Renderer = (random: () => number = Math.random): Backend => {
+	let canvas: AnyCanvas | null = null
 	let gl: WebGL2RenderingContext | null = null
 	let gpu: Gpu | null = null
-	let paper: HTMLCanvasElement | null = null // the board and the path, drawn in 2D then uploaded
-	let overlay: HTMLCanvasElement | null = null // the hints, drawn over the stones
-	let observer: ResizeObserver | null = null
+	let paper: AnyCanvas | null = null // the board and the path, drawn in 2D then uploaded
+	let overlay: AnyCanvas | null = null // the hints, drawn over the stones
 	let size = { width: 0, height: 0 }
 	let cam: Camera | null = null
 	let lay: Layout | null = null
@@ -58,10 +59,7 @@ export const createWebGL2Renderer = (random: () => number = Math.random): Render
 		stale = true
 	}
 
-	const paint = (
-		c: HTMLCanvasElement,
-		draw: (ctx: CanvasRenderingContext2D, l: Layout) => void,
-	) => {
+	const paint = (c: AnyCanvas, draw: (ctx: Ctx2D, l: Layout) => void) => {
 		const ctx = c.getContext("2d")
 		if (!ctx || !lay) {
 			return
@@ -109,20 +107,6 @@ export const createWebGL2Renderer = (random: () => number = Math.random): Render
 		animating: look.fading,
 	})
 
-	// shortcut: reads devicePixelRatio per resize, so a zoom that keeps the CSS size stays blurry until the next resize.
-	const resize = (width: number, height: number) => {
-		if (!canvas || !paper || !overlay) {
-			return
-		}
-		size = { width, height }
-		const dpr = window.devicePixelRatio || 1
-		canvas.width = paper.width = overlay.width = Math.round(width * dpr)
-		canvas.height = paper.height = overlay.height = Math.round(height * dpr)
-		cam = width > 0 && height > 0 ? camera(size) : null
-		relayout()
-		redraw()
-	}
-
 	/** The atlas is painted in one style at a time. Before `init`, and while the context is lost, `createGpu` paints it. */
 	const repaintStones = () => {
 		if (gpu && !lost) {
@@ -149,19 +133,15 @@ export const createWebGL2Renderer = (random: () => number = Math.random): Render
 
 	const teardown = () => {
 		playback.stop(false)
-		observer?.disconnect()
 		canvas?.removeEventListener("webglcontextlost", onLost)
 		canvas?.removeEventListener("webglcontextrestored", onRestored)
 		gpu?.destroy()
-		observer = canvas = gl = gpu = paper = overlay = null
+		canvas = gl = gpu = paper = overlay = null
 		lost = false
 	}
 
 	return {
 		async init(target) {
-			if (!("clientWidth" in target)) {
-				throw new Error("The WebGL2 renderer needs an HTMLCanvasElement")
-			}
 			teardown()
 			const context = target.getContext("webgl2", { antialias: true })
 			if (!context) {
@@ -169,8 +149,8 @@ export const createWebGL2Renderer = (random: () => number = Math.random): Render
 			}
 			canvas = target
 			gl = context
-			paper = document.createElement("canvas")
-			overlay = document.createElement("canvas")
+			paper = newCanvas()
+			overlay = newCanvas()
 			try {
 				gpu = createGpu(context, look.style())
 			} catch (error) {
@@ -179,14 +159,17 @@ export const createWebGL2Renderer = (random: () => number = Math.random): Render
 			}
 			target.addEventListener("webglcontextlost", onLost)
 			target.addEventListener("webglcontextrestored", onRestored)
-			observer = new ResizeObserver((entries) => {
-				const rect = entries.at(-1)?.contentRect
-				if (rect) {
-					resize(rect.width, rect.height)
-				}
-			})
-			observer.observe(target)
-			resize(...contentSize(target))
+		},
+		resize(width, height, dpr) {
+			if (!canvas || !paper || !overlay) {
+				return
+			}
+			size = { width, height }
+			canvas.width = paper.width = overlay.width = Math.round(width * dpr)
+			canvas.height = paper.height = overlay.height = Math.round(height * dpr)
+			cam = width > 0 && height > 0 ? camera(size) : null
+			relayout()
+			redraw()
 		},
 		setBoard(next) {
 			board = next
@@ -223,7 +206,7 @@ export const createWebGL2Renderer = (random: () => number = Math.random): Render
 		showPath: playback.showPath,
 		animate: playback.animate,
 		pick(x, y) {
-			return lay && cam ? rayPick(cam.invViewProj, lay, x, y, size) : null
+			return Promise.resolve(lay && cam ? rayPick(cam.invViewProj, lay, x, y, size) : null)
 		},
 		dispose: teardown,
 	}

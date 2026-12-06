@@ -1,18 +1,18 @@
-import type { BoardData, Renderer, Seat } from "../renderer"
+import type { Backend, BoardData, Seat } from "../renderer"
+import type { AnyCanvas, Ctx2D } from "../shared/canvas"
 import { layout, pick, toScreen } from "../shared/layout"
 import type { Layout } from "../shared/layout"
 import { STONE_R } from "../shared/look"
 import { createLookState } from "../shared/look-state"
-import { contentSize, createPlayback } from "../shared/playback"
+import { createPlayback } from "../shared/playback"
 import { HOP_PEAK } from "../shared/timeline"
 import { createBoardArt } from "./board-art"
 import { drawHints, drawPath, drawStone, drawStones } from "./draw"
 
 /** `random` picks Glossy or Paper for a Random style, once per `setBoard`. Tests pass a fixed one. */
-export const createCanvas2DRenderer = (random: () => number = Math.random): Renderer => {
-	let canvas: HTMLCanvasElement | null = null
-	let ctx: CanvasRenderingContext2D | null = null
-	let observer: ResizeObserver | null = null
+export const createCanvas2DRenderer = (random: () => number = Math.random): Backend => {
+	let canvas: AnyCanvas | null = null
+	let ctx: Ctx2D | null = null
 	let size = { width: 0, height: 0 }
 	let board: BoardData = { points: [], lines: [] }
 	let you: Seat = "B" // unflipped until the match says otherwise
@@ -65,39 +65,22 @@ export const createCanvas2DRenderer = (random: () => number = Math.random): Rend
 	}
 	const playback = createPlayback({ draw: redraw, animating: look.fading })
 
-	// shortcut: reads devicePixelRatio per resize, so a zoom that keeps the CSS size stays blurry until the next resize.
-	const resize = (width: number, height: number) => {
-		if (!canvas) {
-			return
-		}
-		size = { width, height }
-		const dpr = window.devicePixelRatio || 1
-		canvas.width = Math.round(width * dpr)
-		canvas.height = Math.round(height * dpr)
-		redraw()
-	}
-
 	return {
 		async init(target) {
-			// A DOM class check on a canvas from this window, so the cross-realm problem the rule guards against cannot occur.
-			// oxlint-disable-next-line @nkzw/no-instanceof
-			if (!(target instanceof HTMLCanvasElement)) {
-				throw new Error("The Canvas 2D renderer needs an HTMLCanvasElement")
-			}
-			observer?.disconnect()
 			canvas = target
 			ctx = target.getContext("2d")
 			if (!ctx) {
 				throw new Error("Canvas 2D is not available")
 			}
-			observer = new ResizeObserver((entries) => {
-				const rect = entries.at(-1)?.contentRect
-				if (rect) {
-					resize(rect.width, rect.height)
-				}
-			})
-			observer.observe(target)
-			resize(...contentSize(target))
+		},
+		resize(width, height, dpr) {
+			if (!canvas) {
+				return
+			}
+			size = { width, height }
+			canvas.width = Math.round(width * dpr)
+			canvas.height = Math.round(height * dpr)
+			redraw()
 		},
 		setBoard(next) {
 			board = next
@@ -128,12 +111,11 @@ export const createCanvas2DRenderer = (random: () => number = Math.random): Rend
 		animate: playback.animate,
 		pick(x, y) {
 			const l = currentLayout()
-			return l ? pick(l, x, y) : null
+			return Promise.resolve(l ? pick(l, x, y) : null)
 		},
 		dispose() {
 			playback.stop(false)
-			observer?.disconnect()
-			observer = canvas = ctx = null
+			canvas = ctx = null
 		},
 	}
 }

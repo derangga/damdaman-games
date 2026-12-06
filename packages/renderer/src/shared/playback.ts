@@ -4,17 +4,6 @@ import type { Fx } from "./look"
 import { MS, plan, sample } from "./timeline"
 import type { MoverDraw, Plan } from "./timeline"
 
-const pad = (a: string, b: string) => Number.parseFloat(a) + Number.parseFloat(b)
-
-/** The content box in CSS pixels, the same box the ResizeObserver reports. */
-export const contentSize = (el: HTMLElement): [number, number] => {
-	const cs = getComputedStyle(el)
-	return [
-		el.clientWidth - pad(cs.paddingLeft, cs.paddingRight),
-		el.clientHeight - pad(cs.paddingTop, cs.paddingBottom),
-	]
-}
-
 /** The stones after one step: the captured points empty and the stone at the start moves to the end. */
 export const applyStep = (stones: ReadonlyArray<StoneInstance>, { path, captured }: AnimStep) => {
 	const from = path[0]

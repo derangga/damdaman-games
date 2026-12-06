@@ -41,6 +41,8 @@ export const BoardView = ({
 	const canvas = useRef<HTMLCanvasElement>(null)
 	const [renderer, setRenderer] = useState<Renderer | null>(null)
 	const [failure, setFailure] = useState<string | null>(null)
+	// The renderer that is live now. A pick that resolves after it changed is dropped.
+	const current = useRef<Renderer | null>(null)
 	const registry = useContext(RegistryContext)
 	const reduced = useReducedMotion()
 	const { path, queue, pending } = useAtomValue(localAtom)
@@ -72,6 +74,7 @@ export const BoardView = ({
 			}
 			if (live) {
 				created.setBoard(board(mode))
+				current.current = created
 				setRenderer(created)
 			}
 		}
@@ -79,6 +82,7 @@ export const BoardView = ({
 		return () => {
 			live = false
 			created.dispose()
+			current.current = null
 			setRenderer(null)
 		}
 	}, [mode, registry])
@@ -114,17 +118,24 @@ export const BoardView = ({
 			return
 		}
 		const rect = event.currentTarget.getBoundingClientRect()
-		const point = renderer.pick(event.clientX - rect.left, event.clientY - rect.top)
-		// The renderer picks from the board's points, so this finds the engine's id for it.
-		const id = board(mode).points.find((p) => p === point)
-		if (id) {
-			onTap(id)
-		}
+		// The pick runs in the render worker, so it resolves later.
+		void renderer.pick(event.clientX - rect.left, event.clientY - rect.top).then((point) => {
+			if (current.current !== renderer) {
+				return
+			}
+			// The renderer picks from the board's points, so this finds the engine's id for it.
+			const id = board(mode).points.find((p) => p === point)
+			if (id) {
+				onTap(id)
+			}
+		})
 	}
 
 	return (
 		<div className="board" data-picking={picking}>
+			{/* A canvas transfers to the render worker once, so each mode gets a fresh element. */}
 			<canvas
+				key={mode}
 				ref={canvas}
 				role="img"
 				aria-label="Dam-daman board"

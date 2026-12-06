@@ -17,7 +17,7 @@ export type StoneInstance = { point: PointId; seat: Seat; king: boolean }
 export type AnimStep = { path: ReadonlyArray<PointId>; captured: ReadonlyArray<PointId> }
 
 export interface Renderer {
-	/** The canvas needs a CSS size from its page. The renderer sizes its pixel buffer to match. */
+	/** The renderer sizes its pixel buffer from `Backend.resize`. Until the first one it draws nothing. */
 	init(canvas: HTMLCanvasElement | OffscreenCanvas): Promise<void>
 	setBoard(board: BoardData): void
 	/** The old board crossfades to the new one over 200 ms, at once with reduced motion. Local to this renderer. */
@@ -30,7 +30,13 @@ export interface Renderer {
 	updateStones(stones: ReadonlyArray<StoneInstance>): void
 	showPath(path: ReadonlyArray<PointId>, hints: ReadonlyArray<PointId>): void
 	animate(steps: ReadonlyArray<AnimStep>): Promise<void>
-	/** x and y are CSS pixels from the canvas's top left corner. */
-	pick(x: number, y: number): PointId | null
+	/** x and y are CSS pixels from the canvas's top left corner. Resolves to `null` for a miss. */
+	pick(x: number, y: number): Promise<PointId | null>
 	dispose(): void
+}
+
+/** A renderer that draws on one canvas and is told its size by the caller, which observes it. */
+export interface Backend extends Renderer {
+	/** The canvas's CSS content size and device pixel ratio. The backend sizes its pixel buffer to width*dpr by height*dpr and redraws. */
+	resize(width: number, height: number, dpr: number): void
 }

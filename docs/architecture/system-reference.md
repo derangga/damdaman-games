@@ -401,18 +401,21 @@ interface Renderer {
 	updateStones(stones: ReadonlyArray<StoneInstance>): void
 	showPath(path: ReadonlyArray<PointId>, hints: ReadonlyArray<PointId>): void
 	animate(steps: ReadonlyArray<AnimStep>): Promise<void> // plays the steps in order: step 200 ms, hop 260 ms, then land 100 ms; resolves when the last one ends
-	pick(x: number, y: number): PointId | null // CSS pixels from the canvas's top left; null when no point is within half a step
+	pick(x: number, y: number): Promise<PointId | null> // CSS pixels from the canvas's top left; null when no point is within half a step. A promise, because the worker picks
 	dispose(): void
 }
 ```
 
-| Backend                                        | Phase | Made by                    |
-| ---------------------------------------------- | ----- | -------------------------- |
-| Canvas 2D                                      | 1     | `createCanvas2DRenderer()` |
-| WebGL2                                         | 6     | `createWebGL2Renderer()`   |
-| WebGPU, in a Web Worker with `OffscreenCanvas` | 7     |                            |
+| Backend                                             | Phase | Made by                    |
+| --------------------------------------------------- | ----- | -------------------------- |
+| Canvas 2D                                           | 1     | `createCanvas2DRenderer()` |
+| WebGL2                                              | 6     | `createWebGL2Renderer()`   |
+| Any backend, in a Web Worker with `OffscreenCanvas` | 7     | `createWorkerRenderer()`   |
+| WebGPU                                              | 7     |                            |
 
-`createRenderer()` is what the client calls. In `init` it tries a WebGL2 context on a throwaway canvas, because a canvas keeps the first context type it gets. It uses the WebGL2 backend when that works and Canvas 2D when it does not, and every other method goes to the backend it chose. Call `init` first, because the other methods do nothing before it, except `setBoardTheme` and `setStoneStyle`, which it remembers for the backend.
+`createRenderer()` is what the client calls. When the browser has `transferControlToOffscreen` and `Worker`, `init` hands the canvas to a dedicated Web Worker and the worker runs the backend. Otherwise the backend runs on the main thread. Either way the backend is chosen the same way: WebGL2 is tried on a throwaway canvas first, because a canvas keeps the first context type it gets. WebGL2 is used when that works and Canvas 2D when it does not. Every other method goes to the chosen backend. Call `init` first, because the other methods do nothing before it, except `setBoardTheme` and `setStoneStyle`, which it remembers for the backend.
+
+In the worker, the main thread keeps the input and the size. It watches the canvas with a `ResizeObserver`, reads `devicePixelRatio` and posts the CSS size and the ratio to the worker. It posts every method call too. A tap stays a main-thread pointer event, and `pick` posts the CSS coordinates, so the worker does the picking and replies with the point. `animate` resolves when the worker says the steps ended. A canvas can move to a worker only once, so each renderer needs a new `<canvas>` element. `BoardView` keys its canvas by the board mode for this reason. The board keeps drawing while the main thread is busy, because the worker has its own animation frames.
 
 The WebGL2 backend draws the same picture from a camera that looks straight down on the board. World units are CSS pixels, so every point lands on the pixel the 2D layout gives it, and only the stones show the perspective. The board and its path are drawn by the Canvas 2D code and uploaded as one texture under the stones. The hints go on a second texture drawn over the stones, and are hidden while a step plays, as in Canvas 2D. The stones are one instanced draw of a lathe mesh, and their shadows and the lift ring are one more instanced draw. The stone colours and crowns come from the Canvas 2D `drawStone`, painted into a small texture that is painted again when the stone style changes. Each board theme is a Canvas 2D drawing with seeded noise, so it looks the same every time, painted once per theme and size and then copied each frame; both backends share it. It uses the same timeline as Canvas 2D, draws only while something moves, and `pick` casts a ray through the tap and takes the nearest point to where it meets the board, within half a step. When the context is lost it stops drawing and resolves any pending `animate`, and it rebuilds every GL object and redraws when the context comes back.
 

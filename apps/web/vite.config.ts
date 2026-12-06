@@ -6,6 +6,8 @@ const worker = "http://localhost:1337"
 
 export default defineConfig({
 	plugins: [react()],
+	// The renderer's module worker imports other modules, so it bundles as ES.
+	worker: { format: "es" },
 	server: {
 		proxy: {
 			"/api": worker,

@@ -1,3 +1,4 @@
+import type { Ctx2D } from "../shared/canvas"
 import type { Layout } from "../shared/layout"
 import { toScreen } from "../shared/layout"
 import type { PointId, Seat, StoneInstance } from "../renderer"
@@ -6,7 +7,7 @@ import type { Fx } from "../shared/look"
 import { STONE_STYLES } from "../shared/style"
 import type { ResolvedStyle } from "../shared/style"
 
-type Ctx = CanvasRenderingContext2D
+type Ctx = Ctx2D
 
 // Hints, path and stones, from docs/design/visual-direction (Main and Stones). The board is in board-art.ts.
 const INK = "#14110B"

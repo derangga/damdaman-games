@@ -1,4 +1,6 @@
 import type { BoardData, BoardTheme } from "../renderer"
+import { newCanvas } from "../shared/canvas"
+import type { AnyCanvas, Ctx2D } from "../shared/canvas"
 import type { Layout } from "../shared/layout"
 import { toScreen } from "../shared/layout"
 import type { ThemeFade } from "../shared/look-state"
@@ -6,7 +8,7 @@ import { chips, grainPixels, pebbles, seedOf, waves, wobble } from "../shared/no
 import { THEMES } from "../shared/themes"
 import type { LineLight, ThemeSpec } from "../shared/themes"
 
-type Ctx = CanvasRenderingContext2D
+type Ctx = Ctx2D
 
 const GRAIN_TILE = 256
 
@@ -23,8 +25,7 @@ const framePath = (c: Ctx, l: Layout, dx = 0, dy = 0) => {
 
 /** Grain as a tiling pattern of black pixels at about one CSS pixel, so it does not grow with the board. */
 const grainPattern = (c: Ctx, theme: BoardTheme): CanvasPattern | null => {
-	const tile = document.createElement("canvas")
-	tile.width = tile.height = GRAIN_TILE
+	const tile = newCanvas(GRAIN_TILE, GRAIN_TILE)
 	const t = tile.getContext("2d")
 	if (!t) {
 		return null
@@ -237,7 +238,7 @@ const keyOf = (c: Ctx, l: Layout, board: BoardData, theme: BoardTheme) => {
  * a resize or a new board replaces it. Each renderer makes its own, so nothing is shared between two screens.
  */
 export const createBoardArt = () => {
-	const cache = new Map<BoardTheme, { key: string; canvas: HTMLCanvasElement }>()
+	const cache = new Map<BoardTheme, { key: string; canvas: AnyCanvas }>()
 	const grains = new Map<BoardTheme, CanvasPattern | null>()
 
 	const copyOf = (
@@ -246,13 +247,13 @@ export const createBoardArt = () => {
 		board: BoardData,
 		theme: BoardTheme,
 		dpr: number,
-	): HTMLCanvasElement | null => {
+	): AnyCanvas | null => {
 		const key = keyOf(c, l, board, theme)
 		const hit = cache.get(theme)
 		if (hit?.key === key) {
 			return hit.canvas
 		}
-		const canvas = hit?.canvas ?? document.createElement("canvas")
+		const canvas = hit?.canvas ?? newCanvas()
 		canvas.width = c.canvas.width
 		canvas.height = c.canvas.height
 		const off = canvas.getContext("2d")
