@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client"
 import { App } from "./app/App"
 import { installAudioUnlock } from "./audio/engine"
 import { AudioLevels } from "./audio/AudioLevels"
+import { registerServiceWorker } from "./pwa/register"
 import "./tokens.css"
 
 const root = document.getElementById("root")
@@ -12,6 +13,10 @@ if (!root) {
 }
 
 installAudioUnlock()
+// Dev has no worker: it would cache the files Vite rebuilds on every save.
+if (import.meta.env.PROD) {
+	registerServiceWorker()
+}
 
 createRoot(root).render(
 	<RegistryProvider>

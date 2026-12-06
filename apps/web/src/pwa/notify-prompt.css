@@ -1,0 +1,8 @@
+/* Sits in the shell's main column, in line with the lobby's content. */
+.notify-prompt {
+	box-sizing: border-box;
+	width: 100%;
+	max-width: 640px;
+	margin-inline: auto;
+	padding: var(--space-3) var(--space-4) 0;
+}

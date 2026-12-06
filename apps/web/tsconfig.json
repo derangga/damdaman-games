@@ -12,6 +12,8 @@
 	"references": [
 		{ "path": "../../packages/engine" },
 		{ "path": "../../packages/protocol" },
-		{ "path": "../../packages/renderer" }
+		{ "path": "../../packages/renderer" },
+		{ "path": "./sw" },
+		{ "path": "./scripts" }
 	]
 }

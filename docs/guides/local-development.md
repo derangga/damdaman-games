@@ -213,7 +213,31 @@ The Phase 6 gate is a smooth board on a mid-range Android phone, so test on a re
 3. Add `http://192.168.1.20:5173` to `APP_ORIGIN` in `.env`, separated from the first origin by a comma.
 4. Open `http://192.168.1.20:5173` on the phone.
 
-The phone is on plain HTTP, so some browser APIs that need a secure context stay off: Screen Wake Lock and the Service Worker. To test those, use a deployed stage, or a tunnel such as `cloudflared tunnel --url http://localhost:5173`.
+The phone is on plain HTTP, so some browser APIs that need a secure context stay off: Screen Wake Lock and the Service Worker. To test those, use a tunnel such as `cloudflared tunnel --url http://localhost:5173`. The Service Worker runs only in a production build: see [Test the installable app](#test-the-installable-app).
+
+## Test the installable app
+
+The Service Worker, the web app manifest, Screen Wake Lock, invite notifications and the two-tab rule are the Phase 8 browser features. `vite dev` registers no Service Worker, so hot reload is untouched and a stale cache never hides a change. The worker is part of the production build only (`import.meta.env.PROD`):
+
+```sh
+bunx --bun vite build apps/web
+bunx --bun vite preview apps/web
+```
+
+Open the preview address, usually `http://localhost:4173`. `localhost` counts as a secure context, so the worker, Wake Lock and notifications all work there. `vite preview` reuses `server.proxy`, so `/api`, `/auth` and `/ws` go to the Worker on port 1337. Start `bun run dev` first, add `http://localhost:4173` to `APP_ORIGIN` in `.env` and restart it, and the preview plays the whole game with the built files and the Service Worker. Nothing serves the built site on a deployed stage yet, so installing the app on a phone cannot be tried there; `cloudflared tunnel --url http://localhost:4173` gives a phone an HTTPS address for the preview.
+
+What to check, in Chrome DevTools, Application tab:
+
+- Manifest: the name, the colors and the 192, 512 and maskable icons show with no warning, and "Installability" has no error.
+- Service Workers: `/sw.js` is activated. Cache Storage holds one cache, `damdaman-<build>`, with `/`, `/manifest.webmanifest` and every file the build put in `/assets` (scripts, styles, the fonts and the render worker). The build writes that list into `sw.js`. Tick "Offline" and reload: the app shell still opens. Requests to `/api/`, `/auth/` and `/ws` never appear in the cache, because the worker does not touch them.
+- A new build: run `vite build` again and reload. The new worker waits (it does not skip waiting, so an open page never loses the files of its build). Close every tab of the app, or press "skipWaiting" in the panel. The new worker then deletes the old `damdaman-*` cache.
+- Wake Lock: leave a match in play on a phone, or a laptop on battery, and the screen stays on. It is let go when the result shows, and asked for again when you come back to the tab. A browser without the API, or one that refuses the request, plays on with no message.
+- Notifications: the "Notify me about invites" button shows in the lobby until you allow or block them. With the lobby tab in the background, an invite from the other window shows "<name> invites you" (through the Service Worker, so it also works on Android). A tap focuses the tab, or opens the app if no tab is open. The same invite does not notify twice.
+- Two tabs: open one match in two tabs of one window. The second tab shows "This match is open in another tab." Press "Play here instead" and the first tab shows the message.
+
+To clear the worker after testing: Application, Service Workers, Unregister, then Application, Storage, "Clear site data". Or run `navigator.serviceWorker.getRegistrations().then((all) => all.forEach((r) => r.unregister()))` and `caches.keys().then((all) => all.forEach((k) => caches.delete(k)))` in the console.
+
+The icons in `apps/web/public/icons` come from `bun apps/web/scripts/make-icons.ts`. It draws them from the colors in `src/tokens.css` and writes the PNGs by hand with `node:zlib`, so nothing is downloaded. Run it only after you change the drawing, and commit the PNGs.
 
 ## Reset local data
 

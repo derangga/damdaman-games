@@ -484,12 +484,15 @@ The socket reconnects after 0.5, 1, 2, then every 4 s, and never gives up: the l
 
 ### Resources and cleanup
 
-| Resource              | Kind                                                                | Cleanup                                                                     |
-| --------------------- | ------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| Room socket messages  | Decoded `ServerMsg`, folded into `MatchEvent`s for its listeners    | Closes when the match screen closes                                         |
-| Lobby socket messages | Decoded `ServerMsg`, passed to its listeners                        | Closes at sign-out                                                          |
-| Reconnect             | Retry after 0.5, 1, 2, then every 4 s, until the 60 s window passes | Stops with its socket                                                       |
-| Turn clock display    | `requestAnimationFrame` loop                                        | Stops when the match screen closes                                          |
-| Audio context         | Opens at the first tap                                              | Closes at sign-out                                                          |
-| Renderer              | `init` and `dispose`                                                | `dispose` frees GPU resources when the screen closes or the context is lost |
-| Screen wake lock      | Held while the room is `playing`                                    | Released when the match ends or the page is hidden                          |
+| Resource              | Kind                                                                                                              | Cleanup                                                                                                                    |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Room socket messages  | Decoded `ServerMsg`, folded into `MatchEvent`s for its listeners                                                  | Closes when the match screen closes                                                                                        |
+| Lobby socket messages | Decoded `ServerMsg`, passed to its listeners                                                                      | Closes at sign-out                                                                                                         |
+| Reconnect             | Retry after 0.5, 1, 2, then every 4 s, until the 60 s window passes                                               | Stops with its socket                                                                                                      |
+| Turn clock display    | `requestAnimationFrame` loop                                                                                      | Stops when the match screen closes                                                                                         |
+| Audio context         | Opens at the first tap                                                                                            | Closes at sign-out                                                                                                         |
+| Renderer              | `init` and `dispose`                                                                                              | `dispose` frees GPU resources when the screen closes or the context is lost                                                |
+| Screen wake lock      | Held while a match is `playing` in this tab                                                                       | Released when the match ends, the screen unmounts or another tab takes the match. Asked for again when the tab is visible. |
+| Service Worker cache  | `damdaman-<build>`: the shell and every file under `/assets/`. `/api`, `/auth` and `/ws` never enter it           | The next build's worker deletes it on activate, once the old tabs close                                                    |
+| Tab claim channel     | `BroadcastChannel("damdaman-match")`: `hello`, `here` and `take`, decoded with a schema                           | Closes when the match screen closes                                                                                        |
+| Invite notification   | A browser notification for each new invite while the tab is hidden, shown by the Service Worker when it is active | Closed by a tap, which focuses the app. One for each invite id for the life of the page.                                   |

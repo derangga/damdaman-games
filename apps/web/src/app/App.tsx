@@ -8,6 +8,8 @@ import { History } from "./History"
 import { Landing } from "./Landing"
 import { Lobby } from "./Lobby"
 import { MatchScreen } from "./MatchScreen"
+import { NotifyPrompt } from "../pwa/NotifyPrompt"
+import { useInviteNotifications } from "../pwa/notify"
 import { noticeMessage, setupLabel } from "./lobby-messages"
 import { landingRedirect } from "./redirect"
 import { lastRoomAtom, useOpenMatch } from "./room"
@@ -59,6 +61,8 @@ const LobbyWatcher = () => {
 			setLastRoom(null)
 		}
 	}, [status, setLastRoom])
+	// A hidden tab cannot show the invite card, so the browser's own notification tells the player.
+	useInviteNotifications(invitesIn)
 	// Accept waits for an answer: a new status, or the accepted invite leaving the list. A notice about something else is not an answer.
 	useEffect(() => {
 		setAccepting(null)
@@ -79,6 +83,7 @@ const LobbyWatcher = () => {
 				))}
 			</div>
 			{notice && <Alert message={noticeMessage(notice)} onDismiss={dismissNotice} />}
+			<NotifyPrompt />
 		</>
 	)
 }

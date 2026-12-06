@@ -148,6 +148,10 @@ Each package exports TypeScript source through `exports` in its `package.json`. 
 | Renderer interface and backends                                    | `packages/renderer/src`                        |
 | Sounds                                                             | `apps/web/src/audio`, `apps/web/public/sounds` |
 | Design tokens                                                      | `apps/web/src/tokens.css`                      |
+| Wake lock, tab ownership, invite notifications, registration       | `apps/web/src/pwa`                             |
+| Service Worker (built to `/sw.js`)                                 | `apps/web/sw`                                  |
+| Web app manifest and icons                                         | `apps/web/public`                              |
+| Icon generator (`make-icons.ts`)                                   | `apps/web/scripts`                             |
 
 ## Use Effect for the backend and keep the engine plain
 

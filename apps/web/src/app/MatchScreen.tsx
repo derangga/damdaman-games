@@ -33,6 +33,9 @@ import {
 import type { MatchActions, Over } from "../match/store"
 import type { Connection, MatchResult } from "../match/types"
 import { roomSource } from "../net/room-socket"
+import { useTabClaim } from "../pwa/use-tab-claim"
+import { useWakeLock } from "../pwa/wake-lock"
+import { Button } from "../ui/Button"
 import { PlayerCard } from "../ui/PlayerCard"
 import { useReducedMotion } from "../ui/useReducedMotion"
 import { Link } from "./Link"
@@ -45,6 +48,7 @@ import { lastRoomAtom } from "./room"
 import { useNavigate } from "./router"
 import "../match/match.css"
 import "./match-screen.css"
+import "./other-tab.css"
 
 /** Seat A sits at the bottom for the whole local match. Online, the player's own seat does. */
 const LOCAL_BOTTOM: Seat = "A"
@@ -155,14 +159,20 @@ const Match = ({ room, onMoved }: { room: RoomId | null; onMoved: (roomId: RoomI
 	const animating = queue.length > 0
 	const clock = useMatchClock(settled, animating)
 	const reduced = useReducedMotion()
+	// One tab plays a room. A tab that finds another one playing it connects only after "Play here".
+	const { claim, takeOver } = useTabClaim(room)
 	const bottom = room ? (view?.you ?? LOCAL_BOTTOM) : LOCAL_BOTTOM
 	// Online, only the player to move hears the clock and the turn alert. On one screen both players share them.
 	const mineToMove =
 		settled?.status === "playing" && (room === null || settled.you === settled.game.turn)
 	// DAM picking ends when the claim is no longer on offer.
 	const picks = damLit ? marked : null
+	useWakeLock(settled?.status === "playing" && claim === "mine")
 
 	useEffect(() => {
+		if (claim !== "mine") {
+			return
+		}
 		const source = room ? roomSource(room) : localSource(defaultSetup, "A")
 		const connected = connectMatch(registry, source, { bottom: room ? undefined : LOCAL_BOTTOM })
 		// oxlint-disable-next-line react/set-state-in-effect -- the connection is the external system
@@ -171,7 +181,7 @@ const Match = ({ room, onMoved }: { room: RoomId | null; onMoved: (roomId: RoomI
 			connected.dispose()
 			setActions(null)
 		}
-	}, [registry, room, round])
+	}, [registry, room, round, claim])
 
 	useEffect(
 		() => watchMatchSounds(registry, { reduced: () => reduced, bottom: () => bottom }),
@@ -225,6 +235,15 @@ const Match = ({ room, onMoved }: { room: RoomId | null; onMoved: (roomId: RoomI
 		[actions, view, picks],
 	)
 
+	if (claim === "other") {
+		return (
+			<main className="other-tab">
+				<p role="status">This match is open in another tab.</p>
+				<Button.Slate onClick={takeOver}>Play here instead</Button.Slate>
+				<Link to="lobby">‹ Leave</Link>
+			</main>
+		)
+	}
 	const notice = connectionText(connection)
 	if (!view || !settled || !actions) {
 		return <Skeleton notice={notice} />

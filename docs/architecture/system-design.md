@@ -277,6 +277,8 @@ The Worker addresses the User object by the user id from the session, so the obj
 
 A user can have several lobby sockets, one for each tab. The Room allows one socket per seat. A second socket for the same seat replaces the first, and the first closes with code 4001 ("opened in another tab"). A socket from a user who holds no seat closes with code 4003.
 
+The client adds a rule before the socket opens, so two tabs of one browser do not fight over the seat. The match screen asks the other tabs over `BroadcastChannel("damdaman-match")` whether one already plays the room. A tab that gets no answer within 150 ms plays and connects. A tab that does hear one shows "This match is open in another tab." with a "Play here instead" button, opens no socket and sends no moves. The button takes the match over: the other tab turns into the message and closes its socket. The channel reaches only tabs of one browser, so a second device still ends in the Room's rule above: the later socket wins and the first closes with 4001. The server stays the authority.
+
 ### Join the queue
 
 ```mermaid

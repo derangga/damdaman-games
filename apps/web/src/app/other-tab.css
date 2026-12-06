@@ -1,0 +1,17 @@
+/* The message a tab shows when another tab of the same player has the match. */
+.other-tab {
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: var(--space-4);
+	min-height: 100dvh;
+	padding: var(--space-5) var(--space-4);
+	text-align: center;
+}
+.other-tab p {
+	margin: 0;
+	font-size: var(--text-xl);
+	font-weight: 600;
+}
