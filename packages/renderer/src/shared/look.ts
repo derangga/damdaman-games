@@ -7,8 +7,8 @@ export type Look = ReturnType<typeof stoneLook>
 export const SUN = "#FFD60A"
 export const STONE_R = 0.34 // of a grid step
 export const LOOK = {
-	you: { shadow: "#B9C6DC", crown: SUN, crownEdge: "#B38F00" },
-	opponent: { shadow: "#9E2414", crown: "#FFFFFF", crownEdge: "#9E2414" },
+	you: { crown: SUN, crownEdge: "#B38F00" },
+	opponent: { crown: "#FFFFFF", crownEdge: "#9E2414" },
 }
 
 /**

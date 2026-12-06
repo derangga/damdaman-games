@@ -1,7 +1,8 @@
 /** The renderer's own types. It imports nothing from the workspace, so these mirror the engine's by shape. */
 export type PointId = string // "x,y" on the board grid, for example "2,4"
 export type Seat = "A" | "B"
-export type BoardTheme = "toy"
+export type BoardTheme = "toy" | "kite" | "cement" | "teak" | "sand" | "terrazzo"
+/** Random is Glossy or Paper, drawn once per `setBoard` and kept for the match. */
 export type StoneStyle = "glossy" | "paper" | "random"
 
 export type BoardData = {
@@ -19,6 +20,7 @@ export interface Renderer {
 	/** The canvas needs a CSS size from its page. The renderer sizes its pixel buffer to match. */
 	init(canvas: HTMLCanvasElement | OffscreenCanvas): Promise<void>
 	setBoard(board: BoardData): void
+	/** The old board crossfades to the new one over 200 ms, at once with reduced motion. Local to this renderer. */
 	setBoardTheme(theme: BoardTheme): void
 	setStoneStyle(style: StoneStyle): void
 	/** With reduced motion every slide and hop is a 120 ms crossfade. Takes effect from the next `animate`. */

@@ -28,6 +28,7 @@ void main() {
 export const STONE_FRAG = `#version 300 es
 precision highp float;
 uniform sampler2D uAtlas;
+uniform float uFlat; // 1 for Paper stones: a flat face with no light and no gloss
 in vec3 vNormal;
 in vec2 vUv;
 in float vAlpha;
@@ -36,9 +37,9 @@ const vec3 LIGHT = normalize(vec3(-0.35, 0.85, -0.4));
 void main() {
 	vec3 n = normalize(vNormal);
 	vec4 paint = texture(uAtlas, vUv);
-	float shade = 0.55 + 0.5 * max(dot(n, LIGHT), 0.0);
+	float shade = mix(0.55 + 0.5 * max(dot(n, LIGHT), 0.0), 1.0, uFlat);
 	// The eye is straight above, so the half vector leans from the light toward up.
-	float gloss = pow(max(dot(n, normalize(LIGHT + vec3(0.0, 1.0, 0.0))), 0.0), 48.0) * 0.35;
+	float gloss = pow(max(dot(n, normalize(LIGHT + vec3(0.0, 1.0, 0.0))), 0.0), 48.0) * 0.35 * (1.0 - uFlat);
 	outColor = vec4(paint.rgb * shade + vec3(gloss) * paint.a, paint.a) * vAlpha;
 }`
 
@@ -64,15 +65,16 @@ export const SHADOW_FRAG = `#version 300 es
 precision highp float;
 uniform vec3 uShadow[2]; // you, opponent: the look of tile mod 2, see shared/look.ts tileOf
 uniform vec3 uRing;
+uniform vec2 uOffset; // where the shadow sits from the stone, in stone radii
 in vec2 vP;
 flat in vec4 vA; // scale, rise in stone radii
 flat in vec4 vB;
 out vec4 outColor;
 void main() {
 	float scale = vA.x;
-	// The shadow stays on the ground, 0.2 radii below the stone, and widens as the stone floats.
+	// The shadow stays on the ground, offset from the stone, and widens as the stone floats.
 	float radius = scale * (1.0 + vA.y / 4.0);
-	float edge = 1.0 - smoothstep(radius * 0.8, radius, length(vP - vec2(0.0, 0.2)));
+	float edge = 1.0 - smoothstep(radius * 0.8, radius, length(vP - uOffset));
 	vec4 color = vec4(uShadow[int(mod(vB.y, 2.0))] * 0.85 * edge, 0.85 * edge);
 	// The ring of a selected stone: 1.22 radii out, 0.16 wide.
 	float width = fwidth(length(vP));

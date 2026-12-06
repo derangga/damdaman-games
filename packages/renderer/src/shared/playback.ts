@@ -78,9 +78,12 @@ type Running = { step: AnimStep; plan: Plan; startedAt: number | null; finish: (
 export const createPlayback = ({
 	draw,
 	playable = () => true,
+	animating = () => false,
 }: {
 	draw: (now: number) => void
 	playable?: () => boolean
+	/** Whether something the backend owns, such as the board crossfade, still needs frames at `now`. */
+	animating?: (now: number) => boolean
 }) => {
 	let stones: ReadonlyArray<StoneInstance> = []
 	let path: ReadonlyArray<PointId> = []
@@ -102,7 +105,7 @@ export const createPlayback = ({
 		mover: null,
 	}
 
-	const busy = (now: number) => running !== null || liftBusy(lift, now)
+	const busy = (now: number) => running !== null || liftBusy(lift, now) || animating(now)
 
 	/** Draws every frame while a stone moves or lifts, and stops when both are still. */
 	const frame = (now: number) => {
@@ -111,7 +114,8 @@ export const createPlayback = ({
 			running.startedAt = now
 		}
 		if (running && now - (running.startedAt ?? now) >= running.plan.total) {
-			return running.finish()
+			running.finish()
+			return animating(now) ? wake() : undefined // the board may still be crossfading
 		}
 		draw(now)
 		if (busy(now)) {
@@ -186,6 +190,7 @@ export const createPlayback = ({
 			stones = next
 			version++
 			draw(performance.now())
+			resume() // the board may still be crossfading
 		},
 		showPath: (nextPath: ReadonlyArray<PointId>, nextHints: ReadonlyArray<PointId>) => {
 			const now = performance.now()
@@ -207,6 +212,8 @@ export const createPlayback = ({
 			}
 		},
 		stop,
+		/** Draws every frame until `animating` says it is done. */
+		wake,
 		/** Starts the frame loop again after a pause, if a step or the lift is still moving. */
 		resume,
 		/** The picture at `now`. `radius` is the stone's radius in the backend's pixels. */

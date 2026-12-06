@@ -1,19 +1,15 @@
 import type { Layout } from "../shared/layout"
 import { toScreen } from "../shared/layout"
-import type { BoardData, PointId, Seat, StoneInstance } from "../renderer"
+import type { PointId, Seat, StoneInstance } from "../renderer"
 import { LOOK, STONE_R, SUN, stoneLook } from "../shared/look"
 import type { Fx } from "../shared/look"
+import { STONE_STYLES } from "../shared/style"
+import type { ResolvedStyle } from "../shared/style"
 
 type Ctx = CanvasRenderingContext2D
 
-// Toy board and Glossy stones, from docs/design/visual-direction (Main and Stones).
-const FRAME = "#FFE2A8"
-const FRAME_EDGE = "#C9861F"
-const TRIANGLE = "#FFD27A"
-const LINE = "#E39A2C"
-const DOT = "#B8700E"
+// Hints, path and stones, from docs/design/visual-direction (Main and Stones). The board is in board-art.ts.
 const INK = "#14110B"
-const NAVY = "#1D3E8A"
 // A crown on a stone of radius 1, centred on the stone.
 const CROWN: ReadonlyArray<readonly [number, number]> = [
 	[-0.55, 0.19],
@@ -28,51 +24,6 @@ const CROWN: ReadonlyArray<readonly [number, number]> = [
 const circle = (c: Ctx, x: number, y: number, r: number) => {
 	c.beginPath()
 	c.arc(x, y, r, 0, Math.PI * 2)
-}
-
-export const drawBoard = (c: Ctx, l: Layout, board: BoardData) => {
-	const { frame: f, scale: s } = l
-	c.fillStyle = FRAME_EDGE
-	c.beginPath()
-	c.roundRect(f.x, f.y + f.depth, f.w, f.h, f.radius)
-	c.fill()
-	c.fillStyle = FRAME
-	c.beginPath()
-	c.roundRect(f.x, f.y, f.w, f.h, f.radius)
-	c.fill()
-
-	c.fillStyle = c.strokeStyle = TRIANGLE
-	c.lineWidth = s * 0.5
-	c.lineJoin = "round"
-	for (const t of l.triangles) {
-		c.beginPath()
-		t.forEach((p, i) => (i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)))
-		c.closePath()
-		c.fill()
-		c.stroke()
-	}
-
-	c.strokeStyle = LINE
-	c.lineWidth = s * 0.11
-	c.lineCap = "round"
-	c.beginPath()
-	for (const line of board.lines) {
-		// Every line is straight, so its two ends are enough.
-		const a = toScreen(l, line[0] ?? "")
-		const b = toScreen(l, line.at(-1) ?? "")
-		if (!a || !b) {
-			continue
-		}
-		c.moveTo(a.x, a.y)
-		c.lineTo(b.x, b.y)
-	}
-	c.stroke()
-
-	c.fillStyle = DOT
-	for (const p of l.positions.values()) {
-		circle(c, p.x, p.y, s * 0.11)
-		c.fill()
-	}
 }
 
 /** A dashed yellow ring on a point a stone can land on. A ring around a stone is drawn larger and without the fill. */
@@ -153,7 +104,10 @@ const drawCrown = (c: Ctx, x: number, y: number, r: number, look: typeof LOOK.yo
 	c.stroke()
 }
 
-/** You are white with a navy ring and dot, the opponent is solid red, so the sides differ in shape too. */
+/**
+ * You are white with a navy ring and dot, the opponent is solid red, so the sides differ in shape too. Glossy has a
+ * highlight and a soft shadow, Paper a flat face with a navy cut-out shadow. A king carries the same crown in both.
+ */
 export const drawStone = (
 	c: Ctx,
 	l: Layout,
@@ -161,6 +115,7 @@ export const drawStone = (
 	at: { x: number; y: number },
 	you: Seat,
 	{ alpha = 1, scale = 1, rise = 0, ring = 0 }: Fx = {},
+	style: ResolvedStyle = "glossy",
 ) => {
 	const base = l.scale * STONE_R
 	const r = base * scale
@@ -168,11 +123,17 @@ export const drawStone = (
 	const y = at.y - rise
 	const side = stoneLook(st.seat, you)
 	const look = LOOK[side]
+	const paint = STONE_STYLES[style]
 	c.save()
 	c.globalAlpha = alpha
 	// The shadow stays on the ground and widens as the stone floats.
-	circle(c, x, at.y + base * 0.2, base * scale * (1 + rise / (base * 4)))
-	c.fillStyle = look.shadow
+	circle(
+		c,
+		x + base * paint.offset.x,
+		at.y + base * paint.offset.y,
+		base * scale * (1 + rise / (base * 4)),
+	)
+	c.fillStyle = paint.shadow[side]
 	c.fill()
 	if (ring > 0) {
 		c.globalAlpha = alpha * ring
@@ -183,25 +144,34 @@ export const drawStone = (
 		c.globalAlpha = alpha
 	}
 	if (side === "you") {
-		circle(c, x, y, r * 0.88)
+		circle(c, x, y, r * paint.ringRadius)
 		c.fillStyle = "#FFFFFF"
 		c.fill()
-		c.strokeStyle = NAVY
-		c.lineWidth = r * 0.24
+		c.strokeStyle = paint.ring
+		c.lineWidth = r * paint.ringWidth
 		c.stroke()
 		if (!st.king) {
 			circle(c, x, y, r * 0.24)
-			c.fillStyle = NAVY
+			c.fillStyle = paint.ring
 			c.fill()
 		}
 	} else {
 		circle(c, x, y, r)
 		c.fillStyle = "#E8432C"
 		c.fill()
-		c.beginPath()
-		c.ellipse(x - r * 0.25, y - r * 0.4, r * 0.45, r * 0.25, 0, 0, Math.PI * 2)
-		c.fillStyle = "#FFFFFF73"
-		c.fill()
+		if (style === "glossy") {
+			c.beginPath()
+			c.ellipse(x - r * 0.25, y - r * 0.4, r * 0.45, r * 0.25, 0, 0, Math.PI * 2)
+			c.fillStyle = "#FFFFFF73"
+			c.fill()
+		} else {
+			c.beginPath()
+			c.moveTo(x - r, y)
+			c.lineTo(x + r, y)
+			c.strokeStyle = "#FFFFFF59"
+			c.lineWidth = r * 0.12
+			c.stroke()
+		}
 	}
 	if (st.king) {
 		drawCrown(c, x, y, r, look)
@@ -217,11 +187,12 @@ export const drawStones = (
 	you: Seat,
 	fx: ReadonlyMap<PointId, Fx> = new Map(),
 	hidden: PointId | null = null,
+	style: ResolvedStyle = "glossy",
 ) => {
 	for (const st of stones) {
 		const p = st.point === hidden ? undefined : toScreen(l, st.point)
 		if (p) {
-			drawStone(c, l, st, p, you, fx.get(st.point))
+			drawStone(c, l, st, p, you, fx.get(st.point), style)
 		}
 	}
 }

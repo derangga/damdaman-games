@@ -385,8 +385,8 @@ The read side is `loadHistoryPage(userId, cursor)` in `services/history.ts`, ove
 // The renderer imports nothing from the workspace, so it has its own types. They match the engine's by shape.
 type PointId = string // "x,y" on the board grid
 type Seat = "A" | "B"
-type BoardTheme = "toy"
-type StoneStyle = "glossy" | "paper" | "random"
+type BoardTheme = "toy" | "kite" | "cement" | "teak" | "sand" | "terrazzo"
+type StoneStyle = "glossy" | "paper" | "random" // random is glossy or paper, drawn again at each setBoard and kept for the match
 type BoardData = { points: ReadonlyArray<PointId>; lines: ReadonlyArray<ReadonlyArray<PointId>> } // the engine's board(mode) fits
 type StoneInstance = { point: PointId; seat: Seat; king: boolean }
 type AnimStep = { path: ReadonlyArray<PointId>; captured: ReadonlyArray<PointId> } // one move: the stone at path[0] ends on the last point; an empty path (a DAM claim) only removes the captured stones
@@ -394,8 +394,8 @@ type AnimStep = { path: ReadonlyArray<PointId>; captured: ReadonlyArray<PointId>
 interface Renderer {
 	init(canvas: HTMLCanvasElement | OffscreenCanvas): Promise<void>
 	setBoard(board: BoardData): void // the drawing fits the bounding box of the points, so mode 10 has no triangles
-	setBoardTheme(theme: BoardTheme): void
-	setStoneStyle(style: StoneStyle): void
+	setBoardTheme(theme: BoardTheme): void // the old board crossfades to the new in 200 ms, at once with reduced motion; works before init and after a lost context
+	setStoneStyle(style: StoneStyle): void // redraws the stones at once; each renderer keeps its own theme and style, so one player's choice never reaches another screen
 	setReducedMotion(on: boolean): void // on: every slide and hop is a 120 ms crossfade, with no pause, land or float; applies from the next animate
 	setOrientation(you: Seat): void // the player's side is always at the bottom
 	updateStones(stones: ReadonlyArray<StoneInstance>): void
@@ -412,9 +412,9 @@ interface Renderer {
 | WebGL2                                         | 6     | `createWebGL2Renderer()`   |
 | WebGPU, in a Web Worker with `OffscreenCanvas` | 7     |                            |
 
-`createRenderer()` is what the client calls. In `init` it tries a WebGL2 context on a throwaway canvas, because a canvas keeps the first context type it gets. It uses the WebGL2 backend when that works and Canvas 2D when it does not, and every other method goes to the backend it chose. Call `init` first, because the other methods do nothing before it.
+`createRenderer()` is what the client calls. In `init` it tries a WebGL2 context on a throwaway canvas, because a canvas keeps the first context type it gets. It uses the WebGL2 backend when that works and Canvas 2D when it does not, and every other method goes to the backend it chose. Call `init` first, because the other methods do nothing before it, except `setBoardTheme` and `setStoneStyle`, which it remembers for the backend.
 
-The WebGL2 backend draws the same picture from a camera that looks straight down on the board. World units are CSS pixels, so every point lands on the pixel the 2D layout gives it, and only the stones show the perspective. The board and its path are drawn by the Canvas 2D code and uploaded as one texture under the stones. The hints go on a second texture drawn over the stones, and are hidden while a step plays, as in Canvas 2D. The stones are one instanced draw of a lathe mesh, and their shadows and the lift ring are one more instanced draw. The stone colours and crowns come from the Canvas 2D `drawStone`, painted once into a small texture. It uses the same timeline as Canvas 2D, draws only while something moves, and `pick` casts a ray through the tap and takes the nearest point to where it meets the board, within half a step. When the context is lost it stops drawing and resolves any pending `animate`, and it rebuilds every GL object and redraws when the context comes back.
+The WebGL2 backend draws the same picture from a camera that looks straight down on the board. World units are CSS pixels, so every point lands on the pixel the 2D layout gives it, and only the stones show the perspective. The board and its path are drawn by the Canvas 2D code and uploaded as one texture under the stones. The hints go on a second texture drawn over the stones, and are hidden while a step plays, as in Canvas 2D. The stones are one instanced draw of a lathe mesh, and their shadows and the lift ring are one more instanced draw. The stone colours and crowns come from the Canvas 2D `drawStone`, painted into a small texture that is painted again when the stone style changes. Each board theme is a Canvas 2D drawing with seeded noise, so it looks the same every time, painted once per theme and size and then copied each frame; both backends share it. It uses the same timeline as Canvas 2D, draws only while something moves, and `pick` casts a ray through the tap and takes the nearest point to where it meets the board, within half a step. When the context is lost it stops drawing and resolves any pending `animate`, and it rebuilds every GL object and redraws when the context comes back.
 
 ### Room socket
 

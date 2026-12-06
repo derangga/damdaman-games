@@ -2,20 +2,24 @@ import type { BoardData, Renderer, Seat } from "../renderer"
 import { layout, pick, toScreen } from "../shared/layout"
 import type { Layout } from "../shared/layout"
 import { STONE_R } from "../shared/look"
+import { createLookState } from "../shared/look-state"
 import { contentSize, createPlayback } from "../shared/playback"
 import { HOP_PEAK } from "../shared/timeline"
-import { drawBoard, drawHints, drawPath, drawStone, drawStones } from "./draw"
+import { createBoardArt } from "./board-art"
+import { drawHints, drawPath, drawStone, drawStones } from "./draw"
 
-// Only the Toy board and Glossy stones exist so far, so the theme and style are accepted and ignored.
-const noop = () => {}
-
-export const createCanvas2DRenderer = (): Renderer => {
+/** `random` picks Glossy or Paper for a Random style, once per `setBoard`. Tests pass a fixed one. */
+export const createCanvas2DRenderer = (random: () => number = Math.random): Renderer => {
 	let canvas: HTMLCanvasElement | null = null
 	let ctx: CanvasRenderingContext2D | null = null
 	let observer: ResizeObserver | null = null
 	let size = { width: 0, height: 0 }
 	let board: BoardData = { points: [], lines: [] }
 	let you: Seat = "B" // unflipped until the match says otherwise
+	let reduced = false
+	// The player's own choices and the textured boards. Each renderer has its own, so two screens never share them.
+	const look = createLookState(random)
+	const art = createBoardArt()
 
 	const currentLayout = (): Layout | null =>
 		board.points.length && size.width && size.height ? layout(board, size, you) : null
@@ -31,14 +35,15 @@ export const createCanvas2DRenderer = (): Renderer => {
 		const dpr = ctx.canvas.width / size.width
 		ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
 		const { stones, path, hints, fx, mover: moving } = playback.scene(now, l.scale * STONE_R)
-		drawBoard(ctx, l, board)
+		art(ctx, l, board, look.board(now))
 		drawPath(ctx, l, path)
+		const style = look.style()
 		if (!moving) {
-			drawStones(ctx, l, stones, you, fx)
+			drawStones(ctx, l, stones, you, fx, null, style)
 			return drawHints(ctx, l, hints, new Set(stones.map((st) => st.point))) // over the stones, so a stone that can move shows its ring
 		}
 
-		drawStones(ctx, l, stones, you, fx, moving.point)
+		drawStones(ctx, l, stones, you, fx, moving.point, style)
 		const mover = stones.find((st) => st.point === moving.point)
 		for (const m of moving.draws) {
 			const a = toScreen(l, m.point)
@@ -47,14 +52,18 @@ export const createCanvas2DRenderer = (): Renderer => {
 				continue
 			}
 			const at = { x: a.x + (b.x - a.x) * m.u, y: a.y + (b.y - a.y) * m.u }
-			drawStone(ctx, l, mover, at, you, {
-				alpha: m.alpha,
-				scale: m.scale,
-				rise: m.arc * HOP_PEAK * l.scale,
-			})
+			drawStone(
+				ctx,
+				l,
+				mover,
+				at,
+				you,
+				{ alpha: m.alpha, scale: m.scale, rise: m.arc * HOP_PEAK * l.scale },
+				style,
+			)
 		}
 	}
-	const playback = createPlayback({ draw: redraw })
+	const playback = createPlayback({ draw: redraw, animating: look.fading })
 
 	// shortcut: reads devicePixelRatio per resize, so a zoom that keeps the CSS size stays blurry until the next resize.
 	const resize = (width: number, height: number) => {
@@ -92,11 +101,24 @@ export const createCanvas2DRenderer = (): Renderer => {
 		},
 		setBoard(next) {
 			board = next
+			look.newMatch()
 			redraw()
 		},
-		setBoardTheme: noop,
-		setStoneStyle: noop,
-		setReducedMotion: playback.setReducedMotion,
+		setBoardTheme(theme) {
+			const now = performance.now()
+			if (look.setTheme(theme, now, reduced || !ctx)) {
+				redraw(now)
+				playback.wake()
+			}
+		},
+		setStoneStyle(style) {
+			look.setStyle(style)
+			redraw()
+		},
+		setReducedMotion(on) {
+			reduced = on
+			playback.setReducedMotion(on)
+		},
 		setOrientation(next) {
 			you = next
 			redraw()

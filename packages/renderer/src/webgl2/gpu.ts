@@ -1,6 +1,8 @@
 import { drawStone } from "../canvas2d/draw"
 import type { Layout } from "../shared/layout"
-import { LOOK, STONE_R, SUN, TILES, tileLook } from "../shared/look"
+import { STONE_R, SUN, TILES, tileLook } from "../shared/look"
+import { STONE_STYLES } from "../shared/style"
+import type { ResolvedStyle } from "../shared/style"
 import { lathe, STONE_PROFILE } from "../shared/lathe"
 import type { Mat4 } from "../shared/mat4"
 import { MAX_INSTANCES, STRIDE } from "../shared/instances"
@@ -15,7 +17,7 @@ const rgb = (hex: string): [number, number, number] => {
 }
 
 /** The stone seen from above in each look, painted by the Canvas 2D `drawStone`: you, opponent, you king, opponent king. */
-const paintAtlas = (): HTMLCanvasElement => {
+const paintAtlas = (style: ResolvedStyle): HTMLCanvasElement => {
 	const atlas = document.createElement("canvas")
 	atlas.width = atlas.height = TILE * 2
 	const c = atlas.getContext("2d")
@@ -39,7 +41,7 @@ const paintAtlas = (): HTMLCanvasElement => {
 		const { look, king } = tileLook(tile)
 		// With you as "B", seat B has the you look and seat A the opponent look.
 		const seat = look === "you" ? "B" : "A"
-		drawStone(c, l, { seat, king }, { x: x + TILE / 2, y: y + TILE / 2 }, "B")
+		drawStone(c, l, { seat, king }, { x: x + TILE / 2, y: y + TILE / 2 }, "B", {}, style)
 		c.restore()
 	}
 	return atlas
@@ -82,7 +84,7 @@ export type DrawArgs = {
 }
 
 /** Every GL object the renderer owns. Make a new one after the context is restored. */
-export const createGpu = (gl: WebGL2RenderingContext) => {
+export const createGpu = (gl: WebGL2RenderingContext, style: ResolvedStyle) => {
 	const undo: Array<() => void> = []
 	const buffer = (data: Float32Array, usage: number) => {
 		const b = gl.createBuffer()
@@ -158,13 +160,20 @@ export const createGpu = (gl: WebGL2RenderingContext) => {
 
 	// The atlas shrinks to a stone a few dozen pixels wide, so it gets mipmaps. The board and the overlay draw 1:1.
 	const atlasTexture = texture(gl.LINEAR_MIPMAP_LINEAR)
-	upload(atlasTexture, paintAtlas())
-	gl.generateMipmap(gl.TEXTURE_2D)
+	const paintStyle = (next: ResolvedStyle) => {
+		upload(atlasTexture, paintAtlas(next))
+		gl.generateMipmap(gl.TEXTURE_2D)
+		const paint = STONE_STYLES[next]
+		gl.useProgram(shadow)
+		gl.uniform3fv(at(shadow, "uShadow"), [...rgb(paint.shadow.you), ...rgb(paint.shadow.opponent)])
+		gl.uniform2f(at(shadow, "uOffset"), paint.offset.x, paint.offset.y)
+		gl.useProgram(stone)
+		gl.uniform1f(at(stone, "uFlat"), next === "paper" ? 1 : 0)
+	}
 	const boardTexture = texture(gl.LINEAR)
 	const overlayTexture = texture(gl.LINEAR)
 
 	gl.useProgram(shadow)
-	gl.uniform3fv(at(shadow, "uShadow"), [...rgb(LOOK.you.shadow), ...rgb(LOOK.opponent.shadow)])
 	gl.uniform3fv(at(shadow, "uRing"), rgb(SUN))
 	const loc = {
 		stone: { viewProj: at(stone, "uViewProj"), base: at(stone, "uBase") },
@@ -173,10 +182,13 @@ export const createGpu = (gl: WebGL2RenderingContext) => {
 	}
 	gl.useProgram(stone)
 	gl.uniform1i(at(stone, "uAtlas"), 0)
+	paintStyle(style)
 	gl.useProgram(board)
 	gl.uniform1i(at(board, "uBoard"), 0)
 
 	return {
+		/** Paints the stone atlas again in `next`, and sets the shadow and the shading to match. */
+		setStyle: paintStyle,
 		/** The board canvas becomes the board texture, drawn under the stones. */
 		uploadBoard: (source: TexImageSource) => upload(boardTexture, source),
 		/** The hints canvas becomes the overlay texture, drawn over the stones. */

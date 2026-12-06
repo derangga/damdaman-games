@@ -23,6 +23,11 @@
 				flex: 1 1 340px;
 				max-width: 460px;
 			}
+			.picks {
+				display: flex;
+				gap: 8px;
+				margin: 4px 0 0;
+			}
 			canvas {
 				width: 100%;
 				aspect-ratio: 374 / 662;
@@ -42,10 +47,12 @@
 			<figure>
 				<canvas id="b16"></canvas>
 				<figcaption>37 points, you are B (unflipped)</figcaption>
+				<p class="picks" data-for="b16"></p>
 			</figure>
 			<figure>
 				<canvas id="b10" class="small"></canvas>
 				<figcaption>25 points, you are A (flipped)</figcaption>
+				<p class="picks" data-for="b10"></p>
 			</figure>
 		</main>
 		<script type="module" src="/main.js"></script>
