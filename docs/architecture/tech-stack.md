@@ -59,7 +59,7 @@ damdaman-games/
 │   │   └── src/
 │   │       ├── main.tsx
 │   │       ├── tokens.css    design tokens from Phase 0
-│   │       ├── app/          routes and screens: landing, lobby, setup, match, result, history, settings
+│   │       ├── app/          routes and screens: landing, lobby, setup, match, history, settings
 │   │       ├── ui/           shared components: Button, PlayerCard, TimerRing, Dialog, Toast
 │   │       ├── net/          lobby and room sockets, decoding, reconnect, seq check (room-socket.ts)
 │   │       ├── match/        the match store: server view, local path, animation queue
@@ -180,7 +180,7 @@ These screens have real UI work: focus handling in dialogs, toasts, lists with e
 
 Decided: React. It costs the least time on the parts of the app that are not the learning goal. The board, the renderers, Web Audio and the other browser APIs stay plain code in any case, so React does not take away any of the browser API work.
 
-The app does not need a full framework such as Next.js or Remix. It is a single-page app that the Worker serves as static files, and it has seven routes. A small router on the History API in `apps/web/src/app/router.ts` is enough. Swap in TanStack Router if the routes grow.
+The app does not need a full framework such as Next.js or Remix. It is a single-page app that the Worker serves as static files, and it has six routes. A small router on the History API in `apps/web/src/app/router.ts` is enough. Swap in TanStack Router if the routes grow.
 
 ## Use Bun for installs and scripts, and Nix for the dev shell
 

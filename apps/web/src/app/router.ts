@@ -7,7 +7,6 @@ export const screens = {
 	lobby: { path: "/lobby", title: "Lobby" },
 	setup: { path: "/setup", title: "Match setup" },
 	match: { path: "/match", title: "Match" },
-	result: { path: "/result", title: "Result" },
 	history: { path: "/history", title: "History" },
 	settings: { path: "/settings", title: "Settings" },
 } as const
