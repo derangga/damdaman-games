@@ -1,38 +1,62 @@
-import type { Outcome } from "@damdaman/engine"
 import { Button } from "../ui/Button"
-import type { MatchView } from "./types"
+import type { Over } from "./store"
+import type { MatchResult, MatchView } from "./types"
 
 const reasons = {
 	no_stones: "has no stones left",
 	no_moves: "cannot move",
-	quiet_moves: "No capture for too long.",
-	repetition: "The same position came up three times.",
+	timeout: "ran out of time",
+	disconnect: "did not come back",
+	resign: "resigned",
 } as const
 
-/** Minimal: the full Result screen is a later issue. */
+const drawReasons = {
+	quiet_moves: "No capture for too long.",
+	repetition: "The same position came up three times.",
+	agreed: "Both players agreed to a draw.",
+} as const
+
+const Message = ({ result, view }: { result: MatchResult | Over; view: MatchView }) => {
+	if (result.kind === "win") {
+		return (
+			<>
+				<h2>{view.seats[result.winner].name} wins</h2>
+				<p>
+					{view.seats[result.winner === "A" ? "B" : "A"].name} {reasons[result.reason]}.
+				</p>
+			</>
+		)
+	}
+	if (result.kind === "draw") {
+		return (
+			<>
+				<h2>Draw</h2>
+				<p>{drawReasons[result.reason]}</p>
+			</>
+		)
+	}
+	return result.kind === "aborted" ? (
+		<>
+			<h2>Match cancelled</h2>
+			<p>A player never joined.</p>
+		</>
+	) : (
+		<h2>The match is over</h2>
+	)
+}
+
+/** Minimal: the full Result screen is a later issue. The result is the engine's verdict or the Room's `room:ended`. */
 export const GameEndBanner = ({
 	outcome,
 	view,
 	onAgain,
 }: {
-	outcome: Exclude<Outcome, { kind: "ongoing" }>
+	outcome: MatchResult | Over
 	view: MatchView
 	onAgain: () => void
 }) => (
 	<div className="banner" role="status">
-		{outcome.kind === "win" ? (
-			<>
-				<h2>{view.seats[outcome.winner].name} wins</h2>
-				<p>
-					{view.seats[outcome.winner === "A" ? "B" : "A"].name} {reasons[outcome.reason]}.
-				</p>
-			</>
-		) : (
-			<>
-				<h2>Draw</h2>
-				<p>{reasons[outcome.reason]}</p>
-			</>
-		)}
+		<Message result={outcome} view={view} />
 		<Button.Play label="Play again" onClick={onAgain} />
 	</div>
 )

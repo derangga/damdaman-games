@@ -276,15 +276,17 @@ CREATE TABLE IF NOT EXISTS outbox (
 );
 ```
 
-`init` writes `meta` and `state` in one transaction, with status `waiting`, `seq` 0 and `turn_deadline` empty. When the second seat connects for the first time, `seats_seen`, `meta.status = 'playing'` and `turn_deadline` change in one transaction. `turn_deadline` is empty while the match waits.
+`init` writes `meta`, `state` and the `start` deadline (`created_at` + 30 s) in one transaction, with status `waiting`, `seq` 0 and `turn_deadline` empty. When the second seat connects for the first time, `seats_seen`, `meta.status = 'playing'`, `turn_deadline`, the `turn` deadline row (same time) and the deletion of the `start` row happen in one transaction. A seat with no open socket at that moment, because it left while the match waited, then gets a `reconnect` row like a seat whose socket closes during play. `turn_deadline` is empty while the match waits.
 
-A turn writes `state` and adds one `moves` row (`kind` turn, `points` the path) in the same transaction. A DAM claim does the same with `kind` dam, and `points` and `captured` both hold the claimed points. The Room never writes one without the other. Every accepted action bumps `seq`, so a draw offer or the end of the match leaves a gap in `moves.seq`. A turn also clears `draw_offer` when the mover is the seat that did not make the offer.
+A turn writes `state`, replaces the `turn` deadline row (the same time as `turn_deadline`) and adds one `moves` row (`kind` turn, `points` the path) in the same transaction. A DAM claim does the same with `kind` dam, and `points` and `captured` both hold the claimed points. The Room never writes one without the other. Every accepted action bumps `seq`, so a draw offer or the end of the match leaves a gap in `moves.seq`. A turn also clears `draw_offer` when the mover is the seat that did not make the offer.
 
-`endMatch` sets `meta.status = 'ended'`, bumps `seq`, empties `turn_deadline` and `draw_offer`, and inserts the `outbox` row, all in one transaction.
+A socket that closes while the match is playing inserts the seat's `reconnect` row and bumps `seq` in one transaction. The seat's next connect deletes that row and bumps `seq` in one transaction. Both bumps carry a `game:presence` message.
+
+`endMatch` sets `meta.status = 'ended'`, bumps `seq`, empties `turn_deadline` and `draw_offer`, deletes the `start`, `turn` and `reconnect` rows, and inserts the `outbox` row, all in one transaction.
 
 The `game` column stores the whole `GameState` as JSON, so the Room reads one row to rebuild the match after hibernation. The board has at most 37 points, so the JSON stays well under 2 KB.
 
-The Room reads the alarm time with `SELECT MIN(at) FROM deadlines`. When the match closes, the cleanup alarm calls `deleteAll()` and the object's storage is gone.
+After every write above the Room sets the alarm to the smallest `at` in `deadlines`, or removes it when the table is empty, and the alarm checks each due row against `meta` and `state` before it acts. When the match closes, the cleanup alarm calls `deleteAll()` and the object's storage is gone.
 
 ## User storage
 

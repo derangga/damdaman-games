@@ -403,8 +403,108 @@ describe("room socket: folding messages", () => {
 				},
 			}),
 		)
-		expect(MatchEvent.$is("updated")(events.at(-1))).toBe(true)
-		expect(events.at(-1)).toMatchObject({ view: { seq: 1, status: "ended" } })
+		expect(MatchEvent.$is("ended")(events.at(-1))).toBe(true)
+		expect(events.at(-1)).toMatchObject({
+			view: { seq: 1, status: "ended" },
+			result: { kind: "win", winner: "B", reason: "resign" },
+		})
+	})
+
+	test("room:ended with a timeout, a disconnect or an abort carries the result", () => {
+		for (const result of [
+			{ kind: "win", winner: "B", reason: "timeout" },
+			{ kind: "win", winner: "A", reason: "disconnect" },
+			{ kind: "aborted" },
+		] as const) {
+			const t = rig()
+			const { events, ws } = open(t.deps)
+			ws.receive(server["room:snapshot"].make({ view: viewOf(start(), 0) }))
+			ws.receive(
+				server["room:ended"].make({
+					seq: 1,
+					summary: {
+						roomId,
+						setup,
+						seats: { A: id("a"), B: id("b") },
+						firstSeat: "A",
+						result,
+						turns: 0,
+						startedAt: 0,
+						endedAt: 1,
+					},
+				}),
+			)
+			expect(MatchEvent.$is("ended")(events.at(-1))).toBe(true)
+			expect(events.at(-1)).toMatchObject({ result })
+		}
+	})
+})
+
+describe("room socket: presence", () => {
+	test("an away seat is folded into the view, with the deadline on this client's clock", () => {
+		const t = rig()
+		const { events, ws } = open(t.deps)
+		// The Room's clock is 500 ms ahead of ours.
+		ws.receive(
+			server["room:snapshot"].make({ view: { ...viewOf(start(), 0), serverNow: 1_000_500 } }),
+		)
+		ws.receive(
+			server["game:presence"].make({
+				seq: 1,
+				seat: "B",
+				connected: false,
+				reconnectDeadline: 1_060_500,
+			}),
+		)
+		expect(MatchEvent.$is("presence")(events.at(-1))).toBe(true)
+		expect(events.at(-1)).toMatchObject({
+			seat: "B",
+			reconnectDeadline: 1_060_000,
+			view: { seq: 1, seats: { A: { connected: true }, B: { connected: false } } },
+		})
+	})
+
+	test("the seat coming back clears the deadline, and the next turn follows the bumped seq", () => {
+		const t = rig()
+		const { events, ws } = open(t.deps)
+		ws.receive(server["room:snapshot"].make({ view: viewOf(start(), 0) }))
+		ws.receive(
+			server["game:presence"].make({
+				seq: 1,
+				seat: "B",
+				connected: false,
+				reconnectDeadline: 2_000_000,
+			}),
+		)
+		ws.receive(
+			server["game:presence"].make({ seq: 2, seat: "B", connected: true, reconnectDeadline: null }),
+		)
+		expect(MatchEvent.$is("presence")(events.at(-1))).toBe(true)
+		expect(events.at(-1)).toMatchObject({
+			reconnectDeadline: null,
+			view: { seq: 2, seats: { B: { connected: true } } },
+		})
+		ws.receive(turnPlayed(start(), 3).msg)
+		expect(MatchEvent.$is("played")(events.at(-1))).toBe(true)
+		expect(events.at(-1)).toMatchObject({ view: { seq: 3 } })
+		expect(ws.sentMsgs).toEqual([])
+	})
+
+	test("a presence with a gap in seq asks for a snapshot", () => {
+		const t = rig()
+		const { events, ws } = open(t.deps)
+		ws.receive(server["room:snapshot"].make({ view: viewOf(start(), 0) }))
+		const before = events.length
+		ws.receive(
+			server["game:presence"].make({
+				seq: 4,
+				seat: "B",
+				connected: false,
+				reconnectDeadline: 2_000_000,
+			}),
+		)
+		expect(events).toHaveLength(before)
+		expect(ws.sentMsgs).toEqual([client["room:sync"].make({})])
 	})
 })
 

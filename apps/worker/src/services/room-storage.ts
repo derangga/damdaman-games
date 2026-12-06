@@ -63,7 +63,31 @@ export type RoomState = {
 	readonly seatsSeen: ReadonlyArray<Seat>
 }
 
-export type NewRoom = Omit<RoomMeta, "status"> & { readonly game: GameState }
+/**
+ * One row of `deadlines`. A reconnect deadline belongs to a seat. Only the three kinds the Room uses so far: the
+ * rematch, outbox and cleanup kinds come with the end-of-match work.
+ */
+export type Deadline =
+	| { readonly kind: "start" | "turn"; readonly at: number }
+	| { readonly kind: "reconnect"; readonly seat: Seat; readonly at: number }
+
+const DeadlineRow = Schema.Union([
+	Schema.Struct({
+		kind: Schema.Literals(["start", "turn"]),
+		seat: Schema.Literal(""),
+		at: Schema.Int,
+	}),
+	Schema.Struct({ kind: Schema.Literal("reconnect"), seat: Seat, at: Schema.Int }),
+])
+
+/** The `seat` column: the seat of a reconnect deadline, empty for the rest. */
+const seatColumn = (deadline: Deadline) => (deadline.kind === "reconnect" ? deadline.seat : "")
+
+export type NewRoom = Omit<RoomMeta, "status"> & {
+	readonly game: GameState
+	/** Epoch ms. `init` saves it as the start deadline. */
+	readonly startDeadline: number
+}
 
 /**
  * The Room's own SQLite. Production runs it on `ctx.storage.sql` (`room.ts` in `objects`); tests run it on
@@ -78,16 +102,16 @@ export class RoomStorage extends Context.Service<
 			Option.Option<{ readonly meta: RoomMeta; readonly state: RoomState }>,
 			StorageFailed
 		>
-		/** `meta` and `state` in one transaction. */
+		/** `meta`, `state` and the start deadline in one transaction. */
 		readonly init: (room: NewRoom) => Effect.Effect<void, StorageFailed>
 		/**
-		 * Records that the seat connected. When both seats have, a waiting match starts: status `playing` and
-		 * `turn_deadline` saved, all in one transaction.
+		 * Records that the seat connected. When both seats have, a waiting match starts: status `playing`,
+		 * `turn_deadline` and the turn deadline row saved, and the start deadline dropped, all in one transaction.
 		 */
 		readonly markSeen: (seat: Seat, turnDeadline: number) => Effect.Effect<void, StorageFailed>
 		/**
-		 * One transaction: the new `game`, `seq`, `turn_deadline`, and a `moves` row (kind turn). It drops a pending draw
-		 * offer unless `seat` made it.
+		 * One transaction: the new `game`, `seq`, `turn_deadline` and the turn deadline row, and a `moves` row (kind
+		 * turn). It drops a pending draw offer unless `seat` made it.
 		 */
 		readonly commitTurn: (turn: {
 			readonly seq: number
@@ -108,8 +132,24 @@ export class RoomStorage extends Context.Service<
 		}) => Effect.Effect<void, StorageFailed>
 		readonly setDrawOffer: (seq: number, by: Seat) => Effect.Effect<void, StorageFailed>
 		readonly clearDrawOffer: (seq: number) => Effect.Effect<void, StorageFailed>
-		/** One transaction: status `ended`, `seq`, no turn deadline or draw offer, and the summary in the `outbox`. */
+		/**
+		 * One transaction: status `ended`, `seq`, no turn deadline or draw offer, no start, turn or reconnect deadline
+		 * rows, and the summary in the `outbox`.
+		 */
 		readonly endMatch: (seq: number, summary: MatchSummary) => Effect.Effect<void, StorageFailed>
+		/** Every deadline, earliest first. */
+		readonly deadlines: Effect.Effect<ReadonlyArray<Deadline>, StorageFailed>
+		/** Saves the deadline, replacing the one of the same kind and seat. */
+		readonly putDeadline: (deadline: Deadline) => Effect.Effect<void, StorageFailed>
+		/** Removes the deadline of that kind and seat, if there is one. */
+		readonly dropDeadline: (deadline: Deadline) => Effect.Effect<void, StorageFailed>
+		/** One transaction: the seat's reconnect deadline saved and `seq` + 1. Answers the new `seq`. */
+		readonly startReconnect: (seat: Seat, at: number) => Effect.Effect<number, StorageFailed>
+		/**
+		 * One transaction: the seat's reconnect deadline removed and `seq` + 1. Answers the new `seq`, or `None` when
+		 * the seat had no reconnect deadline, and then nothing changes.
+		 */
+		readonly clearReconnect: (seat: Seat) => Effect.Effect<Option.Option<number>, StorageFailed>
 	}
 >()("RoomStorage") {}
 
@@ -169,6 +209,11 @@ const attempt = <A>(use: () => A) =>
 	})
 
 export const layerSql = (sql: SqlRunner) => {
+	/** `seq` + 1, for a message the Room sends with no game action behind it. Call it inside a transaction. */
+	const bumpSeq = () => {
+		sql.exec("UPDATE state SET seq = seq + 1 WHERE id = 1")
+		return Schema.decodeUnknownSync(Seq)(sql.exec("SELECT seq FROM state WHERE id = 1")[0]?.seq)
+	}
 	return Layer.succeed(RoomStorage, {
 		migrate: attempt(() =>
 			sql.transaction(() => {
@@ -232,6 +277,9 @@ export const layerSql = (sql: SqlRunner) => {
 						"INSERT INTO state (id, seq, game, turn_deadline, draw_offer, rematch_ready, seats_seen) VALUES (1, 0, ?, NULL, NULL, '[]', '[]')",
 						[Schema.encodeSync(GameJson)(room.game)],
 					)
+					sql.exec("INSERT INTO deadlines (kind, seat, at) VALUES ('start', '', ?)", [
+						room.startDeadline,
+					])
 				}),
 			),
 		markSeen: (seat, turnDeadline) =>
@@ -254,6 +302,10 @@ export const layerSql = (sql: SqlRunner) => {
 					if (next.length === 2 && row.status === "waiting") {
 						sql.exec("UPDATE meta SET status = 'playing'")
 						sql.exec("UPDATE state SET turn_deadline = ? WHERE id = 1", [turnDeadline])
+						sql.exec("DELETE FROM deadlines WHERE kind = 'start'")
+						sql.exec("INSERT OR REPLACE INTO deadlines (kind, seat, at) VALUES ('turn', '', ?)", [
+							turnDeadline,
+						])
 					}
 				}),
 			),
@@ -265,6 +317,9 @@ export const layerSql = (sql: SqlRunner) => {
 							draw_offer = CASE WHEN draw_offer = ? THEN draw_offer ELSE NULL END WHERE id = 1`,
 						[seq, Schema.encodeSync(GameJson)(game), turnDeadline, seat],
 					)
+					sql.exec("INSERT OR REPLACE INTO deadlines (kind, seat, at) VALUES ('turn', '', ?)", [
+						turnDeadline,
+					])
 					sql.exec(
 						"INSERT INTO moves (seq, seat, kind, points, captured, at) VALUES (?, ?, 'turn', ?, ?, ?)",
 						[seq, seat, JSON.stringify(path), JSON.stringify(captured), at],
@@ -300,10 +355,64 @@ export const layerSql = (sql: SqlRunner) => {
 						"UPDATE state SET seq = ?, turn_deadline = NULL, draw_offer = NULL WHERE id = 1",
 						[seq],
 					)
+					sql.exec("DELETE FROM deadlines WHERE kind IN ('start', 'turn', 'reconnect')")
 					sql.exec("INSERT INTO outbox (room_id, summary) VALUES (?, ?)", [
 						summary.roomId,
 						Schema.encodeSync(SummaryJson)(summary),
 					])
+				}),
+			),
+		deadlines: attempt(() => sql.exec("SELECT kind, seat, at FROM deadlines ORDER BY at")).pipe(
+			// Our own rows: one that does not decode is a bug, so die.
+			Effect.flatMap((rows) =>
+				Effect.forEach(rows, (row) => Schema.decodeUnknownEffect(DeadlineRow)(row)).pipe(
+					Effect.orDie,
+				),
+			),
+			Effect.map((rows) =>
+				rows.map((row): Deadline =>
+					row.kind === "reconnect"
+						? { kind: "reconnect", seat: row.seat, at: row.at }
+						: { kind: row.kind, at: row.at },
+				),
+			),
+		),
+		putDeadline: (deadline) =>
+			attempt(() =>
+				sql.exec("INSERT OR REPLACE INTO deadlines (kind, seat, at) VALUES (?, ?, ?)", [
+					deadline.kind,
+					seatColumn(deadline),
+					deadline.at,
+				]),
+			).pipe(Effect.asVoid),
+		dropDeadline: (deadline) =>
+			attempt(() =>
+				sql.exec("DELETE FROM deadlines WHERE kind = ? AND seat = ?", [
+					deadline.kind,
+					seatColumn(deadline),
+				]),
+			).pipe(Effect.asVoid),
+		startReconnect: (seat, at) =>
+			attempt(() =>
+				sql.transaction(() => {
+					sql.exec("INSERT OR REPLACE INTO deadlines (kind, seat, at) VALUES ('reconnect', ?, ?)", [
+						seat,
+						at,
+					])
+					return bumpSeq()
+				}),
+			),
+		clearReconnect: (seat) =>
+			attempt(() =>
+				sql.transaction(() => {
+					const held = sql.exec("SELECT at FROM deadlines WHERE kind = 'reconnect' AND seat = ?", [
+						seat,
+					])
+					if (held.length === 0) {
+						return Option.none<number>()
+					}
+					sql.exec("DELETE FROM deadlines WHERE kind = 'reconnect' AND seat = ?", [seat])
+					return Option.some(bumpSeq())
 				}),
 			),
 	})

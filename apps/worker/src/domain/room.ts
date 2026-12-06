@@ -7,8 +7,9 @@ import { Clock, Context, Effect, Layer, Match, Option, Predicate, Schema } from 
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import { Profiles } from "../services/profiles.ts"
 import type { Profile } from "../services/profiles.ts"
+import { Alarm } from "../services/alarm.ts"
 import { RoomStorage } from "../services/room-storage.ts"
-import type { Seats } from "../services/room-storage.ts"
+import type { RoomState, Seats } from "../services/room-storage.ts"
 import { Sockets } from "../services/sockets.ts"
 import type { Socket } from "../services/sockets.ts"
 import { applyTurnE, claimDamE } from "./engine.ts"
@@ -27,6 +28,9 @@ export const CLOSE = {
 	noSeat: 4003,
 } as const
 
+/** "Timers": a player who never connects ends the match as aborted 30 s after `init`. */
+export const START_SECONDS = 30
+
 export const MAX_BAD_MESSAGES = 10
 export const BAD_MESSAGE_WINDOW_MS = 60_000
 
@@ -34,6 +38,7 @@ export const BAD_MESSAGE_WINDOW_MS = 60_000
 type RoomMemory = {
 	readonly roomId: RoomId
 	readonly turnSeconds: number
+	readonly reconnectSeconds: number
 	readonly profiles: Map<UserId, Profile>
 	/** Times of the recent bad messages of a socket. Waking from hibernation resets the count. */
 	readonly badMessages: WeakMap<object, Array<number>>
@@ -53,6 +58,16 @@ const requireRoom = RoomStorage.use((storage) => storage.load).pipe(
 		}),
 	),
 )
+
+/** Sets the alarm to the earliest deadline, or removes it when there is none. Call it after every write that changes one. */
+const rearm = Effect.fn("room.rearm")(function* () {
+	const deadlines = yield* (yield* RoomStorage).deadlines
+	yield* (yield* Alarm).set(
+		deadlines.length === 0
+			? Option.none()
+			: Option.some(Math.min(...deadlines.map((deadline) => deadline.at))),
+	)
+})
 
 const profileOf = (memory: RoomMemory, userId: UserId) => {
 	const cached = memory.profiles.get(userId)
@@ -80,14 +95,17 @@ const init = Effect.fn("room.init")(
 			}
 			return yield* new InitConflict({ message: "The Room was set up with a different match" })
 		}
+		const createdAt = yield* Clock.currentTimeMillis
 		yield* storage.init({
 			roomId: memory.roomId,
 			setup,
 			seats,
 			firstSeat,
 			game: initialState(setup.rules, firstSeat),
-			createdAt: yield* Clock.currentTimeMillis,
+			createdAt,
+			startDeadline: createdAt + START_SECONDS * 1000,
 		})
+		yield* rearm()
 	},
 	(effect) => effect.pipe(Effect.catchTag("StorageFailed", (e) => Effect.die(e))),
 )
@@ -156,11 +174,36 @@ const connect = Effect.fn("room.connect")(
 		yield* Effect.forEach(replaced, (old) =>
 			sockets.close(old, CLOSE.replaced, "opened in another tab"),
 		)
-		// Seam for Phase 5: the start, turn and reconnect deadlines (`deadlines` table, one alarm) hook in here.
+		// The second seat starts the match and drops the start deadline. A seat that was away is back.
 		yield* storage.markSeen(
 			seat.value,
 			(yield* Clock.currentTimeMillis) + memory.turnSeconds * 1000,
 		)
+		const back = yield* storage.clearReconnect(seat.value)
+		// A seat that left before play began has no reconnect deadline yet, and the match has just started.
+		const started =
+			Option.exists(loaded, ({ meta }) => meta.status === "waiting") &&
+			(yield* requireRoom).meta.status === "playing"
+		if (started) {
+			for (const away of ["A", "B"] as const) {
+				if ((yield* sockets.bySeat(away)).length === 0) {
+					yield* startAwayClock(memory, away)
+				}
+			}
+		}
+		yield* rearm()
+		// Only the other seat is told: this socket gets the snapshot, which holds the new `seq`.
+		if (Option.isSome(back)) {
+			yield* sendToSeat(
+				other(seat.value),
+				ServerMsg.cases["game:presence"].make({
+					seq: back.value,
+					seat: seat.value,
+					connected: true,
+					reconnectDeadline: null,
+				}),
+			)
+		}
 		yield* sendSnapshot(memory, socket, seat.value)
 		return response
 	},
@@ -200,11 +243,16 @@ const rejectBadMessage = Effect.fn("room.rejectBadMessage")(function* (
 
 const other = (seat: Seat): Seat => (seat === "A" ? "B" : "A")
 
+/** Sends to every open socket of one seat. */
+const sendToSeat = Effect.fn("room.sendToSeat")(function* (seat: Seat, msg: ServerMsg) {
+	const sockets = yield* Sockets
+	yield* Effect.forEach(yield* sockets.bySeat(seat), (socket) => sockets.send(socket, msg))
+})
+
 /** Sends to every open socket of both seats. */
 const broadcast = Effect.fn("room.broadcast")(function* (msg: ServerMsg) {
-	const sockets = yield* Sockets
 	for (const seat of ["A", "B"] as const) {
-		yield* Effect.forEach(yield* sockets.bySeat(seat), (socket) => sockets.send(socket, msg))
+		yield* sendToSeat(seat, msg)
 	}
 })
 
@@ -221,8 +269,9 @@ const requireTurnable = Effect.fn("room.requireTurnable")(function* (seq: number
 })
 
 /**
- * Ends the match in one storage transaction, then tells both seats with `room:ended`.
- * Seam for Phase 5: the rematch deadline, the alarm and the D1 history write from the outbox hook in here.
+ * Ends the match in one storage transaction, which drops the start, turn and reconnect deadlines, then sets the
+ * alarm to what is left and tells both seats with `room:ended`.
+ * Seam for the end-of-match work: the rematch deadline and the D1 history write from the outbox hook in here.
  */
 const endMatch = Effect.fn("room.endMatch")(function* (result: MatchSummary["result"]) {
 	const storage = yield* RoomStorage
@@ -240,7 +289,20 @@ const endMatch = Effect.fn("room.endMatch")(function* (result: MatchSummary["res
 		endedAt: yield* Clock.currentTimeMillis,
 	}
 	yield* storage.endMatch(seq, summary)
+	yield* rearm()
 	yield* broadcast(ServerMsg.cases["room:ended"].make({ seq, summary }))
+})
+
+/**
+ * An action that arrives at or after the turn deadline, before a late alarm has fired, finds the clock out: the seat
+ * to move loses by timeout, the action is not applied, and this answers true.
+ */
+const endIfTimedOut = Effect.fn("room.endIfTimedOut")(function* (state: RoomState) {
+	if (state.turnDeadline === null || (yield* Clock.currentTimeMillis) < state.turnDeadline) {
+		return false
+	}
+	yield* endMatch({ kind: "win", winner: other(state.game.turn), reason: "timeout" })
+	return true
 })
 
 /** After a turn or a DAM claim: the engine's verdict ends the match, or nothing happens. */
@@ -256,6 +318,9 @@ const playTurn = Effect.fn("room.playTurn")(function* (
 ) {
 	const storage = yield* RoomStorage
 	const { state } = yield* requireTurnable(msg.seq)
+	if (yield* endIfTimedOut(state)) {
+		return
+	}
 	const played = yield* applyTurnE(state.game, { seat, path: msg.path })
 	const now = yield* Clock.currentTimeMillis
 	const seq = state.seq + 1
@@ -269,6 +334,7 @@ const playTurn = Effect.fn("room.playTurn")(function* (
 		turnDeadline,
 		at: now,
 	})
+	yield* rearm()
 	yield* broadcast(
 		ServerMsg.cases["game:turn_played"].make({
 			seq,
@@ -289,6 +355,9 @@ const claimDam = Effect.fn("room.claimDam")(function* (
 ) {
 	const storage = yield* RoomStorage
 	const { state } = yield* requireTurnable(msg.seq)
+	if (yield* endIfTimedOut(state)) {
+		return
+	}
 	const game = yield* claimDamE(state.game, seat, msg.points)
 	const seq = state.seq + 1
 	yield* storage.commitDam({
@@ -363,7 +432,7 @@ const reject = Effect.fn("room.reject")(
 // A client message the Room has no part in.
 const ignore = () => Effect.void
 
-/** `game:*` actions. `room:rematch` and `room:leave` come with Phase 5. */
+/** `game:*` actions. `room:rematch` and `room:leave` come with the end-of-match work. */
 const routeToGame = Effect.fn("room.routeToGame")(
 	function* (
 		memory: RoomMemory,
@@ -377,7 +446,7 @@ const routeToGame = Effect.fn("room.routeToGame")(
 			"game:resign": (resignation) => resign(seat, resignation),
 			"game:offer_draw": (offer) => offerDraw(seat, offer),
 			"game:answer_draw": (answer) => answerDraw(memory, seat, answer),
-			// Phase 5
+			// The end-of-match work
 			"room:rematch": ignore,
 			"room:leave": ignore,
 			// The User and the Matchmaker handle these, not the Room.
@@ -430,15 +499,116 @@ const webSocketMessage = Effect.fn("room.webSocketMessage")(
 )
 
 /**
+ * Starts the reconnect deadline of a seat the caller has found to have no open socket, and tells the other seat with
+ * `game:presence`. Does nothing for a seat that already has a deadline, so a repeated close never pushes it later.
+ */
+const startAwayClock = Effect.fn("room.startAwayClock")(function* (memory: RoomMemory, seat: Seat) {
+	const storage = yield* RoomStorage
+	const held = (yield* storage.deadlines).some(
+		(deadline) => deadline.kind === "reconnect" && deadline.seat === seat,
+	)
+	if (held) {
+		return
+	}
+	const reconnectDeadline = (yield* Clock.currentTimeMillis) + memory.reconnectSeconds * 1000
+	const seq = yield* storage.startReconnect(seat, reconnectDeadline)
+	yield* sendToSeat(
+		other(seat),
+		ServerMsg.cases["game:presence"].make({
+			seq,
+			seat,
+			connected: false,
+			reconnectDeadline,
+		}),
+	)
+})
+
+/**
+ * A socket closed. While the match is playing and the seat has no other open socket, the seat has the reconnect
+ * window to come back, and the other seat is told with `game:presence`. A socket that a newer one replaced (4001)
+ * leaves the seat connected, so it starts nothing.
+ */
+const webSocketClose = Effect.fn("room.webSocketClose")(
+	function* (memory: RoomMemory, socket: Socket) {
+		const sockets = yield* Sockets
+		const seat = yield* sockets.seatOf(socket)
+		// A socket with no seat closed with 4003: nobody is away.
+		if (Option.isNone(seat)) {
+			return
+		}
+		const { meta } = yield* requireRoom
+		if (meta.status !== "playing") {
+			return
+		}
+		// The closing socket may still be listed, so it is left out by identity.
+		const others = (yield* sockets.bySeat(seat.value)).filter((open) => open.ws !== socket.ws)
+		if (others.length > 0) {
+			return
+		}
+		yield* startAwayClock(memory, seat.value)
+		yield* rearm()
+	},
+	(effect) => effect.pipe(Effect.catchTag("StorageFailed", (e) => Effect.die(e))),
+)
+
+/**
+ * The alarm: each deadline at or before now is checked against the saved match, in time order, and the match is read
+ * again for each one, because an earlier one may have ended it. A deadline that the saved state no longer backs
+ * (a turn a move replaced, a reconnect the seat answered, a start after play began, anything after the end) is
+ * dropped and changes nothing, so a late or repeated alarm is harmless. Then the alarm is set to what is left.
+ */
+const alarm = Effect.fn("room.alarm")(
+	function* () {
+		const storage = yield* RoomStorage
+		const sockets = yield* Sockets
+		const now = yield* Clock.currentTimeMillis
+		const due = (yield* storage.deadlines).filter((deadline) => deadline.at <= now)
+		for (const deadline of due) {
+			const { meta, state } = yield* requireRoom
+			switch (deadline.kind) {
+				case "start":
+					yield* meta.status === "waiting"
+						? endMatch({ kind: "aborted" })
+						: storage.dropDeadline(deadline)
+					break
+				case "turn":
+					if (meta.status !== "playing" || state.turnDeadline === null) {
+						yield* storage.dropDeadline(deadline)
+					} else if (state.turnDeadline <= now) {
+						yield* endMatch({ kind: "win", winner: other(state.game.turn), reason: "timeout" })
+					} else {
+						// The saved deadline decides, so a row that disagrees with it is written again.
+						yield* storage.putDeadline({ kind: "turn", at: state.turnDeadline })
+					}
+					break
+				case "reconnect":
+					yield* meta.status === "playing" && (yield* sockets.bySeat(deadline.seat)).length === 0
+						? endMatch({ kind: "win", winner: other(deadline.seat), reason: "disconnect" })
+						: storage.dropDeadline(deadline)
+					break
+				default:
+					return yield* Effect.die(
+						`Unhandled deadline: ${JSON.stringify(deadline satisfies never)}`,
+					)
+			}
+		}
+		yield* rearm()
+	},
+	(effect) => effect.pipe(Effect.catchTag("StorageFailed", (e) => Effect.die(e))),
+)
+
+/**
  * The Room's methods, over the services in the context. The Durable Object calls this in its constructor, which
  * hibernation runs again, so the tables are created here and nothing else lives only in memory.
  */
 const make = Effect.fn("room.make")(function* (options: {
 	readonly roomId: RoomId
 	readonly turnSeconds: number
+	readonly reconnectSeconds: number
 }) {
 	const storage = yield* RoomStorage
 	const services = Context.make(RoomStorage, storage).pipe(
+		Context.add(Alarm, yield* Alarm),
 		Context.add(Sockets, yield* Sockets),
 		Context.add(Profiles, yield* Profiles),
 	)
@@ -454,13 +624,14 @@ const make = Effect.fn("room.make")(function* (options: {
 		fetch: connect(memory).pipe(Effect.provideContext(services)),
 		webSocketMessage: (socket: Socket, data: string | ArrayBuffer): Effect.Effect<void> =>
 			webSocketMessage(memory, socket, data).pipe(Effect.provideContext(services)),
-		// Presence (game:presence, the reconnect deadline) comes with the Phase 5 timers.
-		webSocketClose: (_socket: Socket, _code: number, _reason: string, _wasClean: boolean) =>
-			Effect.void,
+		/** The Durable Object's alarm: the start, turn and reconnect deadlines. */
+		alarm: () => alarm().pipe(Effect.provideContext(services)),
+		webSocketClose: (socket: Socket, _code: number, _reason: string, _wasClean: boolean) =>
+			webSocketClose(memory, socket).pipe(Effect.provideContext(services)),
 	}
 })
 
-/** The Room's methods. `layerRoom` builds them over RoomStorage, Sockets and Profiles. */
+/** The Room's methods. `layerRoom` builds them over RoomStorage, Alarm, Sockets and Profiles. */
 export class RoomMethods extends Context.Service<
 	RoomMethods,
 	Effect.Success<ReturnType<typeof make>>

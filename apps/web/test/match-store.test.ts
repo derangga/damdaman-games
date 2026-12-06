@@ -4,6 +4,7 @@ import type { PointId, PresetName, RulesConfig, Seat } from "@damdaman/engine"
 import { AtomRegistry } from "effect/reactivity"
 import { localSource } from "../src/match/local-source"
 import {
+	awayAtom,
 	canPlayAtom,
 	canUndoAtom,
 	connectMatch,
@@ -15,6 +16,7 @@ import {
 	selectedAtom,
 	serverAtom,
 	settledAtom,
+	settledResultAtom,
 } from "../src/match/store"
 import { IllegalDam, IllegalTurn, NotPlaying, StaleSeq } from "@damdaman/protocol"
 import { MatchEvent } from "../src/match/types"
@@ -283,5 +285,66 @@ describe("an updated view", () => {
 		emit(MatchEvent.updated({ view: ended }))
 		expect(registry.get(settledAtom)).toBe(ended)
 		expect(registry.get(localAtom).path).toEqual([turn.path[0]!])
+	})
+})
+
+describe("presence and a Room end the engine did not decide", () => {
+	/** A store on a source that only hands over its `emit`. */
+	const rig = () => {
+		const registry = AtomRegistry.make()
+		let emit: (event: MatchEvent) => void = () => {}
+		const source: MatchSource = {
+			subscribe: (onEvent) => {
+				emit = onEvent
+				return () => {}
+			},
+			submitTurn: () => {},
+			claimDam: () => {},
+		}
+		connectMatch(registry, source)
+		return { registry, emit: (event: MatchEvent) => emit(event) }
+	}
+
+	const snapshotView = () => {
+		const registry = AtomRegistry.make()
+		connectMatch(registry, localSource(setupOf(presetRules("klasik", 10)), "A"))
+		return registry.get(serverAtom)!
+	}
+
+	test("an away seat shows in the settled view with its deadline, and back clears it", () => {
+		const { registry, emit } = rig()
+		const view = snapshotView()
+		emit(MatchEvent.snapshot({ view }))
+		const away = {
+			...view,
+			seq: 1,
+			seats: { ...view.seats, B: { ...view.seats.B, connected: false } },
+		}
+		emit(MatchEvent.presence({ view: away, seat: "B", reconnectDeadline: 5000 }))
+		expect(registry.get(settledAtom)!.seats.B.connected).toBe(false)
+		expect(registry.get(awayAtom)).toEqual({ A: null, B: 5000 })
+		const back = { ...view, seq: 2 }
+		emit(MatchEvent.presence({ view: back, seat: "B", reconnectDeadline: null }))
+		expect(registry.get(settledAtom)!.seats.B.connected).toBe(true)
+		expect(registry.get(awayAtom)).toEqual({ A: null, B: null })
+	})
+
+	test("a match that ended before this client connected has no result, only 'over'", () => {
+		const { registry, emit } = rig()
+		const view = snapshotView()
+		emit(MatchEvent.snapshot({ view: { ...view, seq: 1, status: "ended" } }))
+		expect(registry.get(settledResultAtom)).toEqual({ kind: "over" })
+	})
+
+	test("a timeout is the result of the settled match, and a snapshot after it keeps it", () => {
+		const { registry, emit } = rig()
+		const view = snapshotView()
+		emit(MatchEvent.snapshot({ view }))
+		expect(registry.get(settledResultAtom)).toBeNull()
+		const result = { kind: "win", winner: "B", reason: "timeout" } as const
+		emit(MatchEvent.ended({ view: { ...view, seq: 1, status: "ended" }, result }))
+		expect(registry.get(settledResultAtom)).toEqual(result)
+		emit(MatchEvent.snapshot({ view: { ...view, seq: 1, status: "ended" } }))
+		expect(registry.get(settledResultAtom)).toEqual(result)
 	})
 })

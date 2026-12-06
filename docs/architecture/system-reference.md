@@ -247,7 +247,7 @@ The player who opens an invite link calls this route after signing in. The Worke
 | Room   | `game:turn_played`   | `seq`, `seat`, `path`, `captured`, `promoted`, `pendingDam`, `turnDeadline` |
 | Room   | `game:dam_claimed`   | `seq`, `seat`, `points`                                                     |
 | Room   | `game:draw_offered`  | `seq`, `by`                                                                 |
-| Room   | `game:presence`      | `seq`, `seat`, `connected`, `reconnectDeadline`                             |
+| Room   | `game:presence`      | `seq` (bumped), `seat`, `connected`, `reconnectDeadline` (null when back)   |
 | Room   | `room:ended`         | `seq`, `summary: MatchSummary`                                              |
 | Room   | `room:rematch_state` | `seq`, `ready: Seat[]`, `deadline`                                          |
 | Room   | `room:moved`         | `newRoomId`                                                                 |
@@ -292,8 +292,8 @@ Each object sets its one alarm to its earliest deadline.
 | Owner | Deadline                               | Length                                                 | When it passes                                                                  |
 | ----- | -------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------- |
 | Room  | Start                                  | 30 s after `init`                                      | The match ends as aborted if a player never connected.                          |
-| Room  | Turn                                   | 30 s for each turn                                     | The player whose turn it is loses by timeout.                                   |
-| Room  | Reconnect, one for each seat           | 60 s after the socket closes                           | That player loses by disconnect.                                                |
+| Room  | Turn                                   | `TURN_SECONDS`, 30 s by default, for each turn         | The player whose turn it is loses by timeout.                                   |
+| Room  | Reconnect, one for each seat           | `RECONNECT_SECONDS`, 60 s by default, after the close  | That player loses by disconnect.                                                |
 | Room  | Rematch                                | 15 s after the match ends                              | The room closes and releases both users.                                        |
 | Room  | History outbox                         | At once, then with backoff up to 1 h                   | The Room writes the summary to D1.                                              |
 | Room  | Cleanup                                | 3 days after the room closes                           | The Room deletes all its storage.                                               |

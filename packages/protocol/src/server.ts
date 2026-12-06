@@ -61,7 +61,6 @@ export const ServerMsg = Schema.TaggedUnion({
 	},
 	"game:dam_claimed": { seq: Seq, seat: Seat, points: Schema.Array(PointId) },
 	"game:draw_offered": { seq: Seq, by: Seat },
-	// `reconnectDeadline` is null while the seat is connected. The doc does not say.
 	"game:presence": {
 		seq: Seq,
 		seat: Seat,

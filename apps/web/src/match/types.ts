@@ -1,5 +1,5 @@
 import type { PointId, Seat } from "@damdaman/engine"
-import type { MatchView, SocketError } from "@damdaman/protocol"
+import type { MatchSummary, MatchView, SocketError } from "@damdaman/protocol"
 import { Data } from "effect"
 
 export type { MatchSetup, MatchView, PlayerCard } from "@damdaman/protocol"
@@ -18,6 +18,9 @@ export type AnimStep =
 /** The error of `game:rejected`. */
 export type Rejection = SocketError
 
+/** How a match ended: the Room's `room:ended` result. The engine's own `Outcome` is a subset. */
+export type MatchResult = MatchSummary["result"]
+
 /** The socket's state. Local play is always live. `closed` is final: the socket stopped and will not retry. */
 export type Connection =
 	| { kind: "live" }
@@ -30,6 +33,17 @@ export type MatchEvent = Data.TaggedEnum<{
 	played: { readonly view: MatchView; readonly step: AnimStep }
 	/** The view changed with nothing to animate (a draw offer, a resign). The path and the queue stay. */
 	updated: { readonly view: MatchView }
+	/**
+	 * The seat went away or came back (`game:presence`). `reconnectDeadline` is epoch ms on this client's clock, or
+	 * null when the seat is back, or when the deadline is not known.
+	 */
+	presence: {
+		readonly view: MatchView
+		readonly seat: Seat
+		readonly reconnectDeadline: number | null
+	}
+	/** `room:ended` for a match the engine did not finish itself: a timeout, a disconnect, an abort, a resign, a draw. */
+	ended: { readonly view: MatchView; readonly result: MatchResult }
 	rejected: { readonly error: Rejection }
 	connection: { readonly state: Connection }
 }>

@@ -1,4 +1,4 @@
-import type { Outcome, PointId, Seat } from "@damdaman/engine"
+import type { PointId, Seat } from "@damdaman/engine"
 import { RoomId } from "@damdaman/protocol"
 import { RegistryContext, useAtomValue } from "@effect/atom-react"
 import { Option, Schema } from "effect"
@@ -12,16 +12,17 @@ import { damCandidates, pickDam } from "../match/dam"
 import { GameEndBanner } from "../match/GameEndBanner"
 import { defaultSetup, localSource } from "../match/local-source"
 import {
+	awayAtom,
 	connectMatch,
 	connectionAtom,
 	damLitAtom,
 	localAtom,
 	serverAtom,
 	settledAtom,
-	settledOutcomeAtom,
+	settledResultAtom,
 } from "../match/store"
-import type { MatchActions } from "../match/store"
-import type { Connection } from "../match/types"
+import type { MatchActions, Over } from "../match/store"
+import type { Connection, MatchResult } from "../match/types"
 import { roomSource } from "../net/room-socket"
 import { PlayerCard } from "../ui/PlayerCard"
 import { Link } from "./Link"
@@ -58,11 +59,14 @@ const connectionText = (connection: Connection) => {
 }
 
 /** The word on a player's card once the game is decided, or while it waits to start. */
-const seatLabel = (outcome: Outcome | null, seat: Seat) => {
-	if (outcome?.kind === "win") {
-		return outcome.winner === seat ? "Winner" : null
+const seatLabel = (result: MatchResult | Over | null, seat: Seat) => {
+	if (result === null) {
+		return "Waiting"
 	}
-	return outcome?.kind === "draw" ? "Draw" : "Waiting"
+	if (result.kind === "win") {
+		return result.winner === seat ? "Winner" : null
+	}
+	return result.kind === "draw" ? "Draw" : null
 }
 
 const Skeleton = ({ notice }: { notice: string | null }) => (
@@ -111,7 +115,8 @@ const Match = ({ room }: { room: RoomId | null }) => {
 	const [marked, setPicks] = useState<ReadonlyArray<PointId> | null>(null)
 	const view = useAtomValue(serverAtom)
 	const settled = useAtomValue(settledAtom)
-	const outcome = useAtomValue(settledOutcomeAtom)
+	const result = useAtomValue(settledResultAtom)
+	const away = useAtomValue(awayAtom)
 	const damLit = useAtomValue(damLitAtom)
 	const connection = useAtomValue(connectionAtom)
 	const animating = useAtomValue(localAtom).queue.length > 0
@@ -155,7 +160,7 @@ const Match = ({ room }: { room: RoomId | null }) => {
 	const { game, seats } = settled
 	const bottom = room ? view.you : LOCAL_BOTTOM
 	const top = bottom === "A" ? "B" : "A"
-	const ended = outcome !== null && outcome.kind !== "ongoing"
+	const ended = result !== null
 	const card = (seat: Seat, slot: "top" | "bottom") => (
 		<div className="card-slot" data-slot={slot}>
 			<PlayerCard
@@ -164,7 +169,8 @@ const Match = ({ room }: { room: RoomId | null }) => {
 				left={stonesLeft(game, seat)}
 				captured={<CapturedStones seat={seat} count={capturedBy(game, seat)} />}
 				clock={!ended && game.turn === seat ? clock : null}
-				label={seatLabel(outcome, seat)}
+				label={seatLabel(result, seat)}
+				away={seats[seat].connected ? null : { deadline: away[seat] }}
 			/>
 		</div>
 	)
@@ -192,7 +198,7 @@ const Match = ({ room }: { room: RoomId | null }) => {
 			<div className="match-actions">
 				{ended ? (
 					<GameEndBanner
-						outcome={outcome}
+						outcome={result}
 						view={settled}
 						onAgain={() => {
 							setPicks(null)

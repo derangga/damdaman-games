@@ -1,9 +1,9 @@
 import { legalTurns, outcome } from "@damdaman/engine"
-import type { PointId } from "@damdaman/engine"
+import type { PointId, Seat } from "@damdaman/engine"
 import { Atom } from "effect/reactivity"
 import type { AtomRegistry } from "effect/reactivity"
 import { MatchEvent } from "./types"
-import type { AnimStep, Connection, MatchSource, MatchView, Rejection } from "./types"
+import type { AnimStep, Connection, MatchResult, MatchSource, MatchView, Rejection } from "./types"
 
 /** What only this client knows. `path` includes the start point. */
 export type Local = {
@@ -28,6 +28,29 @@ export const settledAtom = Atom.keepAlive(Atom.make<MatchView | null>(null))
 export const settledOutcomeAtom = Atom.readable((get) => {
 	const settled = get(settledAtom)
 	return settled ? outcome(settled.game) : null
+})
+
+/** How the match ended, from `room:ended`. Null while it runs, and after a snapshot of a match that ended earlier. */
+const roomResultAtom = Atom.keepAlive(Atom.make<MatchResult | null>(null))
+
+/** When each seat's reconnect window closes, on this client's clock. Null: not away, or the deadline is not known. */
+export const awayAtom = Atom.keepAlive(
+	Atom.make<Readonly<Record<Seat, number | null>>>({ A: null, B: null }),
+)
+
+/** The match is over, but the Room's result never reached this client (it connected after the end). */
+export type Over = { readonly kind: "over" }
+
+/**
+ * How the settled match ended, or null while it is on. The engine's verdict wins when there is one. Any other end
+ * (timeout, disconnect, aborted, resign, draw by agreement) is the Room's `room:ended` result.
+ */
+export const settledResultAtom = Atom.readable((get): MatchResult | Over | null => {
+	const verdict = get(settledOutcomeAtom)
+	if (verdict !== null && verdict.kind !== "ongoing") {
+		return verdict
+	}
+	return get(settledAtom)?.status === "ended" ? (get(roomResultAtom) ?? { kind: "over" }) : null
 })
 
 /** Legal turns of the player to move, only while this client may move. */
@@ -95,6 +118,14 @@ export const outcomeAtom = Atom.readable((get) => {
 export const connectMatch = (registry: AtomRegistry.AtomRegistry, source: MatchSource) => {
 	const setLocal = (f: (local: Local) => Local) => registry.update(localAtom, f)
 
+	/** The view changed with nothing to animate. The settled view follows now unless the queue is still playing. */
+	const showNow = (view: MatchView) => {
+		registry.set(serverAtom, view)
+		if (registry.get(localAtom).queue.length === 0) {
+			registry.set(settledAtom, view)
+		}
+	}
+
 	const onEvent = MatchEvent.$match({
 		snapshot: ({ view }) => {
 			registry.set(serverAtom, view)
@@ -111,11 +142,14 @@ export const connectMatch = (registry: AtomRegistry.AtomRegistry, source: MatchS
 			}))
 		},
 		// The path and the queue stay. The settled view follows now unless the queue is still playing.
-		updated: ({ view }) => {
-			registry.set(serverAtom, view)
-			if (registry.get(localAtom).queue.length === 0) {
-				registry.set(settledAtom, view)
-			}
+		updated: ({ view }) => showNow(view),
+		presence: ({ view, seat, reconnectDeadline }) => {
+			showNow(view)
+			registry.update(awayAtom, (away) => ({ ...away, [seat]: reconnectDeadline }))
+		},
+		ended: ({ view, result }) => {
+			registry.set(roomResultAtom, result)
+			showNow(view)
 		},
 		// The path stays, so the player can fix it.
 		rejected: ({ error }) => setLocal((local) => ({ ...local, rejection: error, pending: false })),
@@ -125,6 +159,8 @@ export const connectMatch = (registry: AtomRegistry.AtomRegistry, source: MatchS
 	registry.set(settledAtom, null)
 	registry.set(localAtom, emptyLocal)
 	registry.set(connectionAtom, { kind: "live" })
+	registry.set(roomResultAtom, null)
+	registry.set(awayAtom, { A: null, B: null })
 	const unsubscribe = source.subscribe(onEvent)
 
 	const setPath = (path: ReadonlyArray<PointId>) =>

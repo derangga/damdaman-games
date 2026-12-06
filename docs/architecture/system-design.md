@@ -312,7 +312,7 @@ Seat A goes to the player who waited longest. `firstSeat` is drawn at random, on
 
 A claim can leave a user `in_match` for a room that never gets its notices: the claim's answer was lost, an `unclaim` or `release` failed, or the Matchmaker was evicted after the claim and before `notifyMatch`. The User object clears this with its alarm. `claim` saves `claimedAt` and sets the alarm to `claimedAt` and 30 seconds, so the deadline is not stored apart from `claimedAt`. When the alarm fires, a user who is `in_match` with no saved opponent, 30 seconds or more after `claimedAt`, goes to `idle` through `transition(release)`, and every tab gets `lobby:status`. A match that `notifyMatch` announced is not touched. The same check is lazy too: every handler and every call from another object that branches on the status reads it through one helper that runs the check first (a lobby socket connecting, every lobby message handler, and every call from another object), so an event that arrives before a late alarm sees the same status. The alarm and the lazy check both run `expireStaleClaim`, which is safe to repeat.
 
-Known limit: the Room can exist while a player never got `match:found`. `notifyMatch` failed for good, or the Matchmaker was evicted after `Room.init`. That player expires to `idle` after 30 seconds, when the User alarm fires, while the Room still holds their seat. The Room's start deadline (Phase 5) ends that room.
+Known limit: the Room can exist while a player never got `match:found`. `notifyMatch` failed for good, or the Matchmaker was evicted after `Room.init`. That player expires to `idle` after 30 seconds, when the User alarm fires, while the Room still holds their seat. The Room's start deadline ends that room, as aborted, 30 seconds after `init`.
 
 Failure handling:
 
@@ -495,7 +495,7 @@ Failure handling:
   -> answer { roomId, opponent: A's card }
 ```
 
-The row is what the outcomes race on, so `acceptInvite` writes it accepted before anything else. A's own status becomes `in_match` only after `Room.init` succeeded, so a lobby tab that connects while the room starts never hears of a room that may not exist. A cancel, an expiry or a decline that arrives meanwhile finds the row accepted: it does nothing and sends nothing, because an accepted invite has no close reason. A second `acceptInvite` that arrives while the first waits queues behind it and sees how it ended. An invitee who asks again after A left the room gets `InviteClosed`, so a late retry never puts B into a finished room. Those answers say `expired`: B only needs to hear that the invite is over. When `Room.init` fails for good, A cancels the invite, but the failed answers do not prove the room does not exist: a Room that was created whose reply was lost lingers until the Room's start deadline (Phase 5) ends it.
+The row is what the outcomes race on, so `acceptInvite` writes it accepted before anything else. A's own status becomes `in_match` only after `Room.init` succeeded, so a lobby tab that connects while the room starts never hears of a room that may not exist. A cancel, an expiry or a decline that arrives meanwhile finds the row accepted: it does nothing and sends nothing, because an accepted invite has no close reason. A second `acceptInvite` that arrives while the first waits queues behind it and sees how it ended. An invitee who asks again after A left the room gets `InviteClosed`, so a late retry never puts B into a finished room. Those answers say `expired`: B only needs to hear that the invite is over. When `Room.init` fails for good, A cancels the invite, but the failed answers do not prove the room does not exist: a Room that was created whose reply was lost lingers until the Room's start deadline ends it.
 
 A creates an invite only from `idle`, and every invite A sent stays under A's User object. The invite's deadline is written before the invite, so an invite that a crash left half written still expires. A second `invite:send` while A is `inviting` fails with `StatusConflict`, so A has one open link at a time.
 
@@ -629,7 +629,7 @@ Every game action carries the `seq` the client last saw. The Room rejects an act
 
 When a player receives a draw offer and plays a turn, the offer is dropped.
 
-The turn alarm (`Alarm`, `Deadlines.reschedule` in the sketch below) comes with the Phase 5 timers. Until then the Room saves the new `turn_deadline` and sends it, and nothing fires it.
+The turn deadline row and `turn_deadline` change in the same transaction, and the alarm is set again right after it. [Timers fire from one alarm](#timers-fire-from-one-alarm) says what happens when the deadline passes.
 
 ### Resign and draw offers
 
@@ -671,15 +671,38 @@ sequenceDiagram
   participant R as Room
   participant B as Player B
   A--xR: socket closes
-  R->>R: reconnect deadline for A = now + 60 s
-  R-->>B: game:presence(A away)
+  R->>R: reconnect deadline for A = now + 60 s, seq + 1
+  R-->>B: game:presence(A away, deadline)
   A->>R: new room socket
-  R->>R: clear the reconnect deadline
+  R->>R: clear the reconnect deadline, seq + 1
   R-->>A: room:snapshot
   R-->>B: game:presence(A back)
 ```
 
-The turn clock keeps running while a player is away. The match ends at whichever deadline comes first: the turn deadline or the reconnect deadline.
+The turn clock keeps running while a player is away. The match ends at whichever deadline comes first: the turn deadline or the reconnect deadline. The reconnect length is `RECONNECT_SECONDS`, 60 by default.
+
+```
+-> socket closes                                (Room)
+  -> find the seat for this socket              R: Sockets       E: NoSeat -> do nothing (closed with 4003)
+  -> if the match is not playing, do nothing    (a waiting match has the start deadline)
+  -> if the seat has another open socket, do nothing   (a replaced socket closes with 4001)
+  -> if the seat already has a reconnect deadline, do nothing   (a repeated close never moves it)
+  -> in one storage transaction                 R: RoomStorage   E: StorageFailed -> die
+    -> save the reconnect deadline for the seat, now + RECONNECT_SECONDS
+    -> seq + 1
+  -> set the alarm to the earliest deadline     R: Alarm
+  -> send game:presence(seat away, deadline) to the other seat   R: Sockets
+
+-> the second seat connects and the match goes playing
+  -> start the reconnect deadline, as above, for a seat with no open socket   (it left while the match waited)
+
+-> a seat connects with a reconnect deadline saved
+  -> in one storage transaction: delete it, seq + 1
+  -> set the alarm to the earliest deadline
+  -> send game:presence(seat back, null) to the other seat, then room:snapshot to the new socket
+```
+
+`game:presence` bumps `seq` like a game action, so the client checks it the same way as a turn: a gap sends `room:sync`. The new socket gets no presence, because its snapshot already holds the new `seq` and `connected` for both seats. The snapshot has no reconnect deadline, so a client that connects while the other player is away shows "away" without a countdown.
 
 On every connect, the Room sends one `room:snapshot` with the full match. It does not replay the messages the client missed. A snapshot is under 2 KB, and it is always correct, however many messages the client missed. Replay needs the client and the Room to agree on what was missed, which is one more thing that can go wrong. The `moves` table is still kept, for history and future replays.
 
@@ -693,16 +716,25 @@ Each Durable Object has one alarm. The Room keeps a list of deadlines in storage
 -> alarm()                                      (Room)
   -> read the deadline list                     R: RoomStorage, Clock
   -> for each deadline at or before now
-    -> turn deadline       -> end the match, the other seat wins by timeout
-    -> reconnect deadline  -> end the match, the other seat wins by disconnect
-    -> start deadline      -> end the match as aborted
+    -> start deadline      -> if the match is waiting, end it as aborted
+    -> turn deadline       -> if the match is playing and `turn_deadline` has passed, the other seat wins by timeout
+    -> reconnect deadline  -> if the match is playing and the seat has no open socket, the other seat wins by disconnect
+    -> any of these whose saved state no longer holds -> drop the row, do nothing
     -> rematch deadline    -> close the room
     -> history outbox      -> write the summary to D1   R: History   E: D1Failed -> retry at the next alarm, backoff up to 1 h
     -> cleanup deadline    -> delete all storage
   -> set the alarm to the next deadline, if there is one
 ```
 
-Before it acts, the alarm checks each deadline against the saved state. A turn deadline that a move already replaced does nothing. A late or repeated alarm is therefore harmless.
+The Room does the start, turn and reconnect deadlines. The rematch, outbox and cleanup deadlines come with the end-of-match work.
+
+Before it acts, the alarm checks each deadline against the saved state, in time order, and reads the match again before each one. A turn deadline that a move already replaced, a reconnect deadline that the seat answered, a start deadline after play began, and any deadline after the match ended do nothing. A late or repeated alarm is therefore harmless, and two deadlines that pass together end the match once.
+
+The Room also enforces the turn deadline when an action arrives late. A `game:turn` or `game:claim_dam` that arrives at or after `turn_deadline`, before a late alarm has fired, is not applied: the match ends by timeout and the seat to move loses, the same result the alarm gives.
+
+Each write that changes a deadline is followed by `Alarm.set` with the earliest `at` of the rows left, or no alarm when there are none: `init` (start), the second seat's first connect (start out, turn in), a turn (turn), a socket close and a reconnect (reconnect), and `endMatch` (start, turn and reconnect out).
+
+With the default lengths a disconnect rarely ends the match: the turn deadline comes first for the player who is away, because 30 s is shorter than 60 s. Set `RECONNECT_SECONDS` below `TURN_SECONDS` to see a loss by disconnect.
 
 The client draws the clock from `turnDeadline` and the gap between `serverNow` and its own clock. The client clock is only for display. The Room's alarm decides.
 
@@ -754,7 +786,7 @@ Failure handling:
   -> set the cleanup deadline to now + 3 days
 ```
 
-The rematch deadline and the D1 write come with the Phase 5 timers. Until then `endMatch` writes everything else, and `summary.startedAt` is `meta.created_at`, up to 30 seconds before play started, because the Room stores no start time.
+The rematch deadline and the D1 write come with the end-of-match work. Until then `endMatch` writes everything else, and `summary.startedAt` is `meta.created_at`, up to 30 seconds before play started, because the Room stores no start time.
 
 The players stay `in_match` until the rematch window closes. During those 15 seconds, nobody can invite them and they cannot queue, so a rematch never clashes with another match. A player who presses Back to lobby ends the window for both players.
 

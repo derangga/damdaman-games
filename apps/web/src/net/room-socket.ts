@@ -168,6 +168,31 @@ export const roomSource = (roomId: RoomId, deps: RoomSocketDeps = browserDeps())
 						MatchEvent.updated({ view: advance(current, { seq: offer.seq, drawOffer: offer.by }) }),
 					)
 				},
+				"game:presence": (presence) => {
+					// "Disconnect and reconnect": a presence bumps `seq` like an action, so a gap means a missed message.
+					if (presence.seq !== current.seq + 1) {
+						return resync()
+					}
+					const next = accept({
+						...current,
+						seq: presence.seq,
+						seats: {
+							...current.seats,
+							[presence.seat]: { ...current.seats[presence.seat], connected: presence.connected },
+						},
+					})
+					return emit(
+						MatchEvent.presence({
+							view: next,
+							seat: presence.seat,
+							// The Room's clock to ours, the same shift as the snapshot's `serverNow`.
+							reconnectDeadline:
+								presence.reconnectDeadline === null
+									? null
+									: presence.reconnectDeadline - clockOffset,
+						}),
+					)
+				},
 				"room:ended": (ended) => {
 					if (ended.seq !== current.seq + 1) {
 						return resync()
@@ -175,10 +200,12 @@ export const roomSource = (roomId: RoomId, deps: RoomSocketDeps = browserDeps())
 					// The engine's own end was already shown by the last `played`. Another end (resign, draw) has no animation.
 					const shown = current.status === "ended"
 					const next = accept({ ...current, seq: ended.seq, status: "ended", drawOffer: null })
-					return shown ? undefined : emit(MatchEvent.updated({ view: next }))
+					return shown
+						? undefined
+						: emit(MatchEvent.ended({ view: next, result: ended.summary.result }))
 				},
 			},
-			// shortcut: presence, rematch and lobby messages are Phase 4 and 5. Ignoring one that bumps `seq` makes the next turn a gap, and the gap sends room:sync.
+			// shortcut: rematch and lobby messages are Phase 4 and 5. Ignoring one that bumps `seq` makes the next turn a gap, and the gap sends room:sync.
 			() => undefined,
 		)
 	}

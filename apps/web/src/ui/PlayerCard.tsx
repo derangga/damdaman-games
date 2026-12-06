@@ -1,4 +1,5 @@
 import type { ReactNode } from "react"
+import { AwayNote } from "./AwayNote"
 import { TimerRing } from "./TimerRing"
 import type { Clock } from "./TimerRing"
 import "./card.css"
@@ -11,6 +12,7 @@ export const PlayerCard = ({
 	captured,
 	clock,
 	label,
+	away,
 }: {
 	seat: "A" | "B"
 	name: string
@@ -20,6 +22,8 @@ export const PlayerCard = ({
 	clock: Clock | null
 	/** What the other seat shows: "Waiting", or the result once the match ends. */
 	label: string | null
+	/** Set while the player has no connection: when their reconnect window closes (epoch ms), or null if unknown. */
+	away?: { deadline: number | null } | null
 }) => (
 	<section
 		className="card"
@@ -35,6 +39,7 @@ export const PlayerCard = ({
 				{name}
 				<span className="card-left">{left} left</span>
 			</div>
+			{away && <AwayNote deadline={away.deadline} />}
 			{captured}
 		</div>
 		{clock ? <TimerRing {...clock} /> : label ? <span className="pill">{label}</span> : null}

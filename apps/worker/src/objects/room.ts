@@ -6,6 +6,7 @@ import { Effect, Layer, Schema } from "effect"
 import { AppConfig } from "../config.ts"
 import { Database } from "../database.ts"
 import { InitConflict, layerRoom, RoomMethods } from "../domain/room.ts"
+import { layerAlarm } from "../services/alarm.ts"
 import { layerD1 } from "../services/db-d1.ts"
 import { layerDb } from "../services/profiles.ts"
 import { layerSql } from "../services/room-storage.ts"
@@ -40,6 +41,7 @@ export default Room.make(
 					transaction: (run) => storage.transactionSync(run),
 				}),
 				layerDurableObject(state.raw),
+				layerAlarm(storage),
 				// `raw` only reads the Worker env. Its RuntimeContext requirement is a type artifact, so the cast is safe.
 				// oxlint-disable-next-line typescript/no-unsafe-type-assertion
 				layerDb.pipe(Layer.provide(layerD1(d1.raw as Effect.Effect<D1Database>))),
@@ -48,7 +50,11 @@ export default Room.make(
 			const roomId = yield* Schema.decodeUnknownEffect(RoomId)(state.raw.id.name).pipe(Effect.orDie)
 			return yield* RoomMethods.pipe(
 				Effect.provide(
-					layerRoom({ roomId, turnSeconds: config.turnSeconds }).pipe(Layer.provide(services)),
+					layerRoom({
+						roomId,
+						turnSeconds: config.turnSeconds,
+						reconnectSeconds: config.reconnectSeconds,
+					}).pipe(Layer.provide(services)),
 				),
 			)
 		})

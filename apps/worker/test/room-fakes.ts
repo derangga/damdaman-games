@@ -15,6 +15,7 @@ import { layerSql } from "../src/services/room-storage.ts"
 import type { Seats, SqlRunner } from "../src/services/room-storage.ts"
 import { encodeServerMsg, Sockets } from "../src/services/sockets.ts"
 import type { Socket } from "../src/services/sockets.ts"
+import { fakeAlarm } from "./user-fakes.ts"
 
 const id = <T extends string>(prefix: string, letter: string) =>
 	`${prefix}${letter.repeat(26)}` as T
@@ -131,7 +132,12 @@ const names: Record<string, Profile> = {
 const encodeClient = Schema.encodeSync(Schema.fromJsonString(ClientMsg))
 
 export const roomHarness = (
-	options: { failProfiles?: number; duringProfileLoad?: () => Promise<unknown> } = {},
+	options: {
+		failProfiles?: number
+		duringProfileLoad?: () => Promise<unknown>
+		turnSeconds?: number
+		reconnectSeconds?: number
+	} = {},
 ) => {
 	const sql = memoryRoomSql()
 	const sockets = fakeSockets()
@@ -140,13 +146,20 @@ export const roomHarness = (
 		during: options.duringProfileLoad,
 	})
 	const clock = testClock(1_700_000_000_000)
-	const services = Layer.mergeAll(layerSql(sql.runner), sockets.layer, profiles.layer)
+	const alarm = fakeAlarm()
+	const services = Layer.mergeAll(layerSql(sql.runner), sockets.layer, profiles.layer, alarm.layer)
 	const run = <A, E>(effect: Effect.Effect<A, E>) => clock.runtime.runPromise(effect)
 	const runExit = <A, E>(effect: Effect.Effect<A, E>) => clock.runtime.runPromiseExit(effect)
 	const build = async () => {
 		const room = await run(
 			RoomMethods.pipe(
-				Effect.provide(layerRoom({ roomId, turnSeconds: 30 }).pipe(Layer.provide(services))),
+				Effect.provide(
+					layerRoom({
+						roomId,
+						turnSeconds: options.turnSeconds ?? 30,
+						reconnectSeconds: options.reconnectSeconds ?? 60,
+					}).pipe(Layer.provide(services)),
+				),
 			),
 		)
 		const sendFrame = (socket: FakeSocket, frame: string | ArrayBuffer) =>
@@ -171,6 +184,13 @@ export const roomHarness = (
 				return sockets.all[before] as FakeSocket
 			},
 			connectExit: (userId: UserId) => runExit(upgradeAs(userId)),
+			/** The player's socket drops: it is closed, and the runtime tells the Room. */
+			drop: (socket: FakeSocket, code = 1006) => {
+				socket.ws.closed = { code, reason: "" }
+				return run(room.webSocketClose(socket, code, "", false))
+			},
+			/** The Durable Object's alarm, fired by hand. */
+			alarm: () => run(room.alarm()),
 			/** Sends a message encoded as the client would. */
 			send: (socket: FakeSocket, msg: ClientMsg) => sendFrame(socket, encodeClient(msg)),
 			sendExit: (socket: FakeSocket, msg: ClientMsg) =>
@@ -179,7 +199,7 @@ export const roomHarness = (
 			sendFrame,
 		}
 	}
-	return { ...sql, sockets, profiles, clock, build }
+	return { ...sql, sockets, profiles, clock, alarm, build }
 }
 
 /**
