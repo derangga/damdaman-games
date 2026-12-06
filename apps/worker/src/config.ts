@@ -22,13 +22,15 @@ export const AppConfig = Config.all({
 })
 
 /**
- * The OAuth apps. Both values are optional: a stage with no GitHub app leaves them unset (or empty, as `.env.example`
- * does) and gets no GitHub routes. Read in the Worker's init, so Alchemy binds them as Worker secrets and they never
- * reach the client bundle.
+ * The OAuth apps. Every value is optional: a stage with no app for a provider leaves its two values unset (or empty,
+ * as `.env.example` does) and gets no routes for it. Read in the Worker's init, so Alchemy binds them as Worker
+ * secrets and they never reach the client bundle.
  */
 export const OAuthEnv = Config.all({
 	githubClientId: Config.String("GITHUB_CLIENT_ID").pipe(Config.option),
 	githubClientSecret: Config.Redacted("GITHUB_CLIENT_SECRET").pipe(Config.option),
+	googleClientId: Config.String("GOOGLE_CLIENT_ID").pipe(Config.option),
+	googleClientSecret: Config.Redacted("GOOGLE_CLIENT_SECRET").pipe(Config.option),
 })
 
 /**
@@ -41,17 +43,25 @@ export const oauthClients = (
 ): OAuthClients => {
 	const origin = (appOrigin.split(",")[0] ?? "").trim()
 	const redirectUri = (provider: ProviderName) => `${origin}/auth/${provider}/callback`
-	const { githubClientId, githubClientSecret } = env
-	return Option.isSome(githubClientId) &&
-		githubClientId.value !== "" &&
-		Option.isSome(githubClientSecret) &&
-		Redacted.value(githubClientSecret.value) !== ""
-		? {
-				github: {
-					clientId: githubClientId.value,
-					clientSecret: githubClientSecret.value,
-					redirectUri: redirectUri("github"),
-				},
-			}
-		: {}
+	const client = (
+		provider: ProviderName,
+		id: Option.Option<string>,
+		secret: Option.Option<Redacted.Redacted<string>>,
+	): OAuthClients =>
+		Option.isSome(id) &&
+		id.value !== "" &&
+		Option.isSome(secret) &&
+		Redacted.value(secret.value) !== ""
+			? {
+					[provider]: {
+						clientId: id.value,
+						clientSecret: secret.value,
+						redirectUri: redirectUri(provider),
+					},
+				}
+			: {}
+	return {
+		...client("github", env.githubClientId, env.githubClientSecret),
+		...client("google", env.googleClientId, env.googleClientSecret),
+	}
 }

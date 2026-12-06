@@ -582,6 +582,8 @@ describe("oauthClients", () => {
 	const env = (id: string | undefined, secret: string | undefined) => ({
 		githubClientId: Option.fromNullishOr(id),
 		githubClientSecret: Option.map(Option.fromNullishOr(secret), Redacted.make),
+		googleClientId: Option.none(),
+		googleClientSecret: Option.none(),
 	})
 
 	test("an id and a secret make a client, with the callback on the first origin", () => {

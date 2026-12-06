@@ -1,6 +1,6 @@
 import { Effect, Schema } from "effect"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
-import { OAuthFailed, requestJson } from "../domain/oauth.ts"
+import { OAuthFailed, displayName, requestJson } from "../domain/oauth.ts"
 import type { OAuthProvider } from "../domain/oauth.ts"
 
 const API = "https://api.github.com"
@@ -26,17 +26,6 @@ const get = (path: string, accessToken: string) =>
 		HttpClientRequest.bearerToken(accessToken),
 	)
 
-/** The name the lobby shows: GitHub's `name`, else the login. At most 32 characters as a person counts them, the dev sign-in limit's intent. */
-const cut = (text: string) =>
-	Array.from(new Intl.Segmenter().segment(text.trim()), (part) => part.segment)
-		.slice(0, 32)
-		.join("")
-
-const displayName = (user: typeof GitHubUser.Type) => {
-	const name = cut(user.name ?? "")
-	return name === "" ? cut(user.login) : name
-}
-
 const fetchIdentity = Effect.fn("github.fetchIdentity")(function* (accessToken: string) {
 	const user = yield* requestJson(get("/user", accessToken), GitHubUser)
 	const emails = yield* requestJson(get("/user/emails", accessToken), GitHubEmails)
@@ -47,7 +36,7 @@ const fetchIdentity = Effect.fn("github.fetchIdentity")(function* (accessToken: 
 	return {
 		providerUserId: String(user.id),
 		email: primary.email,
-		displayName: displayName(user),
+		displayName: displayName(user.name ?? undefined, user.login),
 		avatarUrl: user.avatar_url,
 	}
 })

@@ -67,6 +67,18 @@ export type Identity = {
 	readonly avatarUrl: string | null
 }
 
+/** At most 32 characters as a person counts them, the dev sign-in limit's intent. */
+const cut = (text: string) =>
+	Array.from(new Intl.Segmenter().segment(text.trim()), (part) => part.segment)
+		.slice(0, 32)
+		.join("")
+
+/** The name the lobby shows: the trimmed preferred name, else the fallback, else "Player". Never empty. */
+export const displayName = (preferred: string | undefined, fallback: string) => {
+	const name = cut(preferred ?? "")
+	return name !== "" ? name : cut(fallback) || "Player"
+}
+
 /** A provider is these values and the one function that knows its profile API. */
 export type OAuthProvider = {
 	readonly name: ProviderName
