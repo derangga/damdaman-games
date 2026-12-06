@@ -1,15 +1,17 @@
 import { useAtom } from "@effect/atom-react"
 import { THEME_IDS, THEMES } from "@damdaman/renderer"
-import type { BoardTheme, StoneStyle } from "@damdaman/renderer"
+import type { StoneStyle } from "@damdaman/renderer"
 import { useEffect, useRef, useState } from "react"
-import type { CSSProperties } from "react"
 import { closeAudio } from "../audio/engine"
-import { logout } from "../auth/api"
+import { fetchMe, logout } from "../auth/api"
+import type { Me } from "../auth/api"
 import { disconnectLobby } from "../lobby/store"
 import { BoardPreview } from "../settings/BoardPreview"
 import { settingsAtom } from "../settings/settings"
 import type { Settings as SettingsValue } from "../settings/settings"
 import { Button } from "../ui/Button"
+import { MiniBoard } from "../ui/MiniBoard"
+import { Avatar } from "./Avatar"
 import { useNavigate } from "./router"
 import "./settings.css"
 
@@ -18,18 +20,6 @@ const STONE_STYLES: ReadonlyArray<{ style: StoneStyle; label: string }> = [
 	{ style: "paper", label: "Paper" },
 	{ style: "random", label: "Random" },
 ]
-
-/** A small picture of the theme: its frame with its line colour as a grid. */
-const swatch = (theme: BoardTheme): CSSProperties => {
-	const { frame, line } = THEMES[theme]
-	const rule = `linear-gradient(${line.color} 2px, transparent 2px)`
-	const column = `linear-gradient(90deg, ${line.color} 2px, transparent 2px)`
-	return {
-		backgroundColor: frame,
-		backgroundImage: `${rule}, ${column}`,
-		backgroundSize: "20px 20px",
-	}
-}
 
 const Check = () => (
 	<svg
@@ -108,6 +98,26 @@ export const Settings = () => {
 	const [busy, setBusy] = useState(false)
 	const [failed, setFailed] = useState(false)
 
+	// The name beside Sign out. A failed fetch leaves just the button.
+	const [me, setMe] = useState<Me | null>(null)
+	useEffect(() => {
+		let live = true
+		void fetchMe()
+			.then((value) => {
+				if (live) {
+					setMe(value)
+				}
+			})
+			.catch(() => {
+				if (live) {
+					setMe(null)
+				}
+			})
+		return () => {
+			live = false
+		}
+	}, [])
+
 	const alert = useRef<HTMLParagraphElement>(null)
 	useEffect(() => {
 		if (failed) {
@@ -148,7 +158,9 @@ export const Settings = () => {
 									checked={settings.theme === id}
 									onChange={() => change({ theme: id })}
 								/>
-								<span className="settings-swatch" style={swatch(id)} aria-hidden="true" />
+								<span className="settings-thumb" aria-hidden="true">
+									<MiniBoard mode={16} theme={id} className="settings-thumb-board" />
+								</span>
 								<span className="settings-theme-label">{THEMES[id].label}</span>
 								<span className="settings-theme-check" aria-hidden="true">
 									<Check />
@@ -179,27 +191,43 @@ export const Settings = () => {
 						))}
 					</div>
 				</fieldset>
-				<section className="settings-sound" aria-label="Sound">
-					<Slider
-						label="Sound effects"
-						value={settings.effectsVolume}
-						onChange={(effectsVolume) => change({ effectsVolume })}
-					/>
-					<Slider
-						label="Music"
-						value={settings.musicVolume}
-						onChange={(musicVolume) => change({ musicVolume })}
-					/>
-					<Switch
-						label="Mute everything"
-						checked={settings.muted}
-						onChange={(muted) => change({ muted })}
-					/>
+				<section className="settings-block" aria-labelledby="settings-sound-heading">
+					<h2 id="settings-sound-heading" className="settings-heading">
+						Sound
+					</h2>
+					<div className="settings-sound">
+						<Slider
+							label="Sound effects"
+							value={settings.effectsVolume}
+							onChange={(effectsVolume) => change({ effectsVolume })}
+						/>
+						<Slider
+							label="Music"
+							value={settings.musicVolume}
+							onChange={(musicVolume) => change({ musicVolume })}
+						/>
+						<Switch
+							label="Mute everything"
+							checked={settings.muted}
+							onChange={(muted) => change({ muted })}
+						/>
+					</div>
 				</section>
-				<section className="settings-account">
-					<Button.Slate disabled={busy} onClick={() => void signOut()}>
-						Sign out
-					</Button.Slate>
+				<section className="settings-block" aria-labelledby="settings-account-heading">
+					<h2 id="settings-account-heading" className="settings-heading">
+						Account
+					</h2>
+					<div className="settings-account">
+						{me && (
+							<>
+								<Avatar name={me.name} />
+								<span className="settings-account-name">{me.name}</span>
+							</>
+						)}
+						<Button.Slate disabled={busy} onClick={() => void signOut()}>
+							Sign out
+						</Button.Slate>
+					</div>
 					{failed && (
 						<p ref={alert} tabIndex={-1} role="alert">
 							We could not sign you out, so you are still signed in. Check your connection, then try

@@ -9,7 +9,13 @@
 	margin-inline: auto;
 	padding: var(--space-3) var(--space-4) var(--space-5);
 }
+/* The phone title: centred in a 48px row. */
 .settings h1 {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	height: 48px;
+	margin: 0;
 	padding: 0;
 	font-size: var(--text-xl);
 	font-weight: 700;
@@ -98,8 +104,20 @@
 	outline: 3px solid var(--color-sun);
 	outline-offset: 3px;
 }
-.settings-swatch {
+/* The thumbnail crops the board to its middle, as the artboard does. */
+.settings-thumb {
+	position: relative;
 	height: 70px;
+	overflow: hidden;
+}
+.settings-thumb .settings-thumb-board {
+	position: absolute;
+	top: -40px;
+	right: -8px;
+	left: -8px;
+	width: auto;
+	height: auto;
+	aspect-ratio: 5.1 / 9.1;
 }
 .settings-theme-label {
 	padding: 6px 8px 8px;
@@ -243,13 +261,49 @@
 	outline-offset: 3px;
 }
 
-.settings-account {
+/* A section: its heading shows from 900px up. Phone screen readers still get the name from the hidden heading. */
+.settings-block {
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-3);
-	max-width: 380px;
 }
-.settings-account p {
+.settings-heading {
+	display: none;
+	margin: 0;
+	padding: 0;
+	font-size: 18px;
+	font-weight: 600;
+	color: var(--color-text-muted);
+}
+.settings-account {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	padding: 14px;
+	border-radius: var(--radius-xl);
+	background: var(--color-sky-card);
+}
+.settings-account .avatar {
+	width: 48px;
+	height: 48px;
+	font-size: var(--text-md);
+}
+.settings-account-name {
+	flex: 1;
+	min-width: 0;
+	font-size: 18px;
+	font-weight: 600;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.settings-account .gb {
+	min-height: 48px;
+	margin: 0 0 0 auto;
+	padding: 0 18px;
+	font-size: 16px;
+}
+.settings-block > p {
 	margin: 0;
 }
 
@@ -280,6 +334,8 @@
 	}
 	.settings h1 {
 		grid-area: title;
+		justify-content: flex-start;
+		height: auto;
 		font-size: var(--text-3xl);
 	}
 	.settings-main {
@@ -295,8 +351,23 @@
 	.settings-themes {
 		gap: var(--space-3);
 	}
-	.settings-swatch {
-		height: 96px;
+	.settings-thumb {
+		height: 120px;
+	}
+	.settings-thumb .settings-thumb-board {
+		top: -70px;
+	}
+	.settings-heading {
+		display: block;
+	}
+	.settings-group legend {
+		font-size: 18px;
+	}
+	.settings-sound {
+		padding: 14px 18px;
+	}
+	.settings-account {
+		padding: 16px 18px;
 	}
 	.settings-theme-label {
 		font-size: var(--text-md);
