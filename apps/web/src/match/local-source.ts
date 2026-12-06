@@ -1,7 +1,6 @@
 import { applyTurn, claimDam, initialState, outcome, presetRules } from "@damdaman/engine"
 import type { PointId, Seat } from "@damdaman/engine"
 import { IllegalDam, IllegalTurn, NotPlaying, RoomId, UserId } from "@damdaman/protocol"
-import { Schema } from "effect"
 import { MatchEvent } from "./types"
 import type { MatchSetup, MatchSource, MatchView, PlayerCard } from "./types"
 
@@ -10,7 +9,7 @@ export const defaultSetup: MatchSetup = { rules: presetRules("klasik", 16), pres
 
 const card = (seat: Seat): PlayerCard => ({
 	// Fixture ids with the real shape: `us_` and 26 base32 characters.
-	userId: Schema.decodeUnknownSync(UserId)(`us_${seat.toLowerCase().repeat(26)}`),
+	userId: UserId.make(`us_${seat.toLowerCase().repeat(26)}`),
 	name: `Player ${seat}`,
 	avatarUrl: null,
 	connected: true,
@@ -25,7 +24,7 @@ export const localSource = (setup: MatchSetup, first: Seat): MatchSource => {
 
 	const view = (): MatchView => ({
 		seq,
-		roomId: Schema.decodeUnknownSync(RoomId)(`rm_${"l".repeat(26)}`),
+		roomId: RoomId.make(`rm_${"l".repeat(26)}`),
 		setup,
 		seats: { A: card("A"), B: card("B") },
 		you: game.turn,

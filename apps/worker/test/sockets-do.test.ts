@@ -1,0 +1,45 @@
+import { describe, expect, test } from "bun:test"
+import { ServerMsg } from "@damdaman/protocol"
+import type { NativeDurableObjectState } from "alchemy/Workers/Workerd/DurableObjectState"
+import { Effect } from "effect"
+import { Sockets } from "../src/services/sockets.ts"
+import { layerDurableObject } from "../src/services/sockets-do.ts"
+
+/** A native socket as workerd treats it: after `close()` it is still listed, and `send` throws. */
+const nativeSocket = (readyState: 1 | 2) => {
+	const sent: Array<string> = []
+	return {
+		readyState,
+		sent,
+		send: (data: string) => {
+			if (readyState !== 1) {
+				throw new TypeError("Can't call WebSocket send() after close().")
+			}
+			sent.push(data)
+		},
+	}
+}
+
+describe("Sockets on the Hibernation API", () => {
+	test("a closing socket is not listed, and a send to it does nothing", async () => {
+		const closing = nativeSocket(2)
+		const open = nativeSocket(1)
+		const state = { getWebSockets: () => [closing, open] }
+		const msg = ServerMsg.cases.error.make({ tag: "ParseError", message: "x" })
+		const listed = await Effect.runPromise(
+			Effect.gen(function* () {
+				const sockets = yield* Sockets
+				const bySeat = yield* sockets.bySeat("A")
+				yield* sockets.send({ ws: closing }, msg)
+				yield* Effect.forEach(bySeat, (socket) => sockets.send(socket, msg))
+				return bySeat
+			}).pipe(
+				// Only `getWebSockets` is used here.
+				Effect.provide(layerDurableObject(state as unknown as NativeDurableObjectState)),
+			),
+		)
+		expect(listed).toHaveLength(1)
+		expect(open.sent).toHaveLength(1)
+		expect(closing.sent).toEqual([])
+	})
+})

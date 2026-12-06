@@ -10,13 +10,17 @@ export type Me = typeof Me.Type
 
 const DevMatch = Schema.Struct({ roomId: RoomId })
 
+// Both decode the body's text, so a body that is not JSON is a failed decode and not a thrown error.
+const decodeMe = Schema.decodeUnknownOption(Schema.fromJsonString(Me))
+const decodeDevMatch = Schema.decodeUnknownOption(Schema.fromJsonString(DevMatch))
+
 /** The signed-in user. A 401 or a body that does not decode counts as signed out. */
 export const fetchMe = async (): Promise<Me | null> => {
 	const response = await fetch("/api/me")
 	if (!response.ok) {
 		return null
 	}
-	return Option.getOrNull(Schema.decodeUnknownOption(Me)(await response.json()))
+	return Option.getOrNull(decodeMe(await response.text()))
 }
 
 /** Local dev only: the Worker has no `/auth/dev` route on a deployed stage. */
@@ -39,7 +43,5 @@ export const startDevMatch = async (opponent: string): Promise<RoomId | null> =>
 	if (!response.ok) {
 		return null
 	}
-	return (
-		Option.getOrNull(Schema.decodeUnknownOption(DevMatch)(await response.json()))?.roomId ?? null
-	)
+	return Option.getOrNull(decodeDevMatch(await response.text()))?.roomId ?? null
 }

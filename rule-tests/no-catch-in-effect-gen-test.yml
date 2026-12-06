@@ -10,7 +10,26 @@ valid:
     }).pipe(Effect.catch(() => recover))
   - |
     const a = Effect.catchTag(step, "Bad", () => recover)
+  - |
+    const a = Effect.fn("a")(
+      function* () {
+        yield* step
+      },
+      (effect) => effect.pipe(Effect.catchTag("Bad", () => recover)),
+    )
 invalid:
+  - |
+    const a = Effect.fn("a")(function* () {
+      yield* Effect.catchTag(step, "Bad", () => recover)
+    })
+  - |
+    const a = Effect.fn(function* () {
+      yield* step.pipe(Effect.catchTags({ Bad: () => recover }))
+    })
+  - |
+    const a = Effect.fnUntraced(function* () {
+      yield* Effect.catch(step, () => recover)
+    })
   - |
     const a = Effect.gen(function* () {
       yield* Effect.catchTag(step, "Bad", () => recover)

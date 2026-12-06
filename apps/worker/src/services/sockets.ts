@@ -8,7 +8,7 @@ import type * as HttpServerResponse from "effect/http/HttpServerResponse"
 export type Socket = { readonly ws: object }
 
 /** The text a socket carries: the message, encoded with the protocol schema. */
-export const encodeServerMsg = (msg: ServerMsg) => JSON.stringify(Schema.encodeSync(ServerMsg)(msg))
+export const encodeServerMsg = Schema.encodeSync(Schema.fromJsonString(ServerMsg))
 
 /**
  * The Room's sockets. Production runs it on the Hibernation API (`sockets-do.ts`): `acceptWebSocket` with the seat as the
@@ -22,8 +22,10 @@ export class Sockets extends Context.Service<
 			readonly response: HttpServerResponse.HttpServerResponse
 			readonly socket: Socket
 		}>
+		/** The seat's open sockets. A socket that is closing is not one of them. */
 		readonly bySeat: (seat: Seat) => Effect.Effect<ReadonlyArray<Socket>>
 		readonly seatOf: (socket: Socket) => Effect.Effect<Option.Option<Seat>>
+		/** Does nothing for a socket that is not open. */
 		readonly send: (socket: Socket, msg: ServerMsg) => Effect.Effect<void>
 		readonly close: (socket: Socket, code: number, reason: string) => Effect.Effect<void>
 	}

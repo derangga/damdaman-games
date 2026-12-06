@@ -1,7 +1,7 @@
 id: no-catch-in-effect-gen
 language: TypeScript
 severity: error
-message: Do not handle errors inside an Effect.gen body. Keep the body as the happy path and handle every error in the one .pipe() after it, such as Effect.catchTags.
+message: Do not handle errors inside an Effect.gen, Effect.fn or Effect.fnUntraced body. Keep the body as the happy path and handle every error after it, such as Effect.catchTags in the .pipe() of a gen or in the function Effect.fn takes after the body.
 note: See docs/guides/code-conventions.md, "Effect code in apps/worker".
 rule:
   kind: call_expression
@@ -12,5 +12,9 @@ rule:
     stopBy: end
     kind: generator_function
     inside:
-      pattern: Effect.gen($$$)
-      stopBy: end
+      kind: arguments
+      inside:
+        kind: call_expression
+        has:
+          field: function
+          regex: ^Effect\.(gen|fn|fnUntraced)(\(.*\))?$

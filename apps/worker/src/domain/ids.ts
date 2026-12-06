@@ -1,5 +1,5 @@
 import { RoomId, SessionToken, UserId } from "@damdaman/protocol"
-import { Effect, Schema } from "effect"
+import { Effect } from "effect"
 import { Digest, SecureRandom } from "effect/crypto"
 import * as Base64Url from "effect/encoding/Base64Url"
 
@@ -25,24 +25,23 @@ export const base32 = (bytes: Uint8Array): string => {
 /** `us_` and 16 random bytes. The Room and the Matchmaker reuse this shape for their own prefixes. */
 export const newUserId = Effect.gen(function* () {
 	const random = yield* SecureRandom.SecureRandom
-	return Schema.decodeUnknownSync(UserId)(`us_${base32(yield* random.randomBytes(16))}`)
+	return UserId.make(`us_${base32(yield* random.randomBytes(16))}`)
 })
 
 /** `rm_` and 16 random bytes: the Room's name. */
 export const newRoomId = Effect.gen(function* () {
 	const random = yield* SecureRandom.SecureRandom
-	return Schema.decodeUnknownSync(RoomId)(`rm_${base32(yield* random.randomBytes(16))}`)
+	return RoomId.make(`rm_${base32(yield* random.randomBytes(16))}`)
 })
 
 /** 32 random bytes in base64url. The cookie holds this; D1 holds only its hash. */
 export const newSessionToken = Effect.gen(function* () {
 	const random = yield* SecureRandom.SecureRandom
-	return Schema.decodeUnknownSync(SessionToken)(Base64Url.encode(yield* random.randomBytes(32)))
+	return SessionToken.make(Base64Url.encode(yield* random.randomBytes(32)))
 })
 
 /** SHA-256 of the token as lowercase hex: the `sessions.token_hash` key. */
-export const hashToken = (token: SessionToken) =>
-	Effect.gen(function* () {
-		const digest = yield* Digest.Digest
-		return yield* digest.digestHex(Digest.sha256, new TextEncoder().encode(token))
-	})
+export const hashToken = Effect.fnUntraced(function* (token: SessionToken) {
+	const digest = yield* Digest.Digest
+	return yield* digest.digestHex(Digest.sha256, new TextEncoder().encode(token))
+})

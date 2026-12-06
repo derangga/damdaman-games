@@ -177,7 +177,7 @@ describe("game:turn", () => {
 	test("saves the state and the move, and tells both seats", async () => {
 		const t = await playing()
 		const turn = legalTurns(t.game())[0]!
-		t.h.clock.advance(7000)
+		await t.h.clock.advance(7000)
 		const before = t.mark()
 		await t.room.send(t.a, client["game:turn"].make({ seq: 0, path: turn.path }))
 
@@ -368,7 +368,7 @@ describe("game:claim_dam", () => {
 	test("removes the stones, bumps seq, keeps the deadline, and tells both seats", async () => {
 		const t = await playing(missed(aStones))
 		const deadline = (t.stored().state as { turn_deadline: number | null }).turn_deadline
-		t.h.clock.advance(4000)
+		await t.h.clock.advance(4000)
 		const before = t.mark()
 		await t.room.send(
 			t.b,
@@ -457,7 +457,7 @@ describe("game:resign", () => {
 			t.a,
 			client["game:turn"].make({ seq: 0, path: legalTurns(t.game())[0]!.path }),
 		)
-		t.h.clock.advance(9000)
+		await t.h.clock.advance(9000)
 		const before = t.mark()
 		await t.room.send(t.a, client["game:resign"].make({ seq: 1 }))
 

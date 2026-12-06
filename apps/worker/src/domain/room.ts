@@ -22,7 +22,7 @@ export class InitConflict extends Schema.TaggedError<InitConflict>()("InitConfli
 /** Socket close codes ("Socket close codes" in the system reference). 1011 is the standard "server error". */
 export const CLOSE = {
 	badMessages: 1008,
-	profileFailed: 1011,
+	serverError: 1011,
 	replaced: 4001,
 	noSeat: 4003,
 } as const
@@ -120,9 +120,13 @@ const sendSnapshot = Effect.fn("room.sendSnapshot")(
 		effect.pipe(
 			Effect.retry({ times: 1, while: Predicate.isTagged("D1Failed") }),
 			Effect.catchTags({
-				D1Failed: () =>
-					Sockets.use((sockets) =>
-						sockets.close(socket, CLOSE.profileFailed, "profile unavailable"),
+				D1Failed: (e) =>
+					Effect.logError("profile unavailable", e).pipe(
+						Effect.andThen(
+							Sockets.use((sockets) =>
+								sockets.close(socket, CLOSE.serverError, "profile unavailable"),
+							),
+						),
 					),
 				StorageFailed: (e) => Effect.die(e),
 			}),
@@ -346,15 +350,15 @@ const answerDraw = Effect.fn("room.answerDraw")(function* (
 })
 
 /** Only the sender hears a rejection, with the seq the Room holds now. */
-const reject = Effect.fn("room.reject")(function* (
-	socket: Socket,
-	error: NotPlaying | StaleSeq | IllegalTurn | IllegalDam,
-) {
-	const { state } = yield* requireRoom
-	yield* Sockets.use((sockets) =>
-		sockets.send(socket, ServerMsg.cases["game:rejected"].make({ seq: state.seq, error })),
-	)
-})
+const reject = Effect.fn("room.reject")(
+	function* (socket: Socket, error: NotPlaying | StaleSeq | IllegalTurn | IllegalDam) {
+		const { state } = yield* requireRoom
+		yield* Sockets.use((sockets) =>
+			sockets.send(socket, ServerMsg.cases["game:rejected"].make({ seq: state.seq, error })),
+		)
+	},
+	(effect) => effect.pipe(Effect.catchTag("StorageFailed", (e) => Effect.die(e))),
+)
 
 // A client message the Room has no part in.
 const ignore = () => Effect.void
@@ -397,12 +401,14 @@ const routeToGame = Effect.fn("room.routeToGame")(
 		),
 )
 
+const decodeClientMsg = Schema.decodeUnknownEffect(Schema.fromJsonString(ClientMsg))
+
 const webSocketMessage = Effect.fn("room.webSocketMessage")(
 	function* (memory: RoomMemory, socket: Socket, data: string | ArrayBuffer) {
 		const sockets = yield* Sockets
 		// workerd hands over a text or a binary frame, and the schema parses the text.
 		const text = Predicate.isString(data) ? data : new TextDecoder().decode(data)
-		const msg = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(ClientMsg))(text)
+		const msg = yield* decodeClientMsg(text)
 		const seat = yield* sockets.seatOf(socket)
 		// A socket with no seat is already closed with 4003, so there is nobody to answer.
 		if (Option.isNone(seat)) {
@@ -414,7 +420,13 @@ const webSocketMessage = Effect.fn("room.webSocketMessage")(
 		yield* routeToGame(memory, socket, seat.value, msg)
 	},
 	(effect, memory, socket) =>
-		effect.pipe(Effect.catchTag("SchemaError", () => rejectBadMessage(memory, socket))),
+		effect.pipe(
+			Effect.catchTag("SchemaError", () => rejectBadMessage(memory, socket)),
+			// A defect does not restart the Room, so the sender would wait forever. The close makes the client reconnect.
+			Effect.tapDefect(() =>
+				Sockets.use((sockets) => sockets.close(socket, CLOSE.serverError, "server error")),
+			),
+		),
 )
 
 /**
@@ -440,7 +452,7 @@ const make = Effect.fn("room.make")(function* (options: {
 		init: (setup: MatchSetup, seats: Seats, firstSeat: Seat) =>
 			init(memory, setup, seats, firstSeat).pipe(Effect.provideContext(services)),
 		fetch: connect(memory).pipe(Effect.provideContext(services)),
-		webSocketMessage: (socket: Socket, data: string | ArrayBuffer) =>
+		webSocketMessage: (socket: Socket, data: string | ArrayBuffer): Effect.Effect<void> =>
 			webSocketMessage(memory, socket, data).pipe(Effect.provideContext(services)),
 		// Presence (game:presence, the reconnect deadline) comes with the Phase 5 timers.
 		webSocketClose: (_socket: Socket, _code: number, _reason: string, _wasClean: boolean) =>
@@ -456,8 +468,3 @@ export class RoomMethods extends Context.Service<
 
 export const layerRoom = (options: Parameters<typeof make>[0]) =>
 	Layer.effect(RoomMethods, make(options))
-
-/** The Room's methods from `layerRoom`, for the Durable Object and its test harness. */
-export const roomMethods = Effect.gen(function* () {
-	return yield* RoomMethods
-})

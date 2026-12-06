@@ -2,10 +2,11 @@ import { Database } from "bun:sqlite"
 import { presetRules } from "@damdaman/engine"
 import { ClientMsg, ServerMsg } from "@damdaman/protocol"
 import type { MatchSetup, RoomId, Seat, UserId } from "@damdaman/protocol"
-import { Clock, Effect, Layer, Option, Schema } from "effect"
+import { Clock, Effect, Layer, ManagedRuntime, Option, Schema } from "effect"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
-import { layerRoom, roomMethods } from "../src/domain/room.ts"
+import * as TestClock from "effect/testing/TestClock"
+import { layerRoom, RoomMethods } from "../src/domain/room.ts"
 import { D1Failed } from "../src/services/db.ts"
 import { Profiles } from "../src/services/profiles.ts"
 import type { Profile } from "../src/services/profiles.ts"
@@ -63,7 +64,12 @@ export const fakeSockets = () => {
 		bySeat: (seat) => Effect.sync(() => open(seat)),
 		seatOf: (socket: Socket) => Effect.sync(() => (socket as FakeSocket).ws.seat),
 		send: (socket, msg) =>
-			Effect.sync(() => void (socket as FakeSocket).ws.sent.push(encodeServerMsg(msg))),
+			Effect.sync(() => {
+				const { ws } = socket as FakeSocket
+				if (ws.closed === null) {
+					ws.sent.push(encodeServerMsg(msg))
+				}
+			}),
 		close: (socket, code, reason) =>
 			Effect.sync(() => {
 				;(socket as FakeSocket).ws.closed = { code, reason }
@@ -97,24 +103,18 @@ export const memoryProfiles = (
 	return { layer, loads }
 }
 
-/** A clock a test moves by hand. */
+/** Effect's `TestClock`, which a test moves by hand, in a runtime that starts it at `start`. */
 export const testClock = (start: number) => {
-	let now = start
-	const service: Clock.Clock = {
-		currentTimeMillisUnsafe: () => now,
-		currentTimeMillis: Effect.sync(() => now),
-		currentTimeNanosUnsafe: () => BigInt(now) * 1_000_000n,
-		currentTimeNanos: Effect.sync(() => BigInt(now) * 1_000_000n),
-		monotonicTimeNanosUnsafe: () => BigInt(now) * 1_000_000n,
-		monotonicTimeNanos: Effect.sync(() => BigInt(now) * 1_000_000n),
-		sleep: () => Effect.void,
-	}
+	const runtime = ManagedRuntime.make(
+		Layer.effectDiscard(TestClock.setTime(start)).pipe(Layer.provideMerge(TestClock.layer())),
+	)
 	return {
-		service,
+		runtime,
+		// Readable only after the runtime's first `runPromise`, because building it is async.
 		get now() {
-			return now
+			return runtime.runSync(Clock.currentTimeMillis)
 		},
-		advance: (ms: number) => void (now += ms),
+		advance: (ms: number) => runtime.runPromise(TestClock.adjust(ms)),
 	}
 }
 
@@ -140,35 +140,40 @@ export const roomHarness = (
 	})
 	const clock = testClock(1_700_000_000_000)
 	const services = Layer.mergeAll(layerSql(sql.runner), sockets.layer, profiles.layer)
-	const run = <A, E>(effect: Effect.Effect<A, E>) =>
-		Effect.runPromise(effect.pipe(Effect.provideService(Clock.Clock, clock.service)))
+	const run = <A, E>(effect: Effect.Effect<A, E>) => clock.runtime.runPromise(effect)
+	const runExit = <A, E>(effect: Effect.Effect<A, E>) => clock.runtime.runPromiseExit(effect)
 	const build = async () => {
 		const room = await run(
-			roomMethods.pipe(
+			RoomMethods.pipe(
 				Effect.provide(layerRoom({ roomId, turnSeconds: 30 }).pipe(Layer.provide(services))),
 			),
 		)
 		const sendFrame = (socket: FakeSocket, frame: string | ArrayBuffer) =>
 			run(room.webSocketMessage(socket, frame))
+		const initWith = (s = setup, seatsOf = seats, first: Seat = "A") => room.init(s, seatsOf, first)
+		const upgradeAs = (userId: UserId) =>
+			room.fetch.pipe(
+				Effect.provideService(
+					HttpServerRequest.HttpServerRequest,
+					HttpServerRequest.fromWeb(
+						new Request("http://room/ws/room", { headers: { "x-user-id": userId } }),
+					),
+				),
+			)
 		return {
-			init: (s = setup, seatsOf = seats, first: Seat = "A") => run(room.init(s, seatsOf, first)),
+			init: (...args: Parameters<typeof initWith>) => run(initWith(...args)),
+			initExit: (...args: Parameters<typeof initWith>) => runExit(initWith(...args)),
 			/** Opens a socket for the user and returns it. */
 			connect: async (userId: UserId) => {
 				const before = sockets.all.length
-				await run(
-					room.fetch.pipe(
-						Effect.provideService(
-							HttpServerRequest.HttpServerRequest,
-							HttpServerRequest.fromWeb(
-								new Request("http://room/ws/room", { headers: { "x-user-id": userId } }),
-							),
-						),
-					),
-				)
+				await run(upgradeAs(userId))
 				return sockets.all[before] as FakeSocket
 			},
+			connectExit: (userId: UserId) => runExit(upgradeAs(userId)),
 			/** Sends a message encoded as the client would. */
 			send: (socket: FakeSocket, msg: ClientMsg) => sendFrame(socket, encodeClient(msg)),
+			sendExit: (socket: FakeSocket, msg: ClientMsg) =>
+				runExit(room.webSocketMessage(socket, encodeClient(msg))),
 			/** Sends a frame as it is, for input the client would never send. */
 			sendFrame,
 		}

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { initialState, presetRules } from "@damdaman/engine"
+import { board, initialState, presetRules } from "@damdaman/engine"
 import type {
 	GameState as EngineGameState,
 	IllegalDam as EngineIllegalDam,
@@ -231,6 +231,18 @@ describe("ids and points", () => {
 		for (const bad of ["5,0", "0,9", "-1,0", "1;2", "1,2,3", ""]) {
 			expect(() => Schema.decodeUnknownSync(PointId)(bad)).toThrow()
 		}
+	})
+
+	test("a turn path and a DAM claim hold at most 37 points", () => {
+		const decode = Schema.decodeUnknownSync(ClientMsg)
+		const points = (n: number) => JSON.stringify(Array(n).fill("2,4"))
+		const turn = (n: number) => wire(`{"_tag":"game:turn","seq":0,"path":${points(n)}}`)
+		const claim = (n: number) => wire(`{"_tag":"game:claim_dam","seq":0,"points":${points(n)}}`)
+		for (const message of [turn, claim]) {
+			expect(() => decode(message(37))).not.toThrow()
+			expect(() => decode(message(38))).toThrow()
+		}
+		expect(board(16).points).toHaveLength(37)
 	})
 
 	test("a game state decoded from JSON runs in the engine's types", () => {

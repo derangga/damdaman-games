@@ -209,6 +209,8 @@ These laws hold for every input. Bend 2 proves them (see [Proofs with Bend 2](te
 | Room   | `room:rematch`     |                                   |
 | Room   | `room:leave`       |                                   |
 
+`path` and `points` hold at most 37 points, as many as the 16-stone board has. A longer array is a bad message.
+
 ### Server to client
 
 | Socket | Message              | Fields                                                                      |
@@ -230,12 +232,12 @@ These laws hold for every input. Bend 2 proves them (see [Proofs with Bend 2](te
 
 ### Socket close codes
 
-| Code | Meaning                                                         |
-| ---- | --------------------------------------------------------------- |
-| 1008 | Too many bad messages: 10 in one minute                         |
-| 1011 | The Room could not read a player's profile, after one retry     |
-| 4001 | The same seat opened a newer socket, for example in another tab |
-| 4003 | The user holds no seat in this room                             |
+| Code | Meaning                                                                                   |
+| ---- | ----------------------------------------------------------------------------------------- |
+| 1008 | Too many bad messages: 10 in one minute                                                   |
+| 1011 | The Room could not read a player's profile after one retry, or a socket message hit a bug |
+| 4001 | The same seat opened a newer socket, for example in another tab                           |
+| 4003 | The user holds no seat in this room                                                       |
 
 ### Calls between objects
 
@@ -295,7 +297,7 @@ Calls between objects are not decoded again. Both sides ship in the same deploym
 | Service                            | Used by                           | Production                     | Test                                   |
 | ---------------------------------- | --------------------------------- | ------------------------------ | -------------------------------------- |
 | `Clock`                            | All                               | Effect `Clock`                 | `TestClock`                            |
-| `Random`                           | Worker, User, Matchmaker, Room    | Web Crypto                     | Seeded random                          |
+| `Random`                           | Worker, User, Matchmaker, Room    | Web Crypto                     | Web Crypto                             |
 | `Db`                               | Worker, Room (through `Profiles`) | D1 binding                     | SQLite in memory                       |
 | `Profiles`                         | Room                              | `Db`: "Load a profile"         | In-memory map                          |
 | `History`                          | Room                              | D1 binding                     | In-memory list                         |
@@ -365,7 +367,7 @@ A turn by the seat that did not offer a draw drops the offer, as the Room does. 
 | Resource              | Kind                                                                | Cleanup                                                                     |
 | --------------------- | ------------------------------------------------------------------- | --------------------------------------------------------------------------- |
 | Room socket messages  | Decoded `ServerMsg`, folded into `MatchEvent`s for its listeners    | Closes when the match screen closes                                         |
-| Lobby socket messages | Stream of decoded `ServerMsg`                                       | Closes at sign-out                                                          |
+| Lobby socket messages | Decoded `ServerMsg`, passed to its listeners                        | Closes at sign-out                                                          |
 | Reconnect             | Retry after 0.5, 1, 2, then every 4 s, until the 60 s window passes | Stops with its socket                                                       |
 | Turn clock display    | `requestAnimationFrame` loop                                        | Stops when the match screen closes                                          |
 | Audio context         | Opens at the first tap                                              | Closes at sign-out                                                          |

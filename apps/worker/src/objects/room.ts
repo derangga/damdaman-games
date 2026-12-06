@@ -5,7 +5,7 @@ import type { MatchSetup, Seat } from "@damdaman/protocol"
 import { Effect, Layer, Schema } from "effect"
 import { AppConfig } from "../config.ts"
 import { Database } from "../database.ts"
-import { InitConflict, layerRoom, roomMethods } from "../domain/room.ts"
+import { InitConflict, layerRoom, RoomMethods } from "../domain/room.ts"
 import { layerD1 } from "../services/db-d1.ts"
 import { layerDb } from "../services/profiles.ts"
 import { layerSql } from "../services/room-storage.ts"
@@ -46,7 +46,7 @@ export default Room.make(
 			)
 			// The Worker addresses the Room by name, and the name is the room id.
 			const roomId = yield* Schema.decodeUnknownEffect(RoomId)(state.raw.id.name).pipe(Effect.orDie)
-			return yield* roomMethods.pipe(
+			return yield* RoomMethods.pipe(
 				Effect.provide(
 					layerRoom({ roomId, turnSeconds: config.turnSeconds }).pipe(Layer.provide(services)),
 				),

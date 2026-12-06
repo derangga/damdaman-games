@@ -10,6 +10,10 @@ import type { Socket } from "./sockets.ts"
 // oxlint-disable-next-line typescript/no-unsafe-type-assertion
 const raw = (socket: Socket) => socket.ws as cf.WebSocket
 
+// readyState of a socket that can still send. After `close()`, workerd lists the socket until the peer answers,
+// and `send` on it throws.
+const OPEN = 1
+
 /**
  * `Sockets` on a Durable Object's Hibernation API. `raw` is `state.raw`. Its type is `NativeDurableObjectState`,
  * not `cf.DurableObjectState`: TypeScript never finishes comparing the two declarations.
@@ -23,10 +27,21 @@ export const layerDurableObject = (native: NativeDurableObjectState) => {
 				{ acceptWebSocket: (ws, tags) => Effect.sync(() => state.acceptWebSocket(ws.ws, tags)) },
 				Option.toArray(seat),
 			).pipe(Effect.map(([response, socket]) => ({ response, socket }))),
-		bySeat: (seat) => Effect.sync(() => state.getWebSockets(seat).map((ws) => ({ ws }))),
+		bySeat: (seat) =>
+			Effect.sync(() =>
+				state
+					.getWebSockets(seat)
+					.filter((ws) => ws.readyState === OPEN)
+					.map((ws) => ({ ws })),
+			),
 		seatOf: (socket) =>
 			Effect.sync(() => Option.fromNullishOr(state.getTags(raw(socket)).find(Schema.is(Seat)))),
-		send: (socket, msg) => fromWebSocket(raw(socket)).send(encodeServerMsg(msg)),
+		send: (socket, msg) =>
+			Effect.suspend(() =>
+				raw(socket).readyState === OPEN
+					? fromWebSocket(raw(socket)).send(encodeServerMsg(msg))
+					: Effect.void,
+			),
 		close: (socket, code, reason) => fromWebSocket(raw(socket)).close(code, reason),
 	})
 }

@@ -1,4 +1,5 @@
-import type { MatchSetup, RoomId, Seat } from "@damdaman/protocol"
+import { RoomId } from "@damdaman/protocol"
+import type { MatchSetup, Seat } from "@damdaman/protocol"
 import { Context, Schema } from "effect"
 import type { Effect } from "effect"
 import type * as HttpServerRequest from "effect/http/HttpServerRequest"
@@ -7,7 +8,7 @@ import type { Seats } from "./room-storage.ts"
 
 /** A call to a Durable Object failed: the platform raised an error, or the object did not answer. */
 export class RpcFailed extends Schema.TaggedError<RpcFailed>()("RpcFailed", {
-	roomId: Schema.String,
+	roomId: RoomId,
 	message: Schema.String,
 }) {}
 

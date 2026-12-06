@@ -1,6 +1,10 @@
+import { board } from "@damdaman/engine"
 import { Schema } from "effect"
 import { InviteId, PointId, Seq, UserId } from "./ids"
 import { MatchSetup, Mode, PresetName } from "./setup"
+
+// No legal path or DAM claim holds more points than the biggest board has.
+const Points = Schema.Array(PointId).check(Schema.isMaxLength(board(16).points.length))
 
 /** Every message a client sends, on the lobby and the room socket. The tag is `_tag`. */
 export const ClientMsg = Schema.TaggedUnion({
@@ -13,8 +17,8 @@ export const ClientMsg = Schema.TaggedUnion({
 	"invite:decline": { inviteId: InviteId },
 	// Room
 	"room:sync": {},
-	"game:turn": { seq: Seq, path: Schema.Array(PointId) },
-	"game:claim_dam": { seq: Seq, points: Schema.Array(PointId) },
+	"game:turn": { seq: Seq, path: Points },
+	"game:claim_dam": { seq: Seq, points: Points },
 	"game:resign": { seq: Seq },
 	"game:offer_draw": { seq: Seq },
 	"game:answer_draw": { seq: Seq, accept: Schema.Boolean },

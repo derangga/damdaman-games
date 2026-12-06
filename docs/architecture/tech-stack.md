@@ -14,7 +14,7 @@ This doc maps each part of [the system design](system-design.md) to a tool, a pa
 | Backend logic                         | Effect 4                                                                                            | `effect`                                                       | Phase 2       |
 | Message schemas                       | Effect Schema                                                                                       | `effect`                                                       | Phase 2       |
 | D1 access                             | A small `Db` service over the D1 binding, with `query` and `batch`                                  | `@alchemy.run/cloudflare`                                      | Phase 3       |
-| Room storage access                   | Effect SQL for Durable Object SQLite                                                                | `@effect/sql-sqlite-do`                                        | Phase 2       |
+| Room storage access                   | A small `RoomStorage` service over the object's SQLite, through two calls: `exec` and `transaction` | `@alchemy.run/cloudflare`                                      | Phase 2       |
 | Rules engine                          | Plain TypeScript, no dependencies                                                                   | `@damdaman/engine`                                             | Phase 1       |
 | Frontend build                        | Vite                                                                                                | `vite`                                                         | Phase 1       |
 | UI framework                          | React (see [the UI framework choice](#use-react-for-the-screens-and-keep-the-board-framework-free)) | `react`, `react-dom`                                           | Phase 1       |
@@ -69,7 +69,7 @@ damdaman-games/
 │       ├── migrations/       D1 migrations: 0001_init.sql and later
 │       ├── src/
 │       │   ├── index.ts      Worker entry: routes to auth, api and sockets
-│       │   ├── http/         routes.ts, auth.ts, dev-match.ts, history.ts, socket.ts
+│       │   ├── http/         routes.ts, auth.ts, dev-match.ts, history.ts, socket.ts, respond.ts
 │       │   ├── objects/      user.ts, matchmaker.ts, room.ts
 │       │   ├── services/     db.ts and db-d1.ts (Db), profiles.ts (Profiles), room-storage.ts (RoomStorage), sockets.ts and sockets-do.ts (Sockets), room-ns.ts (RoomNs), History, Alarm, OAuthConfig
 │       │   └── domain/       auth.ts, engine.ts (the Effect wrapper around the engine), ids.ts, room.ts, view.ts
@@ -240,16 +240,16 @@ oxfmt is still in beta. Pin its exact version, and update it on purpose. A new v
 
 Effect 4 keeps some modules under an unstable import path that may change in minor releases. Import paths can differ between versions, so follow the paths in the pinned version's docs.
 
-| Need                         | Effect module                                |
-| ---------------------------- | -------------------------------------------- |
-| Services, layers, errors     | `Effect`, `Layer`, `Context`, `Data`         |
-| Message and storage decoding | `Schema`                                     |
-| Worker HTTP routes           | The HTTP server modules                      |
-| D1 queries                   | The `Db` service: `query` and `batch`        |
-| Room SQLite queries          | `@effect/sql-sqlite-do` with the SQL modules |
-| Client state                 | Atoms, with `@effect/atom-react`             |
-| Client sockets               | The socket modules                           |
-| Handler checks               | `TestClock` and in-memory service layers     |
+| Need                         | Effect module                                         |
+| ---------------------------- | ----------------------------------------------------- |
+| Services, layers, errors     | `Effect`, `Layer`, `Context`, `Data`                  |
+| Message and storage decoding | `Schema`                                              |
+| Worker HTTP routes           | The HTTP server modules                               |
+| D1 queries                   | The `Db` service: `query` and `batch`                 |
+| Room SQLite queries          | The `RoomStorage` service: `exec` and `transaction`   |
+| Client state                 | Atoms, with `@effect/atom-react`                      |
+| Client sockets               | None: the browser `WebSocket`, with `Schema` decoding |
+| Handler checks               | `TestClock` and in-memory service layers              |
 
 ## Versions to pin
 

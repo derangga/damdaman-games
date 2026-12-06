@@ -1,8 +1,15 @@
 import { SessionToken } from "@damdaman/protocol"
-import { Effect, Predicate, Schema } from "effect"
+import { Effect, Schema } from "effect"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
-import { SESSION_MS, createUserWithSession, findSession, loadProfile } from "../domain/auth.ts"
+import {
+	NotSignedIn,
+	SESSION_MS,
+	createUserWithSession,
+	findSession,
+	loadProfile,
+} from "../domain/auth.ts"
+import { failed, onlyD1, unavailable } from "./respond.ts"
 
 /** Cookie name and flags from `SESSION_COOKIE_SECURE`. `__Host-` needs `Secure`, so the two travel together. */
 export const sessionCookie = (secure: boolean) => ({
@@ -21,18 +28,13 @@ const DevSignInBody = Schema.Struct({
 	name: Schema.Trim.check(Schema.isMinLength(1), Schema.isMaxLength(32)),
 })
 
-const failed = (status: number, error: string) =>
-	HttpServerResponse.jsonUnsafe({ error }, { status })
-
-const onlyD1 = Predicate.isTagged("D1Failed")
-
-/** The signed-in user of this request. The room socket's upgrade reuses it. */
+/** The signed-in user of this request. A cookie that is not a token is the same as no session. The room socket's upgrade reuses it. */
 export const authenticate = (cookie: SessionCookie) =>
 	Effect.gen(function* () {
 		const request = yield* HttpServerRequest.HttpServerRequest
 		const token = yield* Schema.decodeUnknownEffect(SessionToken)(request.cookies[cookie.name])
 		return yield* findSession(token)
-	})
+	}).pipe(Effect.catchTag("SchemaError", () => Effect.fail(new NotSignedIn())))
 
 /** POST /auth/dev: a new user and a session, the way a real sign-in ends. Registered only in local dev. */
 export const devSignIn = (cookie: SessionCookie) =>
@@ -50,7 +52,7 @@ export const devSignIn = (cookie: SessionCookie) =>
 				Effect.catchTags({
 					SchemaError: () => Effect.succeed(failed(400, "BadName")),
 					HttpServerError: () => Effect.succeed(failed(400, "BadName")),
-					D1Failed: () => Effect.succeed(failed(503, "D1Failed")),
+					D1Failed: unavailable(503, "D1Failed"),
 				}),
 			),
 	)
@@ -67,9 +69,8 @@ export const me = (cookie: SessionCookie) =>
 			effect.pipe(
 				Effect.retry({ times: 1, while: onlyD1 }),
 				Effect.catchTags({
-					SchemaError: () => Effect.succeed(failed(401, "NotSignedIn")),
 					NotSignedIn: () => Effect.succeed(failed(401, "NotSignedIn")),
-					D1Failed: () => Effect.succeed(failed(503, "D1Failed")),
+					D1Failed: unavailable(503, "D1Failed"),
 				}),
 			),
 	)

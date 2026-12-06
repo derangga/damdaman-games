@@ -133,8 +133,8 @@ To test a disconnect, close the match tab in one window and reopen the same addr
 | `SESSION_COOKIE_SECURE`                    | `false`                          | Local cookies are `session`, without the `__Host-` prefix and the `Secure` flag. Deployed stages use `__Host-session` with `Secure`. |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | From your local GitHub OAuth app | Real GitHub sign-in                                                                                                                  |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | From your local Google OAuth app | Real Google sign-in                                                                                                                  |
-| `TURN_SECONDS`                             | `30`                             | Turn length. Set it lower to test timeouts faster.                                                                                   |
-| `RECONNECT_SECONDS`                        | `60`                             | Reconnect window                                                                                                                     |
+| `TURN_SECONDS`                             | `30`                             | Turn length, a whole number above 0. Set it lower to test timeouts faster.                                                           |
+| `RECONNECT_SECONDS`                        | `60`                             | Reconnect window, a whole number above 0                                                                                             |
 
 Timer lengths come from `Config` in the Worker, with the Phase 0 values as defaults. Deployed stages do not set `TURN_SECONDS` or `RECONNECT_SECONDS`, so they always use the defaults.
 

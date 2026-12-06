@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { initialState, legalTurns, presetRules } from "@damdaman/engine"
-import { Schema } from "effect"
+import { Cause, Exit, Option, Schema } from "effect"
 import { ClientMsg, GameState, ServerMsg } from "@damdaman/protocol"
 import { BAD_MESSAGE_WINDOW_MS, CLOSE, InitConflict, MAX_BAD_MESSAGES } from "../src/domain/room.ts"
 import { alice, budi, carol, messages, roomHarness, roomId, seats, setup } from "./room-fakes.ts"
@@ -77,7 +77,7 @@ describe("the match starts", () => {
 		expect(snapshots(a)[0]!.status).toBe("waiting")
 		expect(h.sqlite.query("SELECT status FROM meta").get()).toEqual({ status: "waiting" })
 
-		h.clock.advance(5000)
+		await h.clock.advance(5000)
 		const b = await room.connect(budi)
 		expect(snapshots(b)[0]).toMatchObject({
 			status: "playing",
@@ -102,7 +102,7 @@ describe("the match starts", () => {
 		await room.connect(alice)
 		await room.connect(budi)
 		const deadline = h.sqlite.query("SELECT turn_deadline FROM state").get()
-		h.clock.advance(10_000)
+		await h.clock.advance(10_000)
 		await room.connect(alice)
 		expect(h.sqlite.query("SELECT turn_deadline FROM state").get()).toEqual(deadline)
 	})
@@ -143,7 +143,7 @@ describe("close codes", () => {
 		const a = await room.connect(alice)
 		for (let i = 1; i < MAX_BAD_MESSAGES; i++) {
 			await room.sendFrame(a, i % 2 ? "not json" : '{"_tag":"nope"}')
-			h.clock.advance(1000)
+			await h.clock.advance(1000)
 		}
 		expect(a.ws.closed).toBeNull()
 		// Each of the 9 got the `error` reply, after the one snapshot.
@@ -177,7 +177,7 @@ describe("close codes", () => {
 		const a = await room.connect(alice)
 		for (let i = 0; i < MAX_BAD_MESSAGES * 3; i++) {
 			await room.sendFrame(a, "nope")
-			h.clock.advance(BAD_MESSAGE_WINDOW_MS / 5)
+			await h.clock.advance(BAD_MESSAGE_WINDOW_MS / 5)
 		}
 		expect(a.ws.closed).toBeNull()
 	})
@@ -218,7 +218,7 @@ describe("messages", () => {
 		const { h, room } = await started()
 		const a = await room.connect(alice)
 		const b = await room.connect(budi)
-		h.clock.advance(2000)
+		await h.clock.advance(2000)
 		await room.send(a, client["room:sync"].make({}))
 		expect(snapshots(a)).toHaveLength(2)
 		expect(snapshots(b)).toHaveLength(1)
@@ -254,7 +254,7 @@ describe("hibernation", () => {
 		const b = await room.connect(budi)
 		const before = lastView(b)
 
-		h.clock.advance(7000)
+		await h.clock.advance(7000)
 		const woken = await h.build()
 		const again = await woken.connect(budi)
 
@@ -295,9 +295,17 @@ describe("hibernation", () => {
 	test("storage that fails to decode dies", async () => {
 		const { h, room } = await started()
 		h.sqlite.run("UPDATE state SET game = 'oops'")
-		// bun-types declares `rejects` matchers as void, but they return a promise that must be awaited.
-		// oxlint-disable-next-line typescript/await-thenable
-		await expect(room.connect(alice)).rejects.toThrow()
+		expect(Exit.hasDies(await room.connectExit(alice))).toBe(true)
+	})
+
+	test("a message that dies closes the sender's socket with 1011", async () => {
+		const { h, room } = await started()
+		const a = await room.connect(alice)
+		const b = await room.connect(budi)
+		h.sqlite.run("UPDATE state SET game = 'oops'")
+		expect(Exit.hasDies(await room.sendExit(a, client["room:sync"].make({})))).toBe(true)
+		expect(a.ws.closed).toEqual({ code: CLOSE.serverError, reason: "server error" })
+		expect(b.ws.closed).toBeNull()
 	})
 })
 
@@ -351,7 +359,7 @@ describe("init", () => {
 		await room.connect(budi)
 		const rows = () => h.sqlite.query("SELECT * FROM meta, state").all()
 		const before = rows()
-		h.clock.advance(60_000)
+		await h.clock.advance(60_000)
 		await room.init()
 		await room.init(structuredClone(setup), { ...seats })
 		expect(rows()).toEqual(before)
@@ -363,13 +371,15 @@ describe("init", () => {
 		const before = rows()
 		const other = { rules: presetRules("wajib-makan", 16), preset: "wajib-makan" as const }
 		for (const attempt of [
-			() => room.init(other),
-			() => room.init(setup, { A: budi, B: alice }),
-			() => room.init(setup, { A: alice, B: carol }),
-			() => room.init(setup, seats, "B"),
+			() => room.initExit(other),
+			() => room.initExit(setup, { A: budi, B: alice }),
+			() => room.initExit(setup, { A: alice, B: carol }),
+			() => room.initExit(setup, seats, "B"),
 		]) {
-			// oxlint-disable-next-line typescript/await-thenable -- see "storage that fails to decode dies"
-			await expect(attempt()).rejects.toBeInstanceOf(InitConflict)
+			const exit = await attempt()
+			expect(Exit.isFailure(exit)).toBe(true)
+			const error = Exit.isFailure(exit) ? Cause.findErrorOption(exit.cause) : Option.none()
+			expect(Option.getOrNull(error)).toBeInstanceOf(InitConflict)
 		}
 		expect(rows()).toEqual(before)
 	})
