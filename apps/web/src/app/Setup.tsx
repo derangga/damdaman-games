@@ -2,6 +2,7 @@ import { customRules, presetRules } from "@damdaman/engine"
 import type { MatchSetup, Mode, PresetName } from "@damdaman/protocol"
 import { useAtomValue } from "@effect/atom-react"
 import { useState } from "react"
+import { playSound } from "../audio/engine"
 import { useLobby } from "../lobby/store"
 import { Button } from "../ui/Button"
 import { acceptingAtom } from "./accepting"
@@ -277,6 +278,7 @@ export const Setup = () => {
 					disabled={choice === "custom" || !allowed.queue}
 					onClick={() => {
 						if (choice !== "custom") {
+							playSound("click")
 							actions.joinQueue(mode, choice)
 							navigate("lobby")
 						}

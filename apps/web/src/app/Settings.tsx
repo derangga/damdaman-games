@@ -1,5 +1,6 @@
 import { useAtom } from "@effect/atom-react"
 import { useEffect, useRef, useState } from "react"
+import { closeAudio } from "../audio/engine"
 import { mutedAtom } from "../audio/sound"
 import { logout } from "../auth/api"
 import { disconnectLobby } from "../lobby/store"
@@ -29,6 +30,8 @@ export const Settings = () => {
 		if (ok) {
 			// Close the lobby socket, or it stays open on the old session.
 			disconnectLobby()
+			// The audio context ends with the session. The next tap opens a new one.
+			closeAudio()
 			// Replace, so Back does not return to a screen that needs a session.
 			navigate("landing", { replace: true })
 		} else {

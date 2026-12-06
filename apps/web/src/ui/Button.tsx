@@ -1,4 +1,5 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react"
+import { playSound } from "../audio/engine"
 import "./button.css"
 
 type Props = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "type" | "className" | "children">
@@ -16,6 +17,14 @@ const Base = ({
 	</button>
 )
 
+/** The click of a primary button: Play, Find a match and Rematch. */
+const withClick =
+	(onClick: Props["onClick"]): Props["onClick"] =>
+	(event) => {
+		playSound("click")
+		onClick?.(event)
+	}
+
 const StoneIcon = () => (
 	<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
 		<circle cx="8" cy="8" r="7" fill="#E8432C" stroke="#9E2414" strokeWidth="1" />
@@ -29,8 +38,13 @@ const Badge = ({ count }: { count: number }) => (
 )
 
 /** The white Play button. `badge` is the number of stones the move captures. */
-const Play = ({ badge, label = "Play", ...props }: Props & { badge?: number; label?: string }) => (
-	<Base variant="play" {...props}>
+const Play = ({
+	badge,
+	label = "Play",
+	onClick,
+	...props
+}: Props & { badge?: number; label?: string }) => (
+	<Base variant="play" onClick={withClick(onClick)} {...props}>
 		<svg
 			width="22"
 			height="22"
@@ -92,8 +106,8 @@ const Slate = ({ children, ...props }: Props & { children: ReactNode }) => (
 )
 
 /** The yellow Rematch button, with the turning arrows. */
-const Rematch = ({ children, ...props }: Props & { children: ReactNode }) => (
-	<Base variant="sun" {...props}>
+const Rematch = ({ children, onClick, ...props }: Props & { children: ReactNode }) => (
+	<Base variant="sun" onClick={withClick(onClick)} {...props}>
 		<svg
 			width="22"
 			height="22"

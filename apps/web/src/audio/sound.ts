@@ -1,62 +1,55 @@
 import { Atom } from "effect/reactivity"
+import { DEFAULT_LEVELS, playSound } from "./engine"
 
 const MUTED_KEY = "damdaman:muted"
+const EFFECTS_KEY = "damdaman:effects-volume"
+const MUSIC_KEY = "damdaman:music-volume"
 
-const readMuted = (): boolean => {
+const readItem = (key: string): string | null => {
 	try {
-		return localStorage.getItem(MUTED_KEY) === "true"
+		return localStorage.getItem(key)
 	} catch {
-		return false
+		return null
 	}
 }
+
+const readMuted = (): boolean => readItem(MUTED_KEY) === "true"
+
+const readVolume = (key: string, fallback: number): number => {
+	const raw = readItem(key)
+	const value = raw === null ? Number.NaN : Number(raw)
+	return Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : fallback
+}
+
+/** An atom kept in localStorage. A browser that refuses storage keeps the choice until the page closes. */
+const stored = <A>(key: string, read: () => A) =>
+	Atom.keepAlive(
+		Atom.writable(read, (ctx, value: A) => {
+			try {
+				localStorage.setItem(key, String(value))
+			} catch {
+				// Private mode can refuse storage. The choice then lasts until the page closes.
+			}
+			ctx.setSelf(value)
+		}),
+	)
 
 /** "Mute everything" from Settings, kept in localStorage. Off by default. */
-export const mutedAtom = Atom.keepAlive(
-	Atom.writable(readMuted, (ctx, muted: boolean) => {
-		try {
-			localStorage.setItem(MUTED_KEY, String(muted))
-		} catch {
-			// Private mode can refuse storage. The choice then lasts until the page closes.
-		}
-		ctx.setSelf(muted)
-	}),
+export const mutedAtom = stored(MUTED_KEY, readMuted)
+/** Sound effects volume, 0 to 1, default 0.8. */
+export const effectsVolumeAtom = stored(EFFECTS_KEY, () =>
+	readVolume(EFFECTS_KEY, DEFAULT_LEVELS.effects),
 )
-
-let context: AudioContext | null = null
-
-/** Two short notes, a rising fifth. */
-const chime = () => {
-	context ??= new AudioContext()
-	const audio = context
-	void audio.resume()
-	const start = audio.currentTime
-	for (const [i, hz] of [660, 990].entries()) {
-		const at = start + i * 0.14
-		const osc = audio.createOscillator()
-		const gain = audio.createGain()
-		osc.frequency.value = hz
-		gain.gain.setValueAtTime(0.0001, at)
-		gain.gain.exponentialRampToValueAtTime(0.2, at + 0.02)
-		gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.3)
-		osc.connect(gain).connect(audio.destination)
-		osc.start(at)
-		osc.stop(at + 0.32)
-	}
-}
+/** Music volume, 0 to 1, default 0.4. No music plays yet: this only sets the music gain. */
+export const musicVolumeAtom = stored(MUSIC_KEY, () => readVolume(MUSIC_KEY, DEFAULT_LEVELS.music))
 
 /**
- * The invite chime, unless muted. Pass `registry.get(mutedAtom)` as `muted`: the atom still holds the switch when storage
+ * The invite sound, unless muted. Pass `registry.get(mutedAtom)` as `muted`: the atom still holds the switch when storage
  * refuses the write. Without it the persisted flag decides. Never throws: no AudioContext, or a browser that blocks sound
  * before a tap, does nothing.
  */
-// shortcut: plain Web Audio chime, replace with the ZzFX invite sound in Phase 6
 export const playInviteSound = (muted: boolean = readMuted()): void => {
-	if (muted) {
-		return
-	}
-	try {
-		chime()
-	} catch {
-		// Nothing to do: the invite is also on screen.
+	if (!muted) {
+		playSound("invite")
 	}
 }

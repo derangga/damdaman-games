@@ -1,5 +1,6 @@
 import type { Seat } from "@damdaman/engine"
 import { useEffect, useState } from "react"
+import type { SoundName } from "../audio/sounds"
 import { capturedBy, stonesLeft } from "../match/captured"
 import { drawReasons, reasons } from "../match/GameEndBanner"
 import { canLeave, rematchStatus } from "../match/rematch"
@@ -26,6 +27,17 @@ const headline = (result: MatchResult | Over, view: MatchView) => {
 	return result.kind === "aborted"
 		? { title: "Match cancelled", cheer: null, reason: "A player never joined.", won: false }
 		: { title: "The match is over", cheer: null, reason: null, won: false }
+}
+
+/**
+ * The jingle of the result. A match that never ran has none. `you` is null on one screen, where the winner is
+ * whoever won.
+ */
+export const resultSound = (result: MatchResult | Over, you: Seat | null): SoundName | null => {
+	if (result.kind === "win") {
+		return you === null || result.winner === you ? "win" : "lose"
+	}
+	return result.kind === "draw" ? "draw" : null
 }
 
 /** Where each burst sits and what it is. How it flies out is `.burst-N` in result.css. */

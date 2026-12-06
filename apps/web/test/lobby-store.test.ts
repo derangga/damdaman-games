@@ -3,6 +3,7 @@ import { ClientMsg, ServerMsg } from "@damdaman/protocol"
 import type { InviteId, InviteIn, InviteOut, PlayerCard, RoomId, UserId } from "@damdaman/protocol"
 import { presetRules } from "@damdaman/engine"
 import { AtomRegistry } from "effect/reactivity"
+import { closeAudio, unlockAudio } from "../src/audio/engine"
 import { mutedAtom, playInviteSound } from "../src/audio/sound"
 import {
 	connectLobby,
@@ -12,6 +13,7 @@ import {
 	openLobby,
 } from "../src/lobby/store"
 import type { LobbyEvent, LobbySource } from "../src/net/lobby-socket"
+import { fakeAudio } from "./fake-audio"
 
 const server = ServerMsg.cases
 const client = ClientMsg.cases
@@ -71,41 +73,26 @@ const rig = () => {
 	return { registry, fake, lobby, state: () => registry.get(lobbyAtom) }
 }
 
-type FakeNode = { connect: (node: FakeNode) => FakeNode }
-
-/** The chime reads localStorage and builds an AudioContext. The fakes count both. */
-let chimes = 0
+/** The invite sound reads localStorage and plays through an AudioContext. The fakes count both. */
+let sounds = fakeAudio()
+const chimes = () => sounds.started.length
 const storage = new Map<string, string>()
 beforeEach(() => {
-	chimes = 0
+	sounds = fakeAudio()
 	storage.clear()
 	;(globalThis as Record<string, unknown>).localStorage = {
 		getItem: (key: string) => storage.get(key) ?? null,
 		setItem: (key: string, value: string) => void storage.set(key, value),
 	}
 	;(globalThis as Record<string, unknown>).AudioContext = class {
-		currentTime = 0
-		destination = {}
-		resume() {
-			chimes++
-			return Promise.resolve()
-		}
-		createOscillator() {
-			const osc = {
-				frequency: { value: 0 },
-				connect: (node: FakeNode) => node,
-				start() {},
-				stop() {},
-			}
-			return osc
-		}
-		createGain() {
-			const param = { setValueAtTime() {}, exponentialRampToValueAtTime() {} }
-			return { gain: param, connect: (node: FakeNode) => node }
+		constructor() {
+			return sounds.context
 		}
 	}
+	unlockAudio() // the first tap
 })
 afterEach(() => {
+	closeAudio()
 	delete (globalThis as Record<string, unknown>).localStorage
 	delete (globalThis as Record<string, unknown>).AudioContext
 	disconnectLobby()
@@ -156,7 +143,7 @@ describe("lobby store fold", () => {
 			[inviteId("a"), 2000],
 			[inviteId("b"), 1000],
 		])
-		expect(chimes).toBe(2)
+		expect(chimes()).toBe(2)
 	})
 
 	test("invite:received is silent when the atom says muted but storage refuses the write", () => {
@@ -169,14 +156,14 @@ describe("lobby store fold", () => {
 		const { registry, fake } = rig()
 		registry.set(mutedAtom, true)
 		fake.receive(server["invite:received"].make(invite("a")))
-		expect(chimes).toBe(0)
+		expect(chimes()).toBe(0)
 	})
 
 	test("invite:received is silent while muted", () => {
 		storage.set("damdaman:muted", "true")
 		const { fake } = rig()
 		fake.receive(server["invite:received"].make(invite("a")))
-		expect(chimes).toBe(0)
+		expect(chimes()).toBe(0)
 	})
 
 	test("invite:closed on an invite received drops it and notes it as not mine", () => {
@@ -354,6 +341,7 @@ describe("sound", () => {
 	})
 
 	test("playInviteSound never throws: no AudioContext, or storage that throws", () => {
+		closeAudio()
 		delete (globalThis as Record<string, unknown>).AudioContext
 		expect(() => playInviteSound()).not.toThrow()
 		;(globalThis as Record<string, unknown>).localStorage = {

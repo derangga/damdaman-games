@@ -18,17 +18,17 @@ Every move is quick, short and physical, with no animation over 600 ms except th
 
 A step takes 200 ms from tap to landing. A capture hop takes 260 ms. Distances are in board point spacing (s), so the timings work at any screen size.
 
-| Event                     | What moves                                                                               | Duration and curve                                                 | Sound                         | Source                                        |
-| ------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | ----------------------------- | --------------------------------------------- |
-| Lift (select)             | Stone rises 0.4 s and grows to 112%. Its shadow widens and the turn-yellow ring appears. | 140 ms, `--ease-out`                                               | Select                        | Kenney UI Audio click                         |
-| Put down (deselect)       | Stone, shadow and ring return                                                            | 120 ms, `--ease-out`                                               | None                          |                                               |
-| Slide one step            | Stone glides along the line to the next point                                            | 200 ms, `--ease-in-out`                                            | Slide at start                | Kenney Impact Sounds, quiet and short         |
-| King slide, 3 to 7 points | Same glide, longer                                                                       | 200 ms plus 60 ms per extra point, at most 400 ms, `--ease-in-out` | Slide at start                | Kenney Impact Sounds                          |
-| Land                      | Stone settles: scale 104% to 100%, shadow snaps back                                     | 100 ms, `--ease-out`                                               | Land                          | Kenney Impact Sounds, one set per board theme |
-| Capture hop               | Stone arcs over the jumped stone, peak height 0.5 s at the halfway point                 | 260 ms, `--ease-in-out`                                            | Capture, at the halfway point | Kenney impact plus a ZzFX thud                |
-| Captured stone leaves     | Shrinks to 85% and fades out, starting at the halfway point of the hop                   | 180 ms, `--ease-out`                                               | Part of the capture sound     |                                               |
-| Invalid tap               | Lifted stone shakes 4 px left and right, 3 times                                         | 240 ms, linear                                                     | Invalid move                  | ZzFX, soft and low                            |
-| Jump path preview         | Yellow dashes flow toward the landing point                                              | 900 ms loop, linear                                                | None                          |                                               |
+| Event                     | What moves                                                                               | Duration and curve                                                 | Sound                         | Source                                                               |
+| ------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | ----------------------------- | -------------------------------------------------------------------- |
+| Lift (select)             | Stone rises 0.4 s and grows to 112%. Its shadow widens and the turn-yellow ring appears. | 140 ms, `--ease-out`                                               | Select                        | ZzFX click                                                           |
+| Put down (deselect)       | Stone, shadow and ring return                                                            | 120 ms, `--ease-out`                                               | None                          |                                                                      |
+| Slide one step            | Stone glides along the line to the next point                                            | 200 ms, `--ease-in-out`                                            | Slide at start                | ZzFX, quiet and short                                                |
+| King slide, 3 to 7 points | Same glide, longer                                                                       | 200 ms plus 60 ms per extra point, at most 400 ms, `--ease-in-out` | Slide at start                | ZzFX                                                                 |
+| Land                      | Stone settles: scale 104% to 100%, shadow snaps back                                     | 100 ms, `--ease-out`                                               | Land                          | ZzFX, one sound for every board theme. One set per theme comes later |
+| Capture hop               | Stone arcs over the jumped stone, peak height 0.5 s at the halfway point                 | 260 ms, `--ease-in-out`                                            | Capture, at the halfway point | ZzFX impact and thud                                                 |
+| Captured stone leaves     | Shrinks to 85% and fades out, starting at the halfway point of the hop                   | 180 ms, `--ease-out`                                               | Part of the capture sound     |                                                                      |
+| Invalid tap               | Lifted stone shakes 4 px left and right, 3 times                                         | 240 ms, linear                                                     | Invalid move                  | ZzFX, soft and low                                                   |
+| Jump path preview         | Yellow dashes flow toward the landing point                                              | 900 ms loop, linear                                                | None                          |                                                                      |
 
 On Android, a capture also vibrates for 20 ms. iOS Safari has no vibration API, so it gets sound only.
 
@@ -67,7 +67,7 @@ The opponent sees the same hops and hears the same rising pitch, but not the pla
 | You lose              | The result card fades in. No burst.                                                       | 250 ms, `--ease-out`             | Lose                                              | ZzFX jingle in a minor key |
 | Draw                  | The result card fades in                                                                  | 250 ms, `--ease-out`             | Draw                                              | ZzFX short neutral jingle  |
 | Invite arrives        | The invite card slides down from above the lobby list                                     | 300 ms, `--ease-out`             | Invite                                            | ZzFX                       |
-| Button press          | Button sinks 4 px onto its bottom edge                                                    | 120 ms, `--ease-out`             | Primary buttons only: Play, Find a match, Rematch | Kenney UI Audio click      |
+| Button press          | Button sinks 4 px onto its bottom edge                                                    | 120 ms, `--ease-out`             | Primary buttons only: Play, Find a match, Rematch | ZzFX click                 |
 | Board theme change    | Old board crossfades to the new one                                                       | 200 ms, `--ease-out`             | None                                              |                            |
 
 The landing boards float on a 3.6 s and 4.4 s loop, out of step with each other. Nothing floats on the match screen while a game is running.
@@ -88,7 +88,9 @@ Reduce motion means less movement, not none. Changes that explain the game stay,
 ### Audio settings
 
 - Settings has two sliders, Sound effects (default 80%) and Music (default 40%), and one Mute everything switch.
-- All sounds are decoded once into `AudioBuffer`s at startup.
-- Mobile browsers need a tap before any sound can play. The first tap anywhere unlocks the audio context.
-- When the tab is hidden, sounds stop. An invite then uses a browser notification instead of a sound.
-- Credits for every Kenney file go in `CREDITS.md` from the first download. Use CC0 or CC BY sounds only.
+- All sounds are decoded once into `AudioBuffer`s when the audio unlocks.
+- Mobile browsers need a tap before any sound can play. The first tap anywhere unlocks the audio context, and signing out closes it.
+- Effects, music and mute are three gains on one graph. Music has its own volume and no music yet.
+- When the tab is hidden, sounds stop. An invite then uses a browser notification instead of a sound, once notifications are built. Until then it is silent.
+- The Kenney packs ("Impact Sounds", "UI Audio") are not used yet, so every sound is ZzFX. Credits for every downloaded file go in `CREDITS.md`. Use CC0 or CC BY sounds only.
+- A DAM claim pops its stones 60 ms apart, so they stay separate sounds.

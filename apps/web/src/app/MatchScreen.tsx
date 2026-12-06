@@ -3,6 +3,8 @@ import { RoomId } from "@damdaman/protocol"
 import { RegistryContext, useAtomSet, useAtomValue } from "@effect/atom-react"
 import { Option, Schema } from "effect"
 import { useCallback, useContext, useEffect, useState } from "react"
+import { playSound } from "../audio/engine"
+import { watchMatchSounds } from "../audio/match-sounds"
 import { ActionBar } from "../match/ActionBar"
 import { BoardView } from "../match/BoardView"
 import { capturedBy, stonesLeft } from "../match/captured"
@@ -27,8 +29,9 @@ import type { MatchActions, Over } from "../match/store"
 import type { Connection, MatchResult } from "../match/types"
 import { roomSource } from "../net/room-socket"
 import { PlayerCard } from "../ui/PlayerCard"
+import { useReducedMotion } from "../ui/useReducedMotion"
 import { Link } from "./Link"
-import { Result } from "./Result"
+import { Result, resultSound } from "./Result"
 import { lastRoomAtom } from "./room"
 import { useNavigate } from "./router"
 import "../match/match.css"
@@ -137,14 +140,20 @@ const Match = ({ room, onMoved }: { room: RoomId | null; onMoved: (roomId: RoomI
 	const connection = useAtomValue(connectionAtom)
 	const rematch = useAtomValue(rematchAtom)
 	const moved = useAtomValue(movedAtom)
-	const animating = useAtomValue(localAtom).queue.length > 0
+	const { queue, pending } = useAtomValue(localAtom)
+	const animating = queue.length > 0
 	const clock = useMatchClock(settled, animating)
+	const reduced = useReducedMotion()
+	const bottom = room ? (view?.you ?? LOCAL_BOTTOM) : LOCAL_BOTTOM
+	// Online, only the player to move hears the clock and the turn alert. On one screen both players share them.
+	const mineToMove =
+		settled?.status === "playing" && (room === null || settled.you === settled.game.turn)
 	// DAM picking ends when the claim is no longer on offer.
 	const picks = damLit ? marked : null
 
 	useEffect(() => {
 		const source = room ? roomSource(room) : localSource(defaultSetup, "A")
-		const connected = connectMatch(registry, source)
+		const connected = connectMatch(registry, source, { bottom: room ? undefined : LOCAL_BOTTOM })
 		// oxlint-disable-next-line react/set-state-in-effect -- the connection is the external system
 		setActions(connected)
 		return () => {
@@ -152,6 +161,34 @@ const Match = ({ room, onMoved }: { room: RoomId | null; onMoved: (roomId: RoomI
 			setActions(null)
 		}
 	}, [registry, room, round])
+
+	useEffect(
+		() => watchMatchSounds(registry, { reduced: () => reduced, bottom: () => bottom }),
+		[registry, reduced, bottom],
+	)
+
+	useEffect(() => {
+		if (room && mineToMove) {
+			playSound("turn")
+		}
+	}, [room, mineToMove])
+
+	// The jingle plays once as the match ends, and again after a local "Play again".
+	const jingle = result && resultSound(result, room ? (settled?.you ?? null) : null)
+	useEffect(() => {
+		if (jingle) {
+			playSound(jingle)
+		}
+	}, [jingle])
+
+	// One tick for each of the last 5 seconds.
+	const { seconds, warning } = clock
+	useEffect(() => {
+		// Once the turn is sent, the player can no longer move, so the clock stops nagging.
+		if (warning && mineToMove && !pending) {
+			playSound("tick")
+		}
+	}, [warning, seconds, mineToMove, pending])
 
 	useEffect(() => {
 		if (moved !== null) {
@@ -182,7 +219,6 @@ const Match = ({ room, onMoved }: { room: RoomId | null; onMoved: (roomId: RoomI
 		return <Skeleton notice={notice} />
 	}
 	const { game, seats } = settled
-	const bottom = room ? view.you : LOCAL_BOTTOM
 	const top = bottom === "A" ? "B" : "A"
 	const ended = result !== null
 	// An online match gets the result screen, which holds the rematch. The local game keeps its banner.

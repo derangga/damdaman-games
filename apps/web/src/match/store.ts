@@ -2,6 +2,10 @@ import { legalTurns, outcome } from "@damdaman/engine"
 import type { PointId, Seat } from "@damdaman/engine"
 import { Atom } from "effect/reactivity"
 import type { AtomRegistry } from "effect/reactivity"
+import { playSound } from "../audio/engine"
+import type { Play } from "../audio/engine"
+import { panOf } from "../audio/pan"
+import { semitones } from "../audio/pitch"
 import { MatchEvent } from "./types"
 import type { RoomId } from "@damdaman/protocol"
 import type { AnimStep, Connection, MatchResult, MatchSource, MatchView, Rejection } from "./types"
@@ -131,9 +135,26 @@ export const outcomeAtom = Atom.readable((get) => {
 	return server ? outcome(server.game) : null
 })
 
-/** Wires the store to a source. Returns the actions the screen calls. */
-export const connectMatch = (registry: AtomRegistry.AtomRegistry, source: MatchSource) => {
+/**
+ * Wires the store to a source. Returns the actions the screen calls. `sound.bottom` is the seat at the bottom of the
+ * board, which pans the sounds: without it, the player's own seat.
+ */
+export const connectMatch = (
+	registry: AtomRegistry.AtomRegistry,
+	source: MatchSource,
+	sound: { bottom?: Seat; play?: Play } = {},
+) => {
+	const { play = playSound } = sound
 	const setLocal = (f: (local: Local) => Local) => registry.update(localAtom, f)
+
+	/** Select or Invalid at `point`. A longer path plays Select higher: one semitone for each point after the start. */
+	const cue = (name: "select" | "invalid", point: PointId | undefined, steps = 0) => {
+		const server = registry.get(serverAtom)
+		play(name, {
+			pan: server && point ? panOf(server.setup.rules.mode, sound.bottom ?? server.you, point) : 0,
+			rate: semitones(steps),
+		})
+	}
 
 	/** The view changed with nothing to animate. The settled view follows now unless the queue is still playing. */
 	const showNow = (view: MatchView) => {
@@ -173,7 +194,10 @@ export const connectMatch = (registry: AtomRegistry.AtomRegistry, source: MatchS
 		moved: ({ roomId }) => registry.set(movedAtom, roomId),
 		rematchClosed: () => registry.update(rematchAtom, (held) => ({ ...held, closed: true })),
 		// The path stays, so the player can fix it.
-		rejected: ({ error }) => setLocal((local) => ({ ...local, rejection: error, pending: false })),
+		rejected: ({ error }) => {
+			cue("invalid", registry.get(localAtom).path.at(-1))
+			setLocal((local) => ({ ...local, rejection: error, pending: false }))
+		},
 		connection: ({ state }) => registry.set(connectionAtom, state),
 	})
 	registry.set(serverAtom, null)
@@ -197,22 +221,33 @@ export const connectMatch = (registry: AtomRegistry.AtomRegistry, source: MatchS
 				return
 			}
 			if (registry.get(hintsAtom).includes(point)) {
+				cue("select", point, path.length)
 				return setPath([...path, point])
 			}
-			if (path.length !== 1) {
+			// Nothing is lifted, so there is no stone to shake.
+			if (path.length === 0) {
 				return
 			}
-			if (point === path[0]) {
-				return setPath([])
+			if (path.length === 1) {
+				if (point === path[0]) {
+					return setPath([])
+				}
+				// Another stone that can move replaces the lone start point.
+				if (registry.get(turnsAtom).some((turn) => turn.path[0] === point)) {
+					cue("select", point)
+					return setPath([point])
+				}
 			}
-			// Another stone that can move replaces the lone start point.
-			if (registry.get(turnsAtom).some((turn) => turn.path[0] === point)) {
-				setPath([point])
-			}
+			cue("invalid", path.at(-1))
 		},
 		undo: () => {
 			if (registry.get(canUndoAtom)) {
-				setPath(registry.get(localAtom).path.slice(0, -1))
+				const path = registry.get(localAtom).path.slice(0, -1)
+				// Dropping the start point puts the stone down, which is silent. A landing point plays Select one lower.
+				if (path.length > 0) {
+					cue("select", path.at(-1), path.length - 1)
+				}
+				setPath(path)
 			}
 		},
 		play: () => {
