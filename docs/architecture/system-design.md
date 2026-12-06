@@ -695,6 +695,7 @@ The turn clock keeps running while a player is away. The match ends at whichever
 
 -> the second seat connects and the match goes playing
   -> start the reconnect deadline, as above, for a seat with no open socket   (it left while the match waited)
+  -> send room:snapshot to every open socket of the first seat   R: Sockets
 
 -> a seat connects with a reconnect deadline saved
   -> in one storage transaction: delete it, seq + 1
@@ -704,7 +705,9 @@ The turn clock keeps running while a player is away. The match ends at whichever
 
 `game:presence` bumps `seq` like a game action, so the client checks it the same way as a turn: a gap sends `room:sync`. The new socket gets no presence, because its snapshot already holds the new `seq` and `connected` for both seats. The snapshot has no reconnect deadline, so a client that connects while the other player is away shows "away" without a countdown.
 
-On every connect, the Room sends one `room:snapshot` with the full match. It does not replay the messages the client missed. A snapshot is under 2 KB, and it is always correct, however many messages the client missed. Replay needs the client and the Room to agree on what was missed, which is one more thing that can go wrong. The `moves` table is still kept, for history and future replays.
+The first seat to connect holds a snapshot with the status `waiting`, and the client lets a player move only in `playing`. Nothing else tells that seat the match began, because the second seat's connect is not a turn and bumps no `seq`. So the second seat's connect sends the first seat a fresh snapshot too. Without it a player who connected first cannot move until their tab sends `room:sync`, and when that player is first to move, neither player can move.
+
+On every connect, the Room sends the connecting socket one `room:snapshot` with the full match. It does not replay the messages the client missed. A snapshot is under 2 KB, and it is always correct, however many messages the client missed. Replay needs the client and the Room to agree on what was missed, which is one more thing that can go wrong. The `moves` table is still kept, for history and future replays.
 
 The client applies a `game:turn_played` only when its `seq` is exactly one more than the last `seq` it holds. Otherwise the client sends `room:sync` and waits for a snapshot.
 

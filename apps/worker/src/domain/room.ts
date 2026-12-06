@@ -203,8 +203,9 @@ const sendSnapshot = Effect.fn("room.sendSnapshot")(
 )
 
 /**
- * The socket upgrade, forwarded by the Worker with `x-user-id`. A player gets a snapshot. A second socket for a seat
- * replaces the first, which closes with 4001. A user with no seat gets a socket that closes with 4003.
+ * The socket upgrade, forwarded by the Worker with `x-user-id`. A player gets a snapshot, and when this connect starts the
+ * match the other seat gets a new one. A second socket for a seat replaces the first, which closes with 4001. A user
+ * with no seat gets a socket that closes with 4003.
  */
 const connect = Effect.fn("room.connect")(
 	function* (memory: RoomMemory) {
@@ -243,6 +244,12 @@ const connect = Effect.fn("room.connect")(
 			}
 		}
 		yield* rearm()
+		if (started) {
+			// The first seat holds a `waiting` snapshot, and its client moves only in `playing`: nothing else says the match began.
+			yield* Effect.forEach(yield* sockets.bySeat(other(seat.value)), (socket) =>
+				sendSnapshot(memory, socket, other(seat.value)),
+			)
+		}
 		// Only the other seat is told: this socket gets the snapshot, which holds the new `seq`.
 		if (Option.isSome(back)) {
 			yield* sendToSeat(

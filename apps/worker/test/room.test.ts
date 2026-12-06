@@ -35,7 +35,9 @@ describe("a player connects", () => {
 
 		expect(a.ws.closed).toBeNull()
 		const [viewA] = snapshots(a)
-		expect(snapshots(a)).toHaveLength(1)
+		// The second seat's connect starts the match, so the first seat gets a `playing` snapshot too.
+		expect(snapshots(a)).toHaveLength(2)
+		expect(snapshots(a)[1]).toMatchObject({ you: "A", status: "playing" })
 		expect(viewA).toMatchObject({
 			you: "A",
 			roomId,
@@ -167,7 +169,7 @@ describe("close codes", () => {
 				server.error.make({ tag: "ParseError", message: "Not a valid room message" }),
 			),
 		)
-		expect(snapshots(a)).toHaveLength(1)
+		expect(snapshots(a)).toHaveLength(2)
 		expect(messages(b).map((m) => m._tag)).toEqual(["room:snapshot"])
 		expect(a.ws.closed).toBeNull()
 	})
@@ -220,9 +222,9 @@ describe("messages", () => {
 		const b = await room.connect(budi)
 		await h.clock.advance(2000)
 		await room.send(a, client["room:sync"].make({}))
-		expect(snapshots(a)).toHaveLength(2)
+		expect(snapshots(a)).toHaveLength(3)
 		expect(snapshots(b)).toHaveLength(1)
-		expect(snapshots(a)[1]).toMatchObject({ you: "A", status: "playing", serverNow: h.clock.now })
+		expect(snapshots(a)[2]).toMatchObject({ you: "A", status: "playing", serverNow: h.clock.now })
 		expect(a.ws.closed).toBeNull()
 	})
 
