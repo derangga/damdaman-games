@@ -88,29 +88,31 @@ export const App = () => {
 	const route = useAtomValue(routeAtom)
 	const navigate = useNavigate()
 	// Read once: Landing removes `signin_error` from the URL after it shows the message.
-	const first = useRef({ route, search: window.location.search, path: window.location.pathname })
-	// A signed-in player on the landing page goes to the lobby. The page shows at once, so a slow answer never blanks it.
+	const firstSearch = useRef(window.location.search)
+	// A signed-in player on the landing page goes to the lobby, however they got there. The page shows at once, so a slow answer never blanks it.
 	useEffect(() => {
-		if (first.current.route !== "landing") {
+		if (route !== "landing") {
+			// Only the first load can carry a sign-in error. Later visits to the landing page have none.
+			firstSearch.current = ""
 			return
 		}
+		// Set by the cleanup when the player moves on while we wait.
+		let stale = false
 		void fetchMe()
 			.catch(() => null)
 			.then((me) => {
-				// The player may have moved on while we waited. An invite link (`/i/...`) shows the landing page too.
-				if (window.location.pathname !== first.current.path) {
+				if (stale) {
 					return
 				}
-				const to = landingRedirect({
-					route: first.current.route,
-					search: first.current.search,
-					signedIn: me !== null,
-				})
+				const to = landingRedirect({ route, search: firstSearch.current, signedIn: me !== null })
 				if (to) {
 					navigate(to, { replace: true })
 				}
 			})
-	}, [navigate])
+		return () => {
+			stale = true
+		}
+	}, [route, navigate])
 
 	// The match screen fills the page and has its own way out.
 	if (route === "match") {

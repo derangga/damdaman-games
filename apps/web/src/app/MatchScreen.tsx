@@ -81,7 +81,7 @@ const Skeleton = ({ notice }: { notice: string | null }) => (
 	<div className="match" aria-busy="true" aria-label="Loading the match">
 		{notice && (
 			<p role="status" style={{ gridArea: "head" }}>
-				{notice} <Link to="landing">‹ Leave</Link>
+				{notice} <Link to="lobby">‹ Leave</Link>
 			</p>
 		)}
 		<div className="card-slot" data-slot="top">
@@ -119,7 +119,7 @@ export const MatchScreen = () => {
 	return room === "bad" ? (
 		<main>
 			<p role="alert">That is not a match link.</p>
-			<Link to="landing">‹ Leave</Link>
+			<Link to="lobby">‹ Leave</Link>
 		</main>
 	) : (
 		<Match room={room} onMoved={onMoved} />
@@ -254,7 +254,7 @@ const Match = ({ room, onMoved }: { room: RoomId | null; onMoved: (roomId: RoomI
 	return (
 		<div className="match" data-ended={ended}>
 			<header className="match-head">
-				<Link to="landing">‹ Leave</Link>
+				<Link to="lobby">‹ Leave</Link>
 				<div>
 					<h1>Klasik · {view.setup.rules.mode} stones</h1>
 					<p>{room ? "Online" : "Two players, one screen"} · 30 s a turn</p>

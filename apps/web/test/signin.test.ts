@@ -47,6 +47,10 @@ describe("landing redirect", () => {
 		expect(landingRedirect({ route: "landing", signedIn: true, search: "?x=1" })).toBe("lobby")
 	})
 
+	test("a signed-in player who navigates to the landing page later (no sign-in error in the URL) goes to the lobby", () => {
+		expect(landingRedirect({ route: "landing", signedIn: true, search: "" })).toBe("lobby")
+	})
+
 	test("a signed-in player with a sign-in error stays to read it", () => {
 		for (const search of ["?signin_error=denied", "?signin_error=nope", "?signin_error="]) {
 			expect(landingRedirect({ route: "landing", signedIn: true, search })).toBeNull()
