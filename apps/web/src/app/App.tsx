@@ -6,16 +6,16 @@ import { acceptingAtom } from "./accepting"
 import { Alert } from "./Alert"
 import { History } from "./History"
 import { Landing } from "./Landing"
-import { Link } from "./Link"
 import { Lobby } from "./Lobby"
 import { MatchScreen } from "./MatchScreen"
 import { noticeMessage, setupLabel } from "./lobby-messages"
 import { landingRedirect } from "./redirect"
 import { lastRoomAtom, useOpenMatch } from "./room"
-import { routeAtom, routes, screens, useNavigate, useRouteSync } from "./router"
+import { routeAtom, screens, useNavigate, useRouteSync } from "./router"
 import type { Route } from "./router"
 import { Settings } from "./Settings"
 import { Setup } from "./Setup"
+import { Shell } from "./Shell"
 
 // Screens still empty render their title until their phase builds them.
 const Screen = ({ route }: { route: Route }) => {
@@ -122,16 +122,9 @@ export const App = () => {
 		return <Landing />
 	}
 	return (
-		<main>
-			<nav>
-				{routes.map((to) => (
-					<Link key={to} to={to}>
-						{screens[to].title}
-					</Link>
-				))}
-			</nav>
+		<Shell route={route}>
 			{lobbyRoutes.has(route) && <LobbyWatcher />}
 			<Screen route={route} />
-		</main>
+		</Shell>
 	)
 }

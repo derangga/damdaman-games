@@ -12,7 +12,6 @@ import { Alert } from "./Alert"
 import { DevPanel } from "./DevMatch"
 import { Avatar } from "./Avatar"
 import { InviteCard, InviteLinkCard } from "./InviteCards"
-import { Link } from "./Link"
 import { can, connectionMessage, openMessage } from "./lobby-messages"
 import { lastRoomAtom, useOpenMatch } from "./room"
 import { useNavigate } from "./router"
@@ -155,10 +154,6 @@ export const Lobby = () => {
 				onReturn={openMatch}
 				onPlay={() => navigate("setup")}
 			/>
-
-			<nav aria-label="More">
-				<Link to="history">Match history</Link>
-			</nav>
 
 			{import.meta.env.DEV && <DevPanel />}
 		</div>

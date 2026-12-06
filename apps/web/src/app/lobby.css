@@ -218,6 +218,10 @@
 	.lobby-name {
 		font-size: var(--text-3xl);
 	}
+	/* The shell's header shows the player. */
+	.lobby-header .lobby-avatar {
+		display: none;
+	}
 }
 
 /* Read by screen readers only. */

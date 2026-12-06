@@ -2,7 +2,17 @@ import type { MouseEvent, ReactNode } from "react"
 import { screens, useNavigate } from "./router"
 import type { Route } from "./router"
 
-export const Link = ({ to, children }: { to: Route; children: ReactNode }) => {
+export const Link = ({
+	to,
+	className,
+	current = false,
+	children,
+}: {
+	to: Route
+	className?: string
+	current?: boolean
+	children: ReactNode
+}) => {
 	const navigate = useNavigate()
 	const onClick = (event: MouseEvent<HTMLAnchorElement>) => {
 		// Let the browser handle new-tab clicks and other modified clicks.
@@ -16,7 +26,12 @@ export const Link = ({ to, children }: { to: Route; children: ReactNode }) => {
 		navigate(to)
 	}
 	return (
-		<a href={screens[to].path} onClick={onClick}>
+		<a
+			href={screens[to].path}
+			className={className}
+			aria-current={current ? "page" : undefined}
+			onClick={onClick}
+		>
 			{children}
 		</a>
 	)

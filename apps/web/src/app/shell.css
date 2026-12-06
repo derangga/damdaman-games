@@ -1,0 +1,90 @@
+/* App shell, from docs/design/screens/Lobby.dc.html (tab bar) and Lobby-desktop.dc.html (header). */
+.shell {
+	display: flex;
+	flex-direction: column;
+	min-height: 100dvh;
+}
+.shell-main {
+	flex: 1;
+}
+.shell-header {
+	display: none;
+}
+
+/* Phone: the bar stays at the foot of the screen. Rules start with a class so they beat the bare `nav` rules in tokens.css. */
+.shell-tabs {
+	position: sticky;
+	bottom: 0;
+	flex-wrap: nowrap;
+	gap: 6px;
+	margin: 0 var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom));
+	padding: 6px;
+	border-radius: var(--radius-xl);
+	background: var(--color-sky-deep);
+}
+.shell-tabs .shell-tab {
+	flex: 1;
+	flex-direction: column;
+	justify-content: center;
+	gap: 2px;
+	height: 52px;
+	padding: 0;
+	border-radius: var(--radius-md);
+	font-size: var(--text-xs);
+}
+.shell-tab {
+	box-sizing: border-box;
+	font-weight: 600;
+	text-decoration: none;
+}
+a.shell-tab[aria-current="page"],
+a.shell-tab[aria-current="page"]:hover {
+	background: var(--color-paper);
+	color: var(--color-navy);
+}
+
+@media (min-width: 900px) {
+	.shell-tabs {
+		display: none;
+	}
+	.shell-header {
+		display: flex;
+		align-items: center;
+		gap: var(--space-6);
+		box-sizing: border-box;
+		height: 72px;
+		padding: 0 var(--space-7);
+		background: var(--color-sky-deep);
+	}
+	.shell-header .shell-wordmark {
+		min-height: 44px;
+		padding: 0;
+		font-size: 26px;
+		font-weight: 700;
+		text-decoration: none;
+	}
+	.shell-links {
+		gap: 6px;
+		padding: 0;
+	}
+	.shell-links .shell-tab {
+		flex-direction: row;
+		gap: var(--space-2);
+		height: 44px;
+		padding: 0 var(--space-4);
+		border-radius: 14px;
+		font-size: 17px;
+	}
+	.shell-user {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		margin-left: auto;
+		font-size: 17px;
+		font-weight: 600;
+	}
+	.shell-user .avatar {
+		width: 40px;
+		height: 40px;
+	}
+}
