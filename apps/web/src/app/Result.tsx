@@ -9,6 +9,7 @@ import type { Over, Rematch } from "../match/store"
 import type { Connection, MatchResult, MatchView } from "../match/types"
 import { Button } from "../ui/Button"
 import { TimerRing } from "../ui/TimerRing"
+import { matchLine } from "./result-line"
 import "./result.css"
 
 /** The result shown by the headline: what the player reads first, then the reason in plain words. */
@@ -191,44 +192,49 @@ export const Result = ({
 				{cheer && <p className="result-cheer">{cheer}</p>}
 				{reason && <p className="result-reason">{reason}</p>}
 			</header>
-			<section className="result-card" role="table" aria-label="The match in numbers">
-				<div className="result-row result-names" role="row">
-					<span aria-hidden="true" />
-					<span role="columnheader">
-						<StoneIcon seat={you} />
-						You
-					</span>
-					<span role="columnheader">
-						<StoneIcon seat={opponent} />
-						{view.seats[opponent].name}
-					</span>
+			<div className="result-body">
+				<section className="result-card" role="table" aria-label="The match in numbers">
+					<div className="result-row result-names" role="row">
+						<span aria-hidden="true" />
+						<span role="columnheader">
+							<StoneIcon seat={you} />
+							You
+						</span>
+						<span role="columnheader">
+							<StoneIcon seat={opponent} />
+							{view.seats[opponent].name}
+						</span>
+					</div>
+					<Stat
+						label="Stones captured"
+						you={capturedBy(view.game, you)}
+						opponent={capturedBy(view.game, opponent)}
+					/>
+					<Stat
+						label="Stones left"
+						you={stonesLeft(view.game, you)}
+						opponent={stonesLeft(view.game, opponent)}
+					/>
+				</section>
+				<p className="result-line">{matchLine(view)}</p>
+				<div className="result-actions">
+					<p className="result-zone" role="status">
+						{(status.kind === "open" || status.kind === "waiting") && (
+							<TimerRing {...status.ring} />
+						)}
+						{zoneText(status, view.seats[opponent].name)}
+					</p>
+					{/* Rematch comes first in the DOM, so a phone stacks it on top. A desktop row reverses it. */}
+					<div className="result-buttons">
+						<Button.Rematch disabled={!canPress} onClick={onRematch}>
+							Rematch
+						</Button.Rematch>
+						{/* Once both seats are ready the Room ignores a leave, so a player who left would only be moved without the screen. */}
+						<Button.Paper disabled={!canLeave(status)} onClick={onLeave}>
+							Back to lobby
+						</Button.Paper>
+					</div>
 				</div>
-				<Stat
-					label="Stones captured"
-					you={capturedBy(view.game, you)}
-					opponent={capturedBy(view.game, opponent)}
-				/>
-				<Stat
-					label="Stones left"
-					you={stonesLeft(view.game, you)}
-					opponent={stonesLeft(view.game, opponent)}
-				/>
-			</section>
-			<p className="result-line">
-				Klasik · {view.setup.rules.mode} stones · {view.game.ply} moves
-			</p>
-			<div className="result-actions">
-				<p className="result-zone" role="status">
-					{(status.kind === "open" || status.kind === "waiting") && <TimerRing {...status.ring} />}
-					{zoneText(status, view.seats[opponent].name)}
-				</p>
-				<Button.Rematch disabled={!canPress} onClick={onRematch}>
-					Rematch
-				</Button.Rematch>
-				{/* Once both seats are ready the Room ignores a leave, so a player who left would only be moved without the screen. */}
-				<Button.Paper disabled={!canLeave(status)} onClick={onLeave}>
-					Back to lobby
-				</Button.Paper>
 			</div>
 		</main>
 	)

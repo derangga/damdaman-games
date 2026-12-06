@@ -1,4 +1,4 @@
-/* The result screen of an online match. Phone first, from Result.dc.html. Desktop: the same column, centred. */
+/* The result screen of an online match. Phone first, from Result.dc.html. From 900px, two columns as in Result-desktop.dc.html. */
 .result {
 	box-sizing: border-box;
 	min-height: 100dvh;
@@ -7,6 +7,12 @@
 	padding: max(12px, env(safe-area-inset-top, 0px)) var(--space-4)
 		max(16px, env(safe-area-inset-bottom, 0px));
 	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+}
+.result-body {
+	display: flex;
+	flex: 1;
 	flex-direction: column;
 	gap: var(--space-3);
 }
@@ -83,6 +89,11 @@
 	flex-direction: column;
 	gap: 10px;
 	margin-top: auto;
+}
+.result-buttons {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
 }
 .result-zone {
 	display: flex;
@@ -176,5 +187,52 @@
 	.crown,
 	.king {
 		animation: none;
+	}
+}
+
+@media (min-width: 900px) {
+	.result {
+		max-width: 1100px;
+		padding: var(--space-6) var(--space-7);
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+		align-items: center;
+		gap: 48px;
+	}
+	.result-head {
+		align-items: flex-start;
+		padding-top: 0;
+		text-align: left;
+	}
+	.result-head h1 {
+		font-size: 88px;
+	}
+	.celebration {
+		width: 270px;
+		height: 255px;
+	}
+	.result-body {
+		flex: none;
+		gap: var(--space-4);
+	}
+	.result-line {
+		text-align: left;
+	}
+	.result-actions {
+		margin-top: 0;
+	}
+	.result-zone {
+		justify-content: flex-start;
+		text-align: left;
+	}
+	.result-buttons {
+		flex-direction: row-reverse;
+	}
+	.result-buttons > .gb {
+		flex: 1;
+		height: 64px;
+	}
+	.result-buttons > .gb:first-child {
+		flex: 1.2;
 	}
 }
