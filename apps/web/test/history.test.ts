@@ -1,7 +1,13 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test"
 import type { HistoryEntry, RoomId, UserId } from "@damdaman/protocol"
 import { fetchHistory } from "../src/history/api"
-import { opponentLabel, whenLabel } from "../src/history/format"
+import {
+	detailLabel,
+	opponentLabel,
+	opponentName,
+	rulesLabel,
+	whenLabel,
+} from "../src/history/format"
 import { phaseOf } from "../src/history/phase"
 
 const entry = (n: number, overrides: Partial<HistoryEntry> = {}): HistoryEntry => ({
@@ -41,6 +47,15 @@ describe("the history screen", () => {
 	test("a deleted opponent shows by name", () => {
 		expect(opponentLabel(entry(0))).toBe("vs Sekar")
 		expect(opponentLabel(entry(1, { opponent: null }))).toBe("vs Deleted player")
+		expect(opponentName(entry(0))).toBe("Sekar")
+		expect(opponentName(entry(1, { opponent: null }))).toBe("Deleted player")
+	})
+
+	test("the rules label is the table cell, and the phone detail adds when it ended", () => {
+		const now = new Date(2026, 11, 6, 15, 0).getTime()
+		const e = entry(0, { endedAt: new Date(2026, 11, 6, 14, 20).getTime() })
+		expect(rulesLabel(e)).toBe("Klasik · 16 stones")
+		expect(detailLabel(e, now)).toBe("Klasik · 16 stones · Today, 14:20")
 	})
 })
 

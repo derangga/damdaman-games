@@ -1,4 +1,4 @@
-/* The history screen, from docs/design/screens/History.dc.html. The win/loss/draw totals and the filters are left out: they need counts over every match, not one page. */
+/* The history screen, from docs/design/screens/History.dc.html and History-desktop.dc.html. The win/loss/draw totals and the filters are left out: they need counts over every match, not one page (#68). So are the Replay link and the row chevron: no replay feature exists. */
 .history {
 	box-sizing: border-box;
 	display: flex;
@@ -10,6 +10,11 @@
 	padding: var(--space-3) var(--space-4) var(--space-5);
 }
 .history h1 {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	height: 48px;
+	margin: 0;
 	padding: 0;
 	font-size: var(--text-xl);
 	font-weight: 700;
@@ -35,7 +40,9 @@
 	align-items: center;
 	justify-content: center;
 	box-sizing: border-box;
-	width: 84px;
+	gap: var(--space-1);
+	min-width: 72px;
+	padding-inline: var(--space-2);
 	height: 36px;
 	border-radius: var(--radius-sm);
 	background: var(--color-slate);
@@ -87,4 +94,58 @@
 	color: var(--color-text);
 	font-size: 17px;
 	font-weight: 700;
+}
+/* The table replaces the rows from 900px up. */
+.history-panel {
+	display: none;
+}
+.history-table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: var(--text-lg);
+}
+.history-table th {
+	padding: var(--space-2) var(--space-3);
+	text-align: left;
+	font-size: 15px;
+	font-weight: 600;
+	color: var(--color-text-muted);
+}
+.history-table td {
+	padding: 10px var(--space-3);
+	color: var(--color-text-muted);
+	font-variant-numeric: tabular-nums;
+}
+.history-who {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	color: var(--color-text);
+	font-weight: 600;
+}
+.history-table .avatar {
+	width: 32px;
+	height: 32px;
+	font-size: 12px;
+}
+@media (min-width: 900px) {
+	.history {
+		max-width: 1200px;
+		padding: var(--space-7) var(--space-7) var(--space-7);
+	}
+	.history h1 {
+		justify-content: flex-start;
+		height: auto;
+		font-size: var(--text-3xl);
+	}
+	.history-list {
+		display: none;
+	}
+	.history-panel {
+		display: block;
+		overflow-x: auto;
+		padding: var(--space-3) var(--space-2);
+		border-radius: var(--radius-xl);
+		background: var(--color-sky-card);
+	}
 }

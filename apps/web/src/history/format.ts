@@ -14,9 +14,12 @@ export const OUTCOME_LABELS: Record<HistoryEntry["outcome"], string> = {
 	aborted: "Aborted",
 }
 
+/** The opponent's name, or "Deleted player" when the account is gone. */
+export const opponentName = (entry: HistoryEntry): string =>
+	entry.opponent?.name ?? "Deleted player"
+
 /** "vs Sekar W.", or "vs Deleted player" when the opponent's account is gone. */
-export const opponentLabel = (entry: HistoryEntry): string =>
-	`vs ${entry.opponent?.name ?? "Deleted player"}`
+export const opponentLabel = (entry: HistoryEntry): string => `vs ${opponentName(entry)}`
 
 /** "Today, 14:20", "Yesterday", or "3 Dec", in the player's time zone. `now` is passed in so a test can fix it. */
 export const whenLabel = (endedAt: number, now: number): string => {
@@ -34,6 +37,10 @@ export const whenLabel = (endedAt: number, now: number): string => {
 	return ended.toLocaleDateString("en-GB", { day: "numeric", month: "short" })
 }
 
+/** "Klasik · 16 stones". */
+export const rulesLabel = (entry: HistoryEntry): string =>
+	`${PRESET_NAMES[entry.preset]} · ${entry.mode} stones`
+
 /** "Klasik · 16 stones · Today, 14:20". */
 export const detailLabel = (entry: HistoryEntry, now: number): string =>
-	`${PRESET_NAMES[entry.preset]} · ${entry.mode} stones · ${whenLabel(entry.endedAt, now)}`
+	`${rulesLabel(entry)} · ${whenLabel(entry.endedAt, now)}`
