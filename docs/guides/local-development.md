@@ -116,7 +116,7 @@ The Worker limits the sign-in routes to 10 requests in 60 seconds for each clien
 
 ## Play a match with two players
 
-Each player needs their own session cookie, so use two separate browser sessions. The Matchmaker comes in Phase 4, so until then a dev match starts from the dev panel on the lobby page (`DEV_AUTH=true` and `bun run dev`). A signed-in player who opens the landing page goes straight to the lobby, so the panel is not on the landing page:
+Each player needs their own session cookie, so use two separate browser sessions. To queue for a match, sign in as two players and send `queue:join` on both lobby sockets with the same mode and preset: both get `match:found` with the same room. To start a match by hand instead, use the dev panel on the lobby page (`DEV_AUTH=true` and `bun run dev`). A signed-in player who opens the landing page goes straight to the lobby, so the panel is not on the landing page:
 
 1. Open `http://localhost:5173` in a normal window and sign in as `alice` with the dev sign-in form. The app goes to the lobby, and the panel shows alice's user id with a Copy button.
 2. Open the same address in a private window, or in a second browser profile, and sign in as `budi` the same way. Copy budi's user id from budi's lobby.

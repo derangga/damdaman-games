@@ -1,14 +1,15 @@
 import { RoomId, UserId } from "@damdaman/protocol"
 import type { MatchSetup, Seat } from "@damdaman/protocol"
 import { Context, Schema } from "effect"
+import { MmKey } from "../domain/matchmaker-key.ts"
 import type { Effect } from "effect"
 import type * as HttpServerRequest from "effect/http/HttpServerRequest"
 import type * as HttpServerResponse from "effect/http/HttpServerResponse"
 import type { Seats } from "./room-storage.ts"
 
-/** A call to a Durable Object failed: the platform raised an error, or the object did not answer. `target` is the room or user called. */
+/** A call to a Durable Object failed: the platform raised an error, or the object did not answer. `target` is the room, user or Matchmaker called. */
 export class RpcFailed extends Schema.TaggedError<RpcFailed>()("RpcFailed", {
-	target: Schema.Union([RoomId, UserId]),
+	target: Schema.Union([RoomId, UserId, MmKey]),
 	message: Schema.String,
 }) {}
 

@@ -1,8 +1,11 @@
 import { ClientMsg } from "@damdaman/protocol"
-import type { RoomId, UserId } from "@damdaman/protocol"
+import type { PlayerCard, RoomId, UserId } from "@damdaman/protocol"
 import { Effect, Layer, Schema } from "effect"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import { layerUser, UserMethods } from "../src/domain/user.ts"
+import { mmKey } from "../src/domain/matchmaker-key.ts"
+import type { MmKey } from "../src/domain/matchmaker-key.ts"
+import { MatchmakerNs } from "../src/services/matchmaker-ns.ts"
 import type { Profile } from "../src/services/profiles.ts"
 import { RpcFailed } from "../src/services/room-ns.ts"
 import { UserNs } from "../src/services/user-ns.ts"
@@ -26,6 +29,9 @@ export const memoryKv = (
 	}
 }
 
+/** The Matchmaker the tests queue on unless they say otherwise. */
+export const klasik16 = mmKey({ mode: 16, preset: "klasik" })
+
 const encodeClient = Schema.encodeSync(Schema.fromJsonString(ClientMsg))
 
 /**
@@ -37,6 +43,8 @@ export const userHarness = (
 		userId?: UserId
 		seed?: Iterable<readonly [string, StoredValue]>
 		profiles?: Readonly<Record<string, Profile>>
+		/** What the object calls to join and leave a queue. The default records the calls and answers. */
+		matchmaker?: Layer.Layer<MatchmakerNs>
 	} = {},
 ) => {
 	const userId = options.userId ?? alice
@@ -44,7 +52,12 @@ export const userHarness = (
 	const sockets = fakeSockets()
 	const profiles = memoryProfiles(options.profiles ?? {})
 	const clock = testClock(1_700_000_000_000)
-	const services = Layer.mergeAll(layerKv(kv), sockets.layer, profiles.layer)
+	const services = Layer.mergeAll(
+		layerKv(kv),
+		sockets.layer,
+		profiles.layer,
+		options.matchmaker ?? fakeMatchmakerNs().layer,
+	)
 	const run = <A, E>(effect: Effect.Effect<A, E>) => clock.runtime.runPromise(effect)
 	const runExit = <A, E>(effect: Effect.Effect<A, E>) => clock.runtime.runPromiseExit(effect)
 	const build = async () => {
@@ -58,8 +71,9 @@ export const userHarness = (
 				await run(user.fetch)
 				return sockets.all[before] as FakeSocket
 			},
-			claim: (roomId: RoomId) => run(user.claim(roomId)),
-			claimExit: (roomId: RoomId) => runExit(user.claim(roomId)),
+			claim: (roomId: RoomId, key: MmKey = klasik16) => run(user.claim(roomId, key)),
+			claimExit: (roomId: RoomId, key: MmKey = klasik16) => runExit(user.claim(roomId, key)),
+			unclaim: (roomId: RoomId) => run(user.unclaim(roomId)),
 			notifyMatch: (...args: Parameters<typeof user.notifyMatch>) => run(user.notifyMatch(...args)),
 			moveRoom: (oldId: RoomId, newId: RoomId) => run(user.moveRoom(oldId, newId)),
 			release: (roomId: RoomId) => run(user.release(roomId)),
@@ -75,6 +89,34 @@ export const userHarness = (
 		}
 	}
 	return { userId, kv, sockets, profiles, clock, build }
+}
+
+/** The card a user shows to an opponent in these tests. */
+export const cardOf = (userId: UserId): PlayerCard => ({
+	userId,
+	name: `Player ${userId.slice(3, 5)}`,
+	avatarUrl: null,
+	connected: true,
+})
+
+/**
+ * `MatchmakerNs` that records each call and answers. The first `failFirst` calls of either kind fail with `RpcFailed`.
+ */
+export const fakeMatchmakerNs = (options: { failFirst?: number } = {}) => {
+	let failures = options.failFirst ?? 0
+	const calls: Array<{ method: string; key: MmKey; userId: UserId }> = []
+	const attempt = (method: string, key: MmKey, userId: UserId) =>
+		Effect.suspend(() => {
+			calls.push({ method, key, userId })
+			return failures-- > 0
+				? Effect.fail(new RpcFailed({ target: key, message: "the Matchmaker did not answer" }))
+				: Effect.void
+		})
+	const layer = Layer.succeed(MatchmakerNs, {
+		join: (key, userId) => attempt("join", key, userId),
+		leave: (key, userId) => attempt("leave", key, userId),
+	})
+	return { calls, layer }
 }
 
 /**
@@ -99,7 +141,9 @@ export const fakeUserNs = (options: { failFirst?: number } = {}) => {
 				headers.push({ ...request.headers })
 				return attempt("fetch", userId).pipe(Effect.as(HttpServerResponse.text("user")))
 			}),
-		claim: (userId, roomId) => attempt("claim", userId, [roomId]),
+		claim: (userId, roomId, key) =>
+			attempt("claim", userId, [roomId, key]).pipe(Effect.as(cardOf(userId))),
+		unclaim: (userId, roomId) => attempt("unclaim", userId, [roomId]),
 		notifyMatch: (userId, roomId, opponent) => attempt("notifyMatch", userId, [roomId, opponent]),
 		moveRoom: (userId, oldId, newId) => attempt("moveRoom", userId, [oldId, newId]),
 		release: (userId, roomId) => attempt("release", userId, [roomId]),

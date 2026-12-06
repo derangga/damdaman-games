@@ -3,6 +3,7 @@ import { ClientMsg, ServerMsg } from "@damdaman/protocol"
 import type { InviteId, PlayerCard, RoomId } from "@damdaman/protocol"
 import { Cause, Exit, Option } from "effect"
 import { BAD_MESSAGE_WINDOW_MS, MAX_BAD_MESSAGES } from "../src/domain/room.ts"
+import { mmKey } from "../src/domain/matchmaker-key.ts"
 import { StatusConflict } from "../src/domain/user-status.ts"
 import type { InternalStatus } from "../src/domain/user-status.ts"
 import { alice, budi, messages, roomId, setup } from "./room-fakes.ts"
@@ -16,8 +17,14 @@ const otherRoom = `rm_${"b".repeat(26)}` as RoomId
 const inviteId = `iv_${"a".repeat(26)}` as InviteId
 const budiCard: PlayerCard = { userId: budi, name: "Budi", avatarUrl: null, connected: true }
 
-const status = (value: InternalStatus, extra: { roomId?: RoomId } = {}) =>
-	["status", { status: value, ...extra }] as const
+const queue = { mode: 16 as const, preset: "klasik" }
+/** The test clock's start: what `claimedAt` holds after a claim at the beginning. */
+const claimedAt = 1_700_000_000_000
+
+const status = (
+	value: InternalStatus,
+	extra: { roomId?: RoomId; opponent?: PlayerCard; queue?: { mode: 10 | 16; preset: string } } = {},
+) => ["status", { status: value, ...extra }] as const
 
 const started = async (seed: ReadonlyArray<readonly [string, StoredValue]> = []) => {
 	const h = userHarness({ seed, profiles: { [alice]: { name: "Alice", avatarUrl: null } } })
@@ -74,8 +81,23 @@ describe("the lobby socket", () => {
 		expect(h.sockets.all.every((s) => s.ws.closed === null)).toBe(true)
 	})
 
+	test("resends match:found to a tab that opens after the match was announced", async () => {
+		const { user } = await started([status("in_match", { roomId, opponent: budiCard })])
+		expect(messages(await user.connect())).toEqual([
+			server["lobby:status"].make({ status: "in_match", invitesIn: [], inviteOut: null }),
+			server["match:found"].make({ roomId, opponent: budiCard }),
+		])
+	})
+
+	test("sends no match:found for an in_match user who was not told yet, or for any other status", async () => {
+		const unannounced = await started([status("in_match", { roomId })])
+		expect(kinds(await unannounced.user.connect())).toEqual(["lobby:status"])
+		const queued = await started([status("queued", { queue })])
+		expect(kinds(await queued.user.connect())).toEqual(["lobby:status"])
+	})
+
 	test("a wake from hibernation reads the status from storage", async () => {
-		const { h, user } = await started([status("queued")])
+		const { h, user } = await started([status("queued", { queue })])
 		await user.claim(roomId)
 		const woken = await h.build()
 		expect(messages(await woken.connect())).toMatchObject([{ status: "in_match" }])
@@ -83,14 +105,50 @@ describe("the lobby socket", () => {
 })
 
 describe("claim", () => {
-	test("queued to in_match, with the room saved", async () => {
-		const { h, user } = await started([status("queued")])
+	test("answers with the user's own card from the stored profile", async () => {
+		const { user } = await started([status("queued", { queue })])
+		expect(await user.claim(roomId)).toEqual({
+			userId: alice,
+			name: "Alice",
+			avatarUrl: null,
+			connected: true,
+		})
+	})
+
+	test("keeps the queue so that unclaim can restore it", async () => {
+		const { h, user } = await started([status("queued", { queue })])
 		await user.claim(roomId)
-		expect(h.kv.map.get("status")).toEqual({ status: "in_match", roomId })
+		expect(h.kv.map.get("status")).toEqual({ status: "in_match", roomId, queue, claimedAt })
+	})
+
+	test("queued on another Matchmaker, or on none, is StatusConflict, and nothing is written", async () => {
+		const { h, user } = await started([status("queued", { queue })])
+		const other = mmKey({ mode: 16, preset: "wajib-makan" })
+		expect(failure(await user.claimExit(roomId, other))).toEqual(
+			Option.some(new StatusConflict({ current: "queued", wanted: "in_match" })),
+		)
+		expect(h.kv.map.get("status")).toEqual({ status: "queued", queue })
+
+		const unkeyed = await started([status("queued")])
+		expect(Exit.isFailure(await unkeyed.user.claimExit(roomId))).toBe(true)
+		expect(unkeyed.h.kv.map.get("status")).toEqual({ status: "queued" })
+	})
+
+	test("a D1 failure for a user with no stored profile fails the call and changes nothing", async () => {
+		const h = userHarness({ profiles: {}, seed: [status("queued", { queue })] })
+		const user = await h.build()
+		expect(Exit.hasDies(await user.claimExit(roomId))).toBe(true)
+		expect(h.kv.map.get("status")).toEqual({ status: "queued", queue })
+	})
+
+	test("queued to in_match, with the room saved", async () => {
+		const { h, user } = await started([status("queued", { queue })])
+		await user.claim(roomId)
+		expect(h.kv.map.get("status")).toEqual({ status: "in_match", roomId, queue, claimedAt })
 	})
 
 	test("every tab gets lobby:status with in_match", async () => {
-		const { user } = await started([status("queued")])
+		const { user } = await started([status("queued", { queue })])
 		const first = await user.connect()
 		const second = await user.connect()
 		await user.claim(roomId)
@@ -102,24 +160,24 @@ describe("claim", () => {
 	})
 
 	test("a repeat for the same room gives the same answer, changes nothing and sends nothing", async () => {
-		const { h, user } = await started([status("queued")])
+		const { h, user } = await started([status("queued", { queue })])
 		const socket = await user.connect()
 		const first = await user.claimExit(roomId)
 		const sent = socket.ws.sent.length
 		const again = await user.claimExit(roomId)
 		expect(again).toEqual(first)
 		expect(Exit.isSuccess(again)).toBe(true)
-		expect(h.kv.map.get("status")).toEqual({ status: "in_match", roomId })
+		expect(h.kv.map.get("status")).toEqual({ status: "in_match", roomId, queue, claimedAt })
 		expect(socket.ws.sent).toHaveLength(sent)
 	})
 
 	test("another room while in_match is StatusConflict", async () => {
-		const { h, user } = await started([status("queued")])
+		const { h, user } = await started([status("queued", { queue })])
 		await user.claim(roomId)
 		expect(failure(await user.claimExit(otherRoom))).toEqual(
 			Option.some(new StatusConflict({ current: "in_match", wanted: "in_match" })),
 		)
-		expect(h.kv.map.get("status")).toEqual({ status: "in_match", roomId })
+		expect(h.kv.map.get("status")).toEqual({ status: "in_match", roomId, queue, claimedAt })
 	})
 
 	test("a user who left the queue refuses, and nothing is written", async () => {
@@ -140,7 +198,107 @@ describe("claim", () => {
 	}
 })
 
+describe("a claim that no notifyMatch follows", () => {
+	const staleAfter = 30_000
+
+	test("is still in_match 29 seconds later", async () => {
+		const { h, user } = await started([status("queued", { queue })])
+		await user.claim(roomId)
+		await h.clock.advance(staleAfter - 1000)
+		expect(messages(await user.connect())).toMatchObject([{ status: "in_match" }])
+		expect(h.kv.map.get("status")).toMatchObject({ status: "in_match", roomId })
+	})
+
+	test("is idle 31 seconds later, seen from a new tab, and every open tab is told", async () => {
+		const { h, user } = await started([status("queued", { queue })])
+		const open = await user.connect()
+		await user.claim(roomId)
+		await h.clock.advance(staleAfter + 1000)
+		const late = await user.connect()
+		expect(h.kv.map.get("status")).toEqual({ status: "idle" })
+		expect(messages(late)).toEqual([
+			server["lobby:status"].make({ status: "idle", invitesIn: [], inviteOut: null }),
+		])
+		expect(messages(open).at(-1)).toEqual(
+			server["lobby:status"].make({ status: "idle", invitesIn: [], inviteOut: null }),
+		)
+	})
+
+	test("a lobby message after 31 seconds finds the user idle, and so does a new claim", async () => {
+		const { h, user } = await started([status("queued", { queue })])
+		const socket = await user.connect()
+		await user.claim(roomId)
+		await h.clock.advance(staleAfter + 1000)
+		await user.send(socket, client["invite:cancel"].make({ inviteId }))
+		expect(h.kv.map.get("status")).toEqual({ status: "idle" })
+
+		const again = await started([status("queued", { queue })])
+		await again.user.claim(roomId)
+		await again.h.clock.advance(staleAfter + 1000)
+		expect(Exit.isFailure(await again.user.claimExit(otherRoom))).toBe(true)
+		expect(again.h.kv.map.get("status")).toEqual({ status: "idle" })
+	})
+
+	test("a match that notifyMatch announced never goes stale", async () => {
+		const { h, user } = await started([status("queued", { queue })])
+		await user.claim(roomId)
+		await user.notifyMatch(roomId, budiCard)
+		await h.clock.advance(10 * staleAfter)
+		expect(kinds(await user.connect())).toEqual(["lobby:status", "match:found"])
+		expect(h.kv.map.get("status")).toMatchObject({ status: "in_match", roomId })
+	})
+
+	test("an in_match user with no claim time is left alone", async () => {
+		const { h, user } = await started([status("in_match", { roomId })])
+		await h.clock.advance(10 * staleAfter)
+		await user.connect()
+		expect(h.kv.map.get("status")).toEqual({ status: "in_match", roomId })
+	})
+})
+
+describe("unclaim", () => {
+	test("in_match in that room back to queued, with the queue kept, and every tab told", async () => {
+		const { h, user } = await started([status("queued", { queue })])
+		const socket = await user.connect()
+		await user.claim(roomId)
+		await user.unclaim(roomId)
+		expect(h.kv.map.get("status")).toEqual({ status: "queued", queue })
+		expect(messages(socket).at(-1)).toEqual(
+			server["lobby:status"].make({ status: "queued", invitesIn: [], inviteOut: null }),
+		)
+	})
+
+	test("a repeat, another room, a user in no match, or a user who was told of the match changes nothing", async () => {
+		const { h, user } = await started([status("queued", { queue })])
+		await user.claim(roomId)
+		await user.unclaim(otherRoom)
+		expect(h.kv.map.get("status")).toEqual({ status: "in_match", roomId, queue, claimedAt })
+		await user.unclaim(roomId)
+		await user.unclaim(roomId)
+		expect(h.kv.map.get("status")).toEqual({ status: "queued", queue })
+
+		const idle = await started()
+		await idle.user.unclaim(roomId)
+		expect(idle.h.kv.map.has("status")).toBe(false)
+
+		const told = await started([status("in_match", { roomId, opponent: budiCard })])
+		await told.user.unclaim(roomId)
+		expect(told.h.kv.map.get("status")).toEqual({
+			status: "in_match",
+			roomId,
+			opponent: budiCard,
+		})
+	})
+})
+
 describe("notifyMatch", () => {
+	test("saves the room and the opponent with in_match", async () => {
+		const { h, user } = await started([status("in_match", { roomId })])
+		await user.notifyMatch(roomId, budiCard)
+		await user.notifyMatch(roomId, budiCard)
+		expect(h.kv.map.get("status")).toEqual({ status: "in_match", roomId, opponent: budiCard })
+	})
+
 	test("sends match:found to every tab of a user in that match", async () => {
 		const { user } = await started([status("in_match", { roomId })])
 		const first = await user.connect()
@@ -163,6 +321,7 @@ describe("notifyMatch", () => {
 		const idleSocket = await idle.user.connect()
 		await idle.user.notifyMatch(roomId, budiCard)
 		expect(kinds(idleSocket)).toEqual(["lobby:status"])
+		expect(idle.h.kv.map.has("status")).toBe(false)
 	})
 })
 
@@ -186,9 +345,9 @@ describe("moveRoom", () => {
 		await elsewhere.user.moveRoom(roomId, roomId)
 		expect(elsewhere.h.kv.map.get("status")).toEqual({ status: "in_match", roomId: otherRoom })
 
-		const queued = await started([status("queued")])
+		const queued = await started([status("queued", { queue })])
 		await queued.user.moveRoom(roomId, otherRoom)
-		expect(queued.h.kv.map.get("status")).toEqual({ status: "queued" })
+		expect(queued.h.kv.map.get("status")).toEqual({ status: "queued", queue })
 	})
 })
 
@@ -222,9 +381,9 @@ describe("release", () => {
 		expect(elsewhere.h.kv.map.get("status")).toEqual({ status: "in_match", roomId: otherRoom })
 		expect(kinds(socket)).toEqual(["lobby:status"])
 
-		const queued = await started([status("queued")])
+		const queued = await started([status("queued", { queue })])
 		await queued.user.release(roomId)
-		expect(queued.h.kv.map.get("status")).toEqual({ status: "queued" })
+		expect(queued.h.kv.map.get("status")).toEqual({ status: "queued", queue })
 	})
 
 	test("a user released after a rematch move is released from the new room only", async () => {
@@ -326,7 +485,7 @@ describe("lobby messages", () => {
 		const { user } = await started()
 		const a = await user.connect()
 		for (let i = 0; i < MAX_BAD_MESSAGES; i++) {
-			await user.send(a, client["queue:leave"].make({}))
+			await user.send(a, client["invite:cancel"].make({ inviteId }))
 		}
 		expect(messages(a).at(-1)).toEqual(
 			server.error.make({ tag: "Unhandled", message: "The lobby does not handle this message" }),

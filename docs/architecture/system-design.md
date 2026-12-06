@@ -56,10 +56,10 @@ flowchart LR
   W -- "forwards room socket" --> R
   W -- "users, sessions, history" --> D1
   U -- "join, leave" --> M
-  M -- "claim" --> U
+  M -- "claim, unclaim, notifyMatch, release" --> U
   M -- "init" --> R
   U -- "init, for invites" --> R
-  R -- "notifyMatch, release" --> U
+  R -- "release" --> U
   R -- "match summary" --> D1
 ```
 
@@ -93,6 +93,7 @@ stateDiagram-v2
   idle --> queued: join the queue
   queued --> idle: leave the queue
   queued --> in_match: Matchmaker claims the user
+  in_match --> queued: Matchmaker gives the user back
   idle --> inviting: create an invite link
   inviting --> idle: invite declined, expired, cancelled or busy
   inviting --> in_match: invite accepted
@@ -111,11 +112,13 @@ A user who is `inviting` has an invite link out. The link may still be unopened,
 
 A user who is `invited` can hold several invites. To accept one declines the rest with the reason `accepted_elsewhere`. To join the queue declines all of them with the reason `declined`.
 
+A user who is `in_match` for a room that never started goes back to `queued`. This happens when the Matchmaker claimed the user, and then the opponent's claim failed ([Join the queue](#join-the-queue)). `unclaim(roomId)` is the only way to this arrow, and it works only for the room the Matchmaker claimed and only before `notifyMatch`.
+
 `accepting` is internal. The client still sees `invited`. The [rule for calls between objects](#write-the-in-between-state-before-you-call-another-object) explains why this state exists.
 
 The table lives in one pure function, `transition(current, event)` in `apps/worker/src/domain/user-status.ts`. It returns the next status, or `StatusConflict` with `current` and `wanted` for an event that has no arrow from the current status. Every change of status goes through it. A repeat of `claim` for the room the user already holds, and `moveRoom`, leave the status as `in_match`, so they do not use it. One arrow is not on the diagram: a user who is `invited` and receives another invite stays `invited`.
 
-The User object keeps the room the user is in, next to `in_match`. `release(roomId)` and `moveRoom(oldId, newId)` do nothing when the user's room is not the one they name, so a late call from an old room cannot change a user who has moved on. `claim(roomId)` for the room the user already holds changes nothing and succeeds again. `notifyMatch(roomId, opponent)` sends `match:found` to every lobby socket only while the user is in that match.
+The User object keeps the room the user is in, next to `in_match`. `release(roomId)` and `moveRoom(oldId, newId)` do nothing when the user's room is not the one they name, so a late call from an old room cannot change a user who has moved on. `claim(roomId, key)` for the room the user already holds changes nothing and succeeds again. A claim for any other room, or from a user who is not `queued` on that key, is `StatusConflict`. `claim` answers with the user's own `PlayerCard`, built from the stored profile (or from D1 when there is none), so the Matchmaker can hand it to the opponent. A repeat answers with the same card. `notifyMatch(roomId, opponent)` saves the opponent next to `in_match` and sends `match:found` to every lobby socket, only while the user is in that match. A lobby socket that opens later is told from the saved match, so a `match:found` that nobody was listening for is not lost.
 
 ### Invite
 
@@ -259,11 +262,15 @@ The lobby socket goes to `UserNs.fetch(userId, request)`, with the user id from 
 
 ```
 -> GET /ws/lobby                                (User object)
+  -> clear a stale claim                        R: UserStorage, Clock   E: StorageFailed -> die
   -> accept the socket, with no tag             R: Sockets
   -> send lobby:status to this socket           R: UserStorage, Sockets   E: StorageFailed -> die
+  -> in_match with a saved opponent: send match:found to this socket   R: UserStorage, Sockets   E: StorageFailed -> die
 ```
 
-`lobby:status` carries the status (`accepting` shows as `invited`), the stored `invitesIn`, and `inviteOut` for the invite that is still pending, or null. A claim and a release send `lobby:status` again to all of the user's sockets, and so does each change the queue and invite flows make. A repeated `claim` sends nothing.
+`lobby:status` carries the status (`accepting` shows as `invited`), the stored `invitesIn`, and `inviteOut` for the invite that is still pending, or null. A claim, an unclaim and a release send `lobby:status` again to all of the user's sockets, and so does each change the queue and invite flows make. A repeated `claim` sends nothing.
+
+A user who is `in_match` with a saved opponent gets `match:found` again, right after `lobby:status`, on a socket that connects. The user may have opened no lobby socket when the Matchmaker sent the first one.
 
 The Worker addresses the User object by the user id from the session, so the object needs no header to know whose it is. The Room reads `x-user-id` to find the player's seat, and trusts it because only the Worker can reach the Room. The Worker sets it from the session and replaces any value the client sent, on both sockets. Both sockets remove the `Cookie` header, so the session token never reaches the Room or the User object. The headers the upgrade needs (`Upgrade`, `Connection`, `Sec-WebSocket-*`) stay. The checks run in this order, and a request that fails one never reaches the next: a socket from another origin or with no `Origin` gets 403 before any D1 query, and a socket with no valid session gets 401 before any call to the Room or the User object.
 
@@ -281,36 +288,83 @@ sequenceDiagram
   A->>UA: queue:join
   UA->>UA: status = queued
   UA->>MM: join(A)
-  Note over MM: B was already waiting
-  MM->>UB: claim(roomId)
-  UB-->>MM: ok, status = in_match
-  MM->>UA: claim(roomId)
-  UA-->>MM: ok, status = in_match
+  Note over MM: B was already waiting, so B is first
+  MM->>UB: claim(roomId, key)
+  UB-->>MM: ok, status = in_match, B's card
+  MM->>UA: claim(roomId, key)
+  UA-->>MM: ok, status = in_match, A's card
   MM->>R: init(setup, seats, firstSeat)
-  R->>UA: notifyMatch(roomId, opponent)
-  R->>UB: notifyMatch(roomId, opponent)
+  MM->>UA: notifyMatch(roomId, B's card)
+  MM->>UB: notifyMatch(roomId, A's card)
   UA-->>A: match:found
 ```
 
-The `claim` step makes the queue safe. The Matchmaker asks each User object to move from `queued` to `in_match`. If a user left the queue a moment earlier, their User object says no. The Matchmaker then drops only that user and keeps the other at the front of the list.
+The Matchmaker, and not the Room, sends the `notifyMatch` calls. It already holds both cards, because each `claim` answers with the claimed user's own card, so the Room needs no way to reach the User object. The notices go out after `Room.init` has succeeded, so a player never hears of a room that does not exist.
+
+The `claim` step makes the queue safe. The Matchmaker asks each User object to move from `queued` to `in_match`, and names its own key in the call: `claim(roomId, key)`. The User object says no unless it is `queued` on that same key. If a user left the queue a moment earlier, their User object says no. A stale entry in the list says no too: a user can stay in an old list after a failed `leave`, or after a `join` that the User object retried following a failure, and may queue on another Matchmaker meanwhile. The Matchmaker then drops only that user and keeps the other at the front of the list.
+
+The Matchmaker claims the first user before the second. When the second user's claim fails, the first user is `in_match` for a room that will never exist. The Matchmaker calls `unclaim(roomId)` on the first user, who goes back to `queued`, and the first user stays at the front of the list. `release` would send the user to `idle`, but the list still holds them, and they never asked to leave.
+
+The Matchmaker runs one pairing loop at a time. A `join` that arrives while the loop waits on a claim only adds to the list, and returns. The loop reads the list again at each round, so it picks that user up. The list and the flag that marks the running loop change together under one lock, so no `join` falls between the loop's last look at the list and the loop's end.
+
+Seat A goes to the player who waited longest. `firstSeat` is drawn at random, once, before the first `init` call, so a repeated `init` carries the same arguments. The setup comes from the mode and the preset in the Matchmaker's key: `presetRules(preset, mode)` with the preset's name.
+
+A claim can leave a user `in_match` for a room that never gets its notices: the claim's answer was lost, an `unclaim` or `release` failed, or the Matchmaker was evicted after the claim and before `notifyMatch`. The User object clears this lazily, without an alarm. `claim` saves `claimedAt`. The expiry does not fire at 30 seconds. It happens after 30 seconds, at the next event: whenever the object reads its status for the lobby (a lobby socket connects, a lobby message arrives, or a new claim comes), a user who is `in_match` with no saved opponent, more than 30 seconds after `claimedAt`, goes to `idle` through `transition(release)`, and every tab gets `lobby:status`. A match that `notifyMatch` announced is not touched. #44 adds the User alarm and puts the claim deadline on it.
+
+Known limit: the Room can exist while a player never got `match:found`. `notifyMatch` failed for good, or the Matchmaker was evicted after `Room.init`. That player expires to `idle` after 30 seconds, at the next event, while the Room still holds their seat. The Room's start deadline (Phase 5) ends that room.
 
 Failure handling:
 
 ```
 -> queue:join { mode, preset }                  (User object)
   -> decode the message                         E: ParseError -> escape, error message
-  -> require status idle or invited             E: StatusConflict -> escape, error message
-  -> UserX.declineInvite(inviteId, userId, declined) for each received invite   R: UserNs   E: RpcFailed -> retry x2, then leave that invite to expire
-  -> write status queued                        R: UserStorage
-  -> Matchmaker.join(userId)                    R: MatchmakerNs   E: RpcFailed -> retry x2, then set idle and escape
+  -> clear a stale claim                        R: UserStorage, Clock   E: StorageFailed -> die
+  -> transition(joinQueue): status idle or invited   E: StatusConflict -> escape, error message
+  -> write status queued, with mode and preset  R: UserStorage
+  -> MatchmakerNs.join(mmKey(mode, preset), userId)   R: MatchmakerNs   E: RpcFailed -> retry x2, then set idle and escape, error message
+  -> push lobby:status to every tab             R: Sockets
+```
+
+`queue:join` from `invited` only follows the arrow until #44: the step that declines each received invite (`declineInvite`) comes with #44.
+
+If the join fails for good, the User object sets `idle` only when the user is still `queued` on the same key. A user who was claimed meanwhile is in a match, and one who left and queued elsewhere is not this join's to reset.
+
+```
+-> queue:leave                                  (User object)
+  -> decode the message                         E: ParseError -> escape, error message
+  -> clear a stale claim                        R: UserStorage, Clock   E: StorageFailed -> die
+  -> transition(leaveQueue): status queued      E: StatusConflict -> escape, error message
+  -> write status idle                          R: UserStorage
+  -> MatchmakerNs.leave(key, userId)            R: MatchmakerNs   E: RpcFailed -> retry x2, then log
+  -> push lobby:status to every tab             R: Sockets
+
+-> User.claim(roomId, key)                      (User object, called by the Matchmaker)
+  -> load the user's own card                   R: Profiles   E: D1Failed -> retry x1, then die
+  -> clear a stale claim                        R: UserStorage, Clock   E: StorageFailed -> die
+  -> transition(claim), and require the queue to be key   E: StatusConflict -> escape, the Matchmaker drops the user
+  -> write status in_match, roomId, claimedAt   R: UserStorage, Clock
+  -> push lobby:status to every tab             R: Sockets
 
 -> Matchmaker.join(userId)                      (Matchmaker)
   -> add to the waiting list, once              R: QueueStorage
-  -> while 2 or more wait, pair the first two
-    -> User.claim(roomId) for each              R: UserNs   E: StatusConflict -> drop that user
-    -> Room.init(setup, seats, firstSeat)       R: RoomNs, Random   E: RpcFailed -> retry x2, then release both and die
+  -> start the pairing loop, unless one runs or fewer than 2 wait
+  -> pair the first two, until fewer than 2 wait   (one loop at a time)
+    -> newRoomId, firstSeat                     R: Random
+    -> User.claim(roomId, key) for the first user    R: UserNs   E: StatusConflict -> drop that user, next round; RpcFailed -> retry x2, then drop that user, next round
+    -> User.claim(roomId, key) for the second user   R: UserNs   E: StatusConflict -> unclaim the first, drop the second, next round; RpcFailed -> retry x2, then the same
+    -> Room.init(roomId, setup, seats, firstSeat)    R: RoomNs   E: RpcFailed -> retry x2, then release both, remove both, die
     -> remove both from the list
+    -> User.notifyMatch(roomId, opponent) for each   R: UserNs   E: RpcFailed -> retry x2, then log (the lobby socket sends match:found again)
+
+-> Matchmaker.leave(userId)                     (Matchmaker)
+  -> remove from the waiting list               R: QueueStorage   (a user who is not in it: nothing)
 ```
+
+A `claim` whose card load fails is retried once and then dies. The Matchmaker sees `RpcFailed`, retries twice, and drops that user. The user stays `queued` and can leave.
+
+When `Room.init` still fails after the retries, the Matchmaker releases both users, so they are `idle` again, removes both from the list, and dies. The `join` call that ran the loop fails, and its caller sees `RpcFailed`. The loop's flag resets, so the next `join` pairs again. A `join` that the User object retries after such a failure may add a user who is `idle` already. That entry is harmless: the next claim for it says `StatusConflict`, and the Matchmaker drops it.
+
+Known limit: a `queue:leave` whose `leave` call to the Matchmaker fails and is retried after the same user joined the same queue again can remove the new entry. The user then stays `queued` with no list entry until they leave. No user is paired twice.
 
 ### Invite a friend
 
@@ -679,11 +733,12 @@ The flows above each say how a step fails. This table collects the decisions in 
 | `D1Failed` in the daily session cleanup | Worker cron | Escape. The failure is logged, and the next day's run deletes the rows.                                                                                                             |
 | `D1Failed` in the history write         | Room        | Escape to the outbox. The alarm retries with a backoff of up to 1 hour.                                                                                                             |
 | `D1Failed` loading a profile            | Room        | Retry once, then close that socket with code 1011. The client reconnects and gets a snapshot.                                                                                       |
+| `D1Failed` loading the card for `claim` | User object | Retry once, then die. The Matchmaker sees `RpcFailed`, retries twice, and drops the user, who stays `queued` and can leave.                                                         |
 | `StorageFailed`                         | Any object  | Die. The object may keep running. On a socket message, the Room closes the sender's socket with code 1011, as it does for any bug there. The client reconnects and gets a snapshot. |
 | The engine throws                       | Room        | Die. The engine returns rule errors as values, so a throw is a bug.                                                                                                                 |
 | `ParseError` on our own stored data     | Any         | Die                                                                                                                                                                                 |
 
-Every call that is retried must be safe to receive twice. `claim`, `init`, `release`, `moveRoom`, `openInvite`, `deliverInvite`, `declineInvite`, `closeInvite` and `acceptInvite` all check the ids they get, and they give the same answer to a repeat.
+Every call that is retried must be safe to receive twice. `join`, `leave`, `claim`, `unclaim`, `notifyMatch`, `init`, `release`, `moveRoom`, `openInvite`, `deliverInvite`, `declineInvite`, `closeInvite` and `acceptInvite` all check the ids they get, and they give the same answer to a repeat.
 
 ## Tests swap the services, not the graph
 

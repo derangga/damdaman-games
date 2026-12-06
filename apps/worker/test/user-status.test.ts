@@ -17,6 +17,7 @@ const arrows: ReadonlyArray<readonly [InternalStatus, StatusEvent, InternalStatu
 	["idle", "joinQueue", "queued"],
 	["queued", "leaveQueue", "idle"],
 	["queued", "claim", "in_match"],
+	["in_match", "unclaim", "queued"],
 	["idle", "createInvite", "inviting"],
 	["inviting", "inviteClosed", "idle"],
 	["inviting", "inviteAccepted", "in_match"],

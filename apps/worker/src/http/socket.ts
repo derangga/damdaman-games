@@ -1,11 +1,12 @@
 import { RoomId } from "@damdaman/protocol"
 import type { UserId } from "@damdaman/protocol"
-import { Effect, Schedule, Schema } from "effect"
+import { Effect, Schema } from "effect"
 import * as Headers from "effect/http/Headers"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import type * as HttpServerResponse from "effect/http/HttpServerResponse"
 import { RoomNs } from "../services/room-ns.ts"
 import type { RpcFailed } from "../services/room-ns.ts"
+import { retryRpc } from "../services/rpc-retry.ts"
 import { UserNs } from "../services/user-ns.ts"
 import { authenticate } from "./auth.ts"
 import type { SessionCookie } from "./auth.ts"
@@ -54,9 +55,7 @@ const socketUpgrade = <R>(options: {
 			yield* checkOrigin(options.appOrigin, request.headers.origin)
 			const userId = yield* authenticate(options.cookie)
 			// "Error policy": an RPC call is retried twice with 100 ms between tries. Only the call, not the session lookup.
-			return yield* options
-				.forward(userId, forwarded(request, userId))
-				.pipe(Effect.retry({ times: 2, schedule: Schedule.spaced("100 millis") }))
+			return yield* options.forward(userId, forwarded(request, userId)).pipe(retryRpc)
 		},
 		(effect) =>
 			effect.pipe(

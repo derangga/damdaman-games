@@ -3,6 +3,7 @@ import { Context } from "effect"
 import type { Effect } from "effect"
 import type * as HttpServerRequest from "effect/http/HttpServerRequest"
 import type * as HttpServerResponse from "effect/http/HttpServerResponse"
+import type { MmKey } from "../domain/matchmaker-key.ts"
 import type { StatusConflict } from "../domain/user-status.ts"
 import type { Profile } from "./profiles.ts"
 import type { RpcFailed } from "./room-ns.ts"
@@ -19,12 +20,18 @@ export class UserNs extends Context.Service<
 			userId: UserId,
 			request: HttpServerRequest.HttpServerRequest,
 		) => Effect.Effect<HttpServerResponse.HttpServerResponse, RpcFailed>
-		/** `queued` to `in_match`. `StatusConflict` when the user is not queued for that room. */
+		/**
+		 * `queued` to `in_match`, answering with the user's own card for the opponent. `StatusConflict` when the user is not
+		 * queued on the Matchmaker `key`.
+		 */
 		readonly claim: (
 			userId: UserId,
 			roomId: RoomId,
-		) => Effect.Effect<void, RpcFailed | StatusConflict>
-		/** `match:found` to every tab of a user who is in that match. `opponent` is the other player's card. */
+			key: MmKey,
+		) => Effect.Effect<PlayerCard, RpcFailed | StatusConflict>
+		/** `in_match` in that room back to `queued`: the Matchmaker claimed the user, and the opponent's claim failed. */
+		readonly unclaim: (userId: UserId, roomId: RoomId) => Effect.Effect<void, RpcFailed>
+		/** Saves the match and sends `match:found` to every tab of a user who is in that match. `opponent` is the other player's card. */
 		readonly notifyMatch: (
 			userId: UserId,
 			roomId: RoomId,

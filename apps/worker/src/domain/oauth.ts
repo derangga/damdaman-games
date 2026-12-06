@@ -6,6 +6,7 @@ import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import { Db } from "../services/db.ts"
+import { retryRpc } from "../services/rpc-retry.ts"
 import { UserNs } from "../services/user-ns.ts"
 import { createSession, firstRow, loadProfile } from "./auth.ts"
 import { newUserId } from "./ids.ts"
@@ -294,11 +295,7 @@ export const signIn = Effect.fn("oauth.signIn")(
 export const copyProfile = Effect.fn("oauth.copyProfile")(
 	function* (userId: UserId) {
 		const profile = yield* loadProfile(userId)
-		yield* UserNs.use((users) =>
-			users
-				.setProfile(userId, profile)
-				.pipe(Effect.retry({ times: 2, schedule: Schedule.spaced("100 millis") })),
-		)
+		yield* UserNs.use((users) => users.setProfile(userId, profile).pipe(retryRpc))
 	},
 	(effect) =>
 		effect.pipe(

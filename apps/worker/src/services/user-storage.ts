@@ -1,13 +1,30 @@
-import { InviteId, InviteIn, InviteOut, RoomId } from "@damdaman/protocol"
+import {
+	InviteId,
+	InviteIn,
+	InviteOut,
+	Mode,
+	PlayerCard,
+	PresetName,
+	RoomId,
+} from "@damdaman/protocol"
+import type { DurableObjectStorage } from "@cloudflare/workers-types"
 import { Context, Effect, Layer, Option, Schema } from "effect"
 import { InternalStatus } from "../domain/user-status.ts"
 import { StorageFailed } from "./room-storage.ts"
 import type { Profile } from "./profiles.ts"
 
-/** The `status` key. `roomId` is set while `in_match`. `inviteId` is for the invite handlers. */
+/**
+ * The `status` key. `queue` is the Matchmaker the user waits on, kept from `queued` through the claim so that
+ * `unclaim` can put the user back. `roomId` is set while `in_match`, and `opponent` once `notifyMatch` has told the
+ * user, so a lobby socket that opens later still learns the match. `claimedAt` (epoch milliseconds) is set by the claim:
+ * a claim that no `notifyMatch` follows is stale after 30 seconds, and expires at the next lobby event. `inviteId` is for the invite handlers.
+ */
 export const StoredStatus = Schema.Struct({
 	status: InternalStatus,
+	queue: Schema.optionalKey(Schema.Struct({ mode: Mode, preset: PresetName })),
 	roomId: Schema.optionalKey(RoomId),
+	opponent: Schema.optionalKey(PlayerCard),
+	claimedAt: Schema.optionalKey(Schema.Int),
 	inviteId: Schema.optionalKey(InviteId),
 })
 export type StoredStatus = typeof StoredStatus.Type
@@ -67,8 +84,15 @@ const attempt = <A>(use: () => Promise<A>) =>
 		catch: (error) => new StorageFailed({ message: String(error) }),
 	})
 
-export const layerKv = (kv: Kv) => {
-	const read = <A, I>(key: string, schema: Schema.Codec<A, I>) =>
+/** `ctx.storage` as the key-value storage `Kv` asks for. The User and the Matchmaker objects both run on it. */
+export const kvOfStorage = (storage: Pick<DurableObjectStorage, "get" | "put">): Kv => ({
+	get: (key) => storage.get(key),
+	put: (key, value) => storage.put(key, value),
+})
+
+/** Typed reads and writes of one key on a key-value storage. The Matchmaker's `QueueStorage` uses them too. */
+export const kvAccess = (kv: Kv) => ({
+	read: <A, I>(key: string, schema: Schema.Codec<A, I>) =>
 		attempt(() => kv.get(key)).pipe(
 			Effect.flatMap((value) =>
 				// Our own data: a value that does not decode is a bug, so die.
@@ -76,9 +100,13 @@ export const layerKv = (kv: Kv) => {
 					? Effect.succeedNone
 					: Schema.decodeUnknownEffect(schema)(value).pipe(Effect.orDie, Effect.asSome),
 			),
-		)
-	const write = <A, I extends StoredValue>(key: string, schema: Schema.Codec<A, I>, value: A) =>
-		attempt(() => kv.put(key, Schema.encodeSync(schema)(value)))
+		),
+	write: <A, I extends StoredValue>(key: string, schema: Schema.Codec<A, I>, value: A) =>
+		attempt(() => kv.put(key, Schema.encodeSync(schema)(value))),
+})
+
+export const layerKv = (kv: Kv) => {
+	const { read, write } = kvAccess(kv)
 	return Layer.succeed(UserStorage, {
 		status: read("status", StoredStatus).pipe(
 			Effect.map(Option.getOrElse((): StoredStatus => ({ status: "idle" }))),

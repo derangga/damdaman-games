@@ -1,11 +1,12 @@
 import { presetRules } from "@damdaman/engine"
 import { UserId } from "@damdaman/protocol"
 import type { MatchSetup } from "@damdaman/protocol"
-import { Effect, Schedule, Schema } from "effect"
+import { Effect, Schema } from "effect"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import { newRoomId } from "../domain/ids.ts"
 import { RoomNs } from "../services/room-ns.ts"
+import { retryRpc } from "../services/rpc-retry.ts"
 import { authenticate } from "./auth.ts"
 import type { SessionCookie } from "./auth.ts"
 import { failed, onlyD1, unavailable } from "./respond.ts"
@@ -31,9 +32,7 @@ export const devMatch = (cookie: SessionCookie) =>
 			const roomId = yield* newRoomId
 			const rooms = yield* RoomNs
 			// "Error policy": an RPC call is retried twice with 100 ms between tries.
-			yield* rooms
-				.init(roomId, setup, { A: caller, B: opponent }, "A")
-				.pipe(Effect.retry({ times: 2, schedule: Schedule.spaced("100 millis") }))
+			yield* rooms.init(roomId, setup, { A: caller, B: opponent }, "A").pipe(retryRpc)
 			return HttpServerResponse.jsonUnsafe({ roomId })
 		},
 		(effect) =>

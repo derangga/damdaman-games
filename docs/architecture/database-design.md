@@ -292,13 +292,13 @@ The User object stores a few keys in its key-value storage. No query needs more 
 
 | Key          | Value                                                               |
 | ------------ | ------------------------------------------------------------------- |
-| `status`     | `{ status: UserStatus, roomId?: RoomId, inviteId?: InviteId }`      |
+| `status`     | `{ status, queue?, roomId?, opponent?, claimedAt?, inviteId? }`     |
 | `invitesOut` | A list of `{ inviteId, to, setup, status, reason?, expiresAt }`     |
 | `invitesIn`  | A list of `{ inviteId, from, setup, expiresAt }`                    |
 | `profile`    | `{ name, avatarUrl }`, copied from D1 and refreshed at each sign-in |
 | `deadlines`  | A list of `{ inviteId, at }` for invite expiry                      |
 
-A user whose `status` key was never written is `idle`. `status` holds the internal status, so it can be `accepting`, and `roomId` is set while the user is `in_match`. `invitesIn` holds what `invite:received` carries, and the lobby sends it as it is, so a row has the invite's `setup` too. A user with no `profile` yet loads it from D1 the first time the object needs it and stores it.
+A user whose `status` key was never written is `idle`. `status` holds the internal status, so it can be `accepting`. `queue` is `{ mode, preset }`, set when the user joins the queue: it names the Matchmaker for `queue:leave`, and the claim keeps it so that `unclaim` can put the user back in `queued`. `roomId` is set while the user is `in_match`. `opponent` is the opponent's `PlayerCard`. `notifyMatch` saves it, and the lobby socket sends `match:found` again from it when a tab connects. `claimedAt` is epoch milliseconds, set by the claim: an `in_match` status with no `opponent` goes to `idle` after 30 seconds, at the next lobby event, with no alarm until #44 ([Join the queue](system-design.md#join-the-queue)). `release` and `moveRoom` write a status without `opponent` and `claimedAt`. This is Durable Object storage, not D1. `invitesIn` holds what `invite:received` carries, and the lobby sends it as it is, so a row has the invite's `setup` too. A user with no `profile` yet loads it from D1 the first time the object needs it and stores it.
 
 In `invitesOut`, `to` is null while the invite link is unopened. When someone opens the link, `to` becomes the opener's `PlayerCard` (the same card the lobby sends as `inviteOut.to`), and `expiresAt` moves to 60 seconds from then. Before that, `expiresAt` is 10 minutes after the invite was made. The link is `/i/:userId/:inviteId`, and it names the User object that holds the invite, so no D1 table maps links to users.
 
@@ -312,7 +312,9 @@ Closed invites are removed from `invitesOut` and `invitesIn` after 1 hour. A Use
 | --------- | ----------------------------------------- |
 | `waiting` | An ordered list of `{ userId, joinedAt }` |
 
-A user appears in the list at most once. `join` does nothing for a user who is already in it.
+`joinedAt` is epoch milliseconds. The list is in order of arrival, and the first entry is the player who waited longest. A user appears in the list at most once. `join` does nothing for a user who is already in it. A Matchmaker never written has an empty list.
+
+The Matchmaker's name is its key, `mm:{mode}:{preset}`, for example `mm:16:klasik`. It builds the match setup from that key. Only the list lives in storage. The lock around the list and the flag that marks a running pairing loop live in memory: an evicted object has lost its loop too, and the next `join` starts a new one.
 
 ## Decoding stored data
 

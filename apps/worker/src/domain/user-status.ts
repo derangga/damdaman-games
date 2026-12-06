@@ -18,6 +18,8 @@ export const ARROWS = {
 	joinQueue: { from: ["idle", "invited"], to: "queued" },
 	leaveQueue: { from: ["queued"], to: "idle" },
 	claim: { from: ["queued"], to: "in_match" },
+	// The Matchmaker gives a claimed user back when the opponent's claim failed. Only for the room it claimed for.
+	unclaim: { from: ["in_match"], to: "queued" },
 	createInvite: { from: ["idle"], to: "inviting" },
 	inviteClosed: { from: ["inviting"], to: "idle" },
 	inviteAccepted: { from: ["inviting"], to: "in_match" },

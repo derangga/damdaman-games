@@ -1,0 +1,127 @@
+import * as Cloudflare from "@alchemy.run/cloudflare"
+import type * as cf from "@cloudflare/workers-types"
+import type { RoomId, UserId } from "@damdaman/protocol"
+import { resolveDurableObjectNamespace } from "alchemy/Workers/DurableObject"
+import * as Effect from "effect/Effect"
+import * as Predicate from "effect/Predicate"
+import type { MmKey } from "./domain/matchmaker-key.ts"
+import type { MatchmakerRpc } from "./objects/matchmaker.ts"
+import type { Room } from "./objects/room.ts"
+import type { User } from "./objects/user.ts"
+import type { MatchmakerNs } from "./services/matchmaker-ns.ts"
+import { RpcFailed } from "./services/room-ns.ts"
+import type { RoomNs } from "./services/room-ns.ts"
+import type { UserNs } from "./services/user-ns.ts"
+
+/** A stub call that failed: the platform raised an error, or the object did not answer. */
+const rpcFailed =
+	(target: RoomId | UserId | MmKey) =>
+	<E>(error: E) =>
+		new RpcFailed({ target, message: String(error) })
+
+/**
+ * The Room namespace as the Worker's routes and the Matchmaker use it. A fresh room id cannot clash with an earlier
+ * match, so `InitConflict` is a bug and dies.
+ */
+export const roomNs = (rooms: Effect.Success<typeof Room>): RoomNs["Service"] => ({
+	init: (roomId, setup, seats, firstSeat) =>
+		rooms
+			.getByName(roomId)
+			.init(setup, seats, firstSeat)
+			.pipe(Effect.catchTag("InitConflict", Effect.die), Effect.mapError(rpcFailed(roomId))),
+	// The Room is addressed by name, and the name is the room id.
+	fetch: (roomId, request) =>
+		rooms
+			.getByName(roomId)
+			.fetch(request)
+			.pipe(Effect.mapError(rpcFailed(roomId))),
+})
+
+/** The User namespace as the Worker's routes and the Matchmaker use it. The User is addressed by name, and the name is the user id. */
+export const userNs = (users: Effect.Success<typeof User>): UserNs["Service"] => ({
+	fetch: (userId, request) =>
+		users
+			.getByName(userId)
+			.fetch(request)
+			.pipe(Effect.mapError(rpcFailed(userId))),
+	// `StatusConflict` is the caller's to handle: only the platform's own errors become `RpcFailed`.
+	claim: (userId, roomId, key) =>
+		users
+			.getByName(userId)
+			.claim(roomId, key)
+			.pipe(
+				Effect.mapError((error) =>
+					Predicate.isTagged(error, "StatusConflict") ? error : rpcFailed(userId)(error),
+				),
+			),
+	unclaim: (userId, roomId) =>
+		users
+			.getByName(userId)
+			.unclaim(roomId)
+			.pipe(Effect.mapError(rpcFailed(userId))),
+	notifyMatch: (userId, roomId, opponent) =>
+		users
+			.getByName(userId)
+			.notifyMatch(roomId, opponent)
+			.pipe(Effect.mapError(rpcFailed(userId))),
+	moveRoom: (userId, oldId, newId) =>
+		users
+			.getByName(userId)
+			.moveRoom(oldId, newId)
+			.pipe(Effect.mapError(rpcFailed(userId))),
+	release: (userId, roomId) =>
+		users
+			.getByName(userId)
+			.release(roomId)
+			.pipe(Effect.mapError(rpcFailed(userId))),
+	setProfile: (userId, profile) =>
+		users
+			.getByName(userId)
+			.setProfile(profile)
+			.pipe(Effect.mapError(rpcFailed(userId))),
+})
+
+/** The Matchmaker namespace: the stubs of its objects, by key. */
+export type MatchmakerBinding = { readonly getByName: (key: MmKey) => MatchmakerRpc }
+
+/**
+ * The Worker's Matchmaker namespace, found by its binding name. The User object cannot `yield* Matchmaker`, even with
+ * the class declared apart from `.make()` and all three layers provided to the Worker: `User.make` then requires the
+ * `Matchmaker` tag, `Matchmaker.make` requires the `User` tag, and layers cannot form a cycle. With the type error cast
+ * away, `alchemy dev` fails at plan time with "Service not found: Matchmaker", thrown from `Layer.effect(tag, make(impl))`
+ * in `@alchemy.run/cloudflare` `Workers/DurableObject.ts`. The Matchmaker layer still registers the binding, so the
+ * namespace is in the environment at runtime. At plan time there is nothing to call yet, and `getByName` only runs at
+ * runtime.
+ * shortcut: this uses the internal `resolveDurableObjectNamespace` (`alchemy/Workers/DurableObject`) and
+ * `Cloudflare.makeRpcStub`, as pinned by alchemy 2.0.0-beta.88. Replace it when alchemy offers a binding that needs
+ * no layer, or a way to build layers that refer to each other.
+ */
+export const matchmakerBinding = Effect.gen(function* () {
+	const ns = yield* resolveDurableObjectNamespace<cf.DurableObjectNamespace>("Matchmaker")
+	return {
+		getByName: (key) => {
+			if (ns === undefined) {
+				throw new Error("The Matchmaker can only be called at runtime")
+			}
+			// The bridge of the same bundle strips the trace context, as it does for a stub of `yield* Matchmaker`.
+			return Cloudflare.makeRpcStub<MatchmakerRpc>(ns.getByName(key), {
+				traceContext: true,
+				renew: () => ns.getByName(key),
+			})
+		},
+	} satisfies MatchmakerBinding
+})
+
+/** The Matchmaker namespace as the User object uses it. The Matchmaker is addressed by name, and the name is its key. */
+export const matchmakerNs = (matchmakers: MatchmakerBinding): MatchmakerNs["Service"] => ({
+	join: (key, userId) =>
+		matchmakers
+			.getByName(key)
+			.join(userId)
+			.pipe(Effect.mapError(rpcFailed(key))),
+	leave: (key, userId) =>
+		matchmakers
+			.getByName(key)
+			.leave(userId)
+			.pipe(Effect.mapError(rpcFailed(key))),
+})
