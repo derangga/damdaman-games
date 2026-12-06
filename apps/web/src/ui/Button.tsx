@@ -7,7 +7,7 @@ const Base = ({
 	variant,
 	children,
 	...props
-}: Props & { variant: "play" | "dam" | "undo" | "cancel"; children: ReactNode }) => (
+}: Props & { variant: "play" | "dam" | "undo" | "cancel" | "slate"; children: ReactNode }) => (
 	<button type="button" className={`gb gb-${variant}`} {...props}>
 		{children}
 	</button>
@@ -81,4 +81,26 @@ const Cancel = (props: Props) => (
 	</Base>
 )
 
-export const Button = { Play, Undo, DAM, Cancel }
+/** A slate button with a text label, for a quiet action such as Sign out. */
+const Slate = ({ children, ...props }: Props & { children: ReactNode }) => (
+	<Base variant="slate" {...props}>
+		{children}
+	</Base>
+)
+
+/** A link that looks like a button, for a full-page navigation. `light` is white, `slate` is dark blue. */
+const PageLink = ({
+	tone,
+	href,
+	children,
+}: {
+	tone: "light" | "slate"
+	href: string
+	children: ReactNode
+}) => (
+	<a className={`gb gb-link gb-${tone === "light" ? "play" : "slate"}`} href={href}>
+		{children}
+	</a>
+)
+
+export const Button = { Play, Undo, DAM, Cancel, Slate, PageLink }

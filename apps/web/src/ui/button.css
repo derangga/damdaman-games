@@ -75,6 +75,28 @@
 	opacity: 0.5;
 }
 
+.gb-slate {
+	background: var(--color-slate);
+	color: var(--color-text);
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.12),
+		0 5px 0 var(--color-navy);
+}
+.gb-slate:active:not(:disabled) {
+	box-shadow:
+		inset 0 1px 0 rgba(255, 255, 255, 0.12),
+		0 1px 0 var(--color-navy);
+}
+.gb-slate:disabled {
+	opacity: 0.55;
+}
+
+/* A link in a button's clothes: no underline. */
+.gb-link {
+	text-decoration: none;
+	font-size: var(--text-lg);
+}
+
 .gb-dam {
 	background: var(--color-kite);
 	color: var(--color-on-kite);

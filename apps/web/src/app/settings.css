@@ -1,0 +1,10 @@
+.settings-account {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	max-width: 380px;
+	padding: var(--space-4);
+}
+.settings-account p {
+	margin: 0;
+}

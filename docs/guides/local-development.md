@@ -95,7 +95,7 @@ Two ways to sign in work locally.
 
 ### Dev sign-in, for most work
 
-Set `DEV_AUTH=true` in `.env`. The landing page then shows a dev sign-in form that takes any display name. It calls `POST /auth/dev`, which creates a new user (with no account row) and a session the same way as a real sign-in, then sets the session cookie. `GET /api/me` returns the signed-in user's `userId`, `name` and `avatarUrl`, or 401. Signing in twice with one name makes two users.
+Set `DEV_AUTH=true` in `.env`. The landing page then shows a dev sign-in form, under the Google and GitHub buttons, that takes any display name. After it signs you in, the app goes to the lobby. The form calls `POST /auth/dev`, which creates a new user (with no account row) and a session the same way as a real sign-in, then sets the session cookie. `GET /api/me` returns the signed-in user's `userId`, `name` and `avatarUrl`, or 401. Signing in twice with one name makes two users.
 
 `alchemy deploy` loads `.env` for every stage, so `DEV_AUTH` alone does not open the route. The Worker registers `/auth/dev` and `/api/dev/match` only when `DEV_AUTH` is `true` and the stack runs under `alchemy dev` (Alchemy's `ALCHEMY_DEV`). A deployed stage has no such route even with `DEV_AUTH=true` in `.env`. A test in `apps/worker/test` checks that the routes built for a deployed stage answer `POST /auth/dev` and `POST /api/dev/match` with 404. The form itself shows only under Vite's dev server (`import.meta.env.DEV`).
 
@@ -114,10 +114,10 @@ A provider with an empty or unset client ID or secret has no routes: `GET /auth/
 
 ## Play a match with two players
 
-Each player needs their own session cookie, so use two separate browser sessions. The Matchmaker comes in Phase 4, so until then a dev match starts from the landing page's dev panel (`DEV_AUTH=true` and `bun run dev`):
+Each player needs their own session cookie, so use two separate browser sessions. The Matchmaker comes in Phase 4, so until then a dev match starts from the dev panel on the lobby page (`DEV_AUTH=true` and `bun run dev`). A signed-in player who opens the landing page goes straight to the lobby, so the panel is not on the landing page:
 
-1. Open `http://localhost:5173` in a normal window and sign in as `alice`. The panel shows alice's user id with a Copy button.
-2. Open the same address in a private window, or in a second browser profile, and sign in as `budi`. Copy budi's user id.
+1. Open `http://localhost:5173` in a normal window and sign in as `alice` with the dev sign-in form. The app goes to the lobby, and the panel shows alice's user id with a Copy button.
+2. Open the same address in a private window, or in a second browser profile, and sign in as `budi` the same way. Copy budi's user id from budi's lobby.
 3. In alice's window, paste budi's id under "Opponent's user id" and press "Start a dev match". The window goes to `/match?room=rm_...`: alice plays seat A and moves first.
 4. Open the same `/match?room=rm_...` address in budi's window. Budi plays seat B, and each player sees their own side at the bottom.
 

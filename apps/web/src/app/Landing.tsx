@@ -1,0 +1,58 @@
+import { useEffect, useRef, useState } from "react"
+import { signInMessage, signInProblemOf } from "../auth/signin"
+import { Button } from "../ui/Button"
+import { DevSignIn } from "./DevSignIn"
+import "./landing.css"
+
+const GoogleMark = () => (
+	<span className="landing-google" aria-hidden="true">
+		G
+	</span>
+)
+
+const GitHubMark = () => (
+	<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+		<path d="M12 2a10 10 0 0 0-3.2 19.5c.5.1.7-.2.7-.5v-1.7c-2.8.6-3.4-1.3-3.4-1.3-.5-1.2-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.6 2.4 1.1 3 .9.1-.7.4-1.1.6-1.4-2.2-.3-4.6-1.1-4.6-5 0-1.1.4-2 1-2.7-.1-.3-.4-1.3.1-2.7 0 0 .8-.3 2.8 1a9.6 9.6 0 0 1 5 0c1.9-1.3 2.8-1 2.8-1 .5 1.4.2 2.4.1 2.7.6.7 1 1.6 1 2.7 0 3.9-2.4 4.7-4.6 5 .4.3.7.9.7 1.9V21c0 .3.2.6.7.5A10 10 0 0 0 12 2z" />
+	</svg>
+)
+
+export const Landing = () => {
+	// Read once, then drop the param from the URL so a reload does not show the message again.
+	const [problem] = useState(() => signInProblemOf(window.location.search))
+	// An alert already in the page is often not announced, so move focus to it.
+	const alert = useRef<HTMLParagraphElement>(null)
+	useEffect(() => {
+		alert.current?.focus()
+		const url = new URL(window.location.href)
+		if (url.searchParams.has("signin_error")) {
+			url.searchParams.delete("signin_error")
+			window.history.replaceState(null, "", url)
+		}
+	}, [])
+
+	return (
+		<main className="landing">
+			<div className="landing-hero">
+				<h1>Dam-daman</h1>
+				<p className="landing-tagline">Jump. Capture. Call DAM!</p>
+				<p>The village board game from Java, now online.</p>
+			</div>
+			<div className="landing-actions">
+				{problem !== null && (
+					<p ref={alert} tabIndex={-1} role="alert" className="landing-error">
+						{signInMessage(problem)}
+					</p>
+				)}
+				<Button.PageLink tone="light" href="/auth/google/start">
+					<GoogleMark />
+					Continue with Google
+				</Button.PageLink>
+				<Button.PageLink tone="slate" href="/auth/github/start">
+					<GitHubMark />
+					Continue with GitHub
+				</Button.PageLink>
+				{import.meta.env.DEV && <DevSignIn />}
+			</div>
+		</main>
+	)
+}

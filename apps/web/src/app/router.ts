@@ -37,9 +37,11 @@ export const useRouteSync = () => {
 export const useNavigate = () => {
 	const setRoute = useAtomSet(routeAtom)
 	return useCallback(
-		(route: Route) => {
+		(route: Route, options?: { replace?: boolean }) => {
 			if (screens[route].path !== window.location.pathname) {
-				window.history.pushState(null, "", screens[route].path)
+				// `replace` keeps Back from returning to a screen the player was sent away from.
+				const change = options?.replace ? "replaceState" : "pushState"
+				window.history[change](null, "", screens[route].path)
 			}
 			setRoute(route)
 		},

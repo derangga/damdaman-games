@@ -83,7 +83,7 @@ a {
 }
 
 @media (hover: hover) and (pointer: fine) {
-	a:hover {
+	a:not(.gb):hover {
 		color: var(--color-sun);
 	}
 }
