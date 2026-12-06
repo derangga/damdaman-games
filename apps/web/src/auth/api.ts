@@ -13,7 +13,9 @@ const DevMatch = Schema.Struct({ roomId: RoomId })
 /** The signed-in user. A 401 or a body that does not decode counts as signed out. */
 export const fetchMe = async (): Promise<Me | null> => {
 	const response = await fetch("/api/me")
-	if (!response.ok) return null
+	if (!response.ok) {
+		return null
+	}
 	return Option.getOrNull(Schema.decodeUnknownOption(Me)(await response.json()))
 }
 
@@ -34,7 +36,9 @@ export const startDevMatch = async (opponent: string): Promise<RoomId | null> =>
 		headers: { "content-type": "application/json" },
 		body: JSON.stringify({ opponent }),
 	})
-	if (!response.ok) return null
+	if (!response.ok) {
+		return null
+	}
 	return (
 		Option.getOrNull(Schema.decodeUnknownOption(DevMatch)(await response.json()))?.roomId ?? null
 	)

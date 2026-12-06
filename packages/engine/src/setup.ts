@@ -72,7 +72,9 @@ export const initialState = (rules: RulesConfig, first: Seat): GameState => {
 	const stones = new Map<PointId, Stone>()
 	for (const id of board(rules.mode).points) {
 		const y = yOf(id)
-		if (y !== 4) stones.set(id, { seat: y < 4 ? "A" : "B", king: false })
+		if (y !== 4) {
+			stones.set(id, { seat: y < 4 ? "A" : "B", king: false })
+		}
 	}
 	return withPosition(
 		{

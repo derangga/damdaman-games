@@ -12,21 +12,23 @@ import type {
 	Turn as EngineTurn,
 } from "@damdaman/engine"
 import { Schema } from "effect"
+import type {
+	IllegalDam,
+	IllegalTurn,
+	Mode,
+	PresetName,
+	RulesConfig,
+	Seat,
+	Turn,
+} from "../src/index"
 import {
 	ClientMsg,
 	GameState,
-	IllegalDam,
-	IllegalTurn,
 	InviteId,
-	Mode,
 	PointId,
-	PresetName,
 	RoomId,
-	RulesConfig,
-	Seat,
 	ServerMsg,
 	SessionToken,
-	Turn,
 	UserId,
 } from "../src/index"
 
@@ -49,7 +51,6 @@ const _fits: [
 // The error classes carry the engine's `reason`, so a decoded error is an engine error.
 const _turn = (e: IllegalTurn): EngineIllegalTurn => e
 const _dam = (e: IllegalDam): EngineIllegalDam => e
-void [_fits, _turn, _dam]
 
 const id = (prefix: string) => `${prefix}abcdefghijklmnopqrstuvwxyz`.slice(0, prefix.length + 26)
 const user = id("us_")
@@ -61,8 +62,15 @@ const setup = { rules: presetRules("klasik", 16), preset: "klasik" }
 const state = initialState(presetRules("klasik", 16), "A")
 const path = ["2,3", "2,4"]
 
+// A value after a trip over the socket. The JSON round trip is the point, so structuredClone would test less.
+// oxlint-disable-next-line unicorn/prefer-structured-clone
+const overTheWire = <T>(value: T): unknown => JSON.parse(JSON.stringify(value))
+
+/** A message as it arrives on the socket: JSON text, before any schema has seen it. */
+const wire = (json: string): unknown => JSON.parse(json)
+
 // The game state as the Room sends it: Maps become entries arrays.
-const wireState = JSON.parse(JSON.stringify(Schema.encodeSync(GameState)(state)))
+const wireState = overTheWire(Schema.encodeSync(GameState)(state))
 const view = {
 	seq: 0,
 	roomId: room,
@@ -130,13 +138,13 @@ const serverWire: Record<string, Record<string, unknown>> = {
 	"room:ended": { seq: 7, summary },
 	"room:rematch_state": { seq: 8, ready: ["A"], deadline: 1_700_000_015_000 },
 	"room:moved": { newRoomId: id("rm_").replace(/a/, "c") },
-	"game:rejected": { seq: 9, error: { _tag: "IllegalTurn", reason: "bad_path" } },
+	"game:rejected": { seq: 9, error: wire('{"_tag":"IllegalTurn","reason":"bad_path"}') },
 }
 
-const withTag = (wire: Record<string, Record<string, unknown>>) =>
-	Object.entries(wire).map(
-		([tag, fields]) => [tag, { _tag: tag, ...fields } as Record<string, unknown>] as const,
-	)
+const withTag = (
+	wire: Record<string, Record<string, unknown>>,
+): Array<readonly [string, Record<string, unknown>]> =>
+	Object.entries(wire).map(([tag, fields]) => [tag, { _tag: tag, ...fields }] as const)
 
 const suites = [
 	{
@@ -163,8 +171,8 @@ describe.each(suites)("$name", ({ schema, tags, messages }) => {
 		const value = Schema.decodeUnknownSync(schema)(wire)
 		const encoded = Schema.encodeSync(schema)(value)
 		// The encoded form is plain JSON, and it is what the client sent.
-		expect(JSON.parse(JSON.stringify(encoded))).toEqual(wire)
-		expect(Schema.decodeUnknownSync(schema)(JSON.parse(JSON.stringify(encoded)))).toEqual(value)
+		expect(overTheWire(encoded)).toEqual(wire)
+		expect(Schema.decodeUnknownSync(schema)(overTheWire(encoded))).toEqual(value)
 	})
 
 	test.each(messages)("%s: a missing field fails", (_tag, wire) => {
@@ -175,34 +183,28 @@ describe.each(suites)("$name", ({ schema, tags, messages }) => {
 	})
 
 	test("an unknown tag fails", () => {
-		expect(() => Schema.decodeUnknownSync(schema)({ _tag: "game:cheat" })).toThrow()
+		expect(() => Schema.decodeUnknownSync(schema)(wire('{"_tag":"game:cheat"}'))).toThrow()
 		expect(() => Schema.decodeUnknownSync(schema)({})).toThrow()
 	})
 })
 
 describe("rejection errors", () => {
 	test.each([
-		{ _tag: "IllegalTurn", reason: "must_capture" },
-		{ _tag: "IllegalDam", reason: "wrong_count" },
-		{ _tag: "StaleSeq", expected: 3, got: 2 },
-		{ _tag: "NotPlaying", status: "ended" },
-	])("game:rejected carries $_tag", (error) => {
-		const msg = Schema.decodeUnknownSync(ServerMsg)({ _tag: "game:rejected", seq: 1, error })
-		expect(Schema.encodeSync(ServerMsg)(msg)).toEqual({ _tag: "game:rejected", seq: 1, error })
+		'{"_tag":"IllegalTurn","reason":"must_capture"}',
+		'{"_tag":"IllegalDam","reason":"wrong_count"}',
+		'{"_tag":"StaleSeq","expected":3,"got":2}',
+		'{"_tag":"NotPlaying","status":"ended"}',
+	])("game:rejected carries %s", (error) => {
+		const rejected = wire(`{"_tag":"game:rejected","seq":1,"error":${error}}`)
+		const msg = Schema.decodeUnknownSync(ServerMsg)(rejected)
+		expect<unknown>(Schema.encodeSync(ServerMsg)(msg)).toEqual(rejected)
 	})
 
 	test("an error outside the four fails", () => {
-		const error = { _tag: "RematchClosed" }
-		expect(() =>
-			Schema.decodeUnknownSync(ServerMsg)({ _tag: "game:rejected", seq: 1, error }),
-		).toThrow()
-		expect(() =>
-			Schema.decodeUnknownSync(ServerMsg)({
-				_tag: "game:rejected",
-				seq: 1,
-				error: { _tag: "IllegalTurn", reason: "nope" },
-			}),
-		).toThrow()
+		for (const error of ['{"_tag":"RematchClosed"}', '{"_tag":"IllegalTurn","reason":"nope"}']) {
+			const rejected = wire(`{"_tag":"game:rejected","seq":1,"error":${error}}`)
+			expect(() => Schema.decodeUnknownSync(ServerMsg)(rejected)).toThrow()
+		}
 	})
 })
 
@@ -223,8 +225,9 @@ describe("ids and points", () => {
 	})
 
 	test("a point is x 0 to 4 and y 0 to 8", () => {
-		for (const ok of ["0,0", "4,8", "2,4"])
+		for (const ok of ["0,0", "4,8", "2,4"]) {
 			expect(() => Schema.decodeUnknownSync(PointId)(ok)).not.toThrow()
+		}
 		for (const bad of ["5,0", "0,9", "-1,0", "1;2", "1,2,3", ""]) {
 			expect(() => Schema.decodeUnknownSync(PointId)(bad)).toThrow()
 		}

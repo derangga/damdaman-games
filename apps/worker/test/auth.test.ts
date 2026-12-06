@@ -5,7 +5,7 @@ import { Digest, SecureRandom } from "effect/crypto"
 import * as HttpRouter from "effect/http/HttpRouter"
 import { SESSION_MS } from "../src/domain/auth.ts"
 import { base32, hashToken, newSessionToken, newUserId } from "../src/domain/ids.ts"
-import { makeRoutes } from "../src/http/routes.ts"
+import { layerRoutes } from "../src/http/routes.ts"
 import { memoryDb } from "./db-sqlite.ts"
 import { budi, fakeRoomNs } from "./room-fakes.ts"
 
@@ -18,7 +18,7 @@ const setup = (options: {
 }) => {
 	const db = memoryDb({ failFirst: options.failFirst })
 	const rooms = fakeRoomNs({ failFirst: options.failRooms })
-	const routes = makeRoutes({
+	const routes = layerRoutes({
 		devAuth: options.devAuth,
 		localDev: options.localDev ?? true,
 		sessionCookieSecure: options.secure ?? false,
@@ -45,7 +45,9 @@ const setup = (options: {
 			handler(
 				new Request("http://localhost/api/dev/match", {
 					method: "POST",
-					headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) },
+					headers: cookie
+						? { "content-type": "application/json", cookie }
+						: { "content-type": "application/json" },
 					body: JSON.stringify({ opponent }),
 				}),
 			),
@@ -90,11 +92,11 @@ describe("dev sign-in", () => {
 		const token = jar(await app.signIn("alice")).split("=")[1]!
 		const rows = app.sqlite
 			.query("SELECT token_hash, expires_at, created_at FROM sessions")
-			.all() as {
+			.all() as Array<{
 			token_hash: string
 			expires_at: number
 			created_at: number
-		}[]
+		}>
 		expect(rows).toHaveLength(1)
 		expect(rows[0]!.token_hash).toMatch(/^[0-9a-f]{64}$/)
 		expect(rows[0]!.token_hash).not.toBe(token)

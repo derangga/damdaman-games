@@ -1,12 +1,5 @@
-import {
-	applyTurn,
-	claimDam,
-	type GameState,
-	type PointId,
-	type Seat,
-	type Turn,
-	type TurnOutcome,
-} from "@damdaman/engine"
+import { applyTurn, claimDam } from "@damdaman/engine"
+import type { GameState, PointId, Seat, Turn, TurnOutcome } from "@damdaman/engine"
 import { IllegalDam, IllegalTurn } from "@damdaman/protocol"
 import { Effect } from "effect"
 

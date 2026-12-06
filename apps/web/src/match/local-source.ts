@@ -1,14 +1,16 @@
 import { applyTurn, claimDam, initialState, outcome, presetRules } from "@damdaman/engine"
 import type { PointId, Seat } from "@damdaman/engine"
-import type { RoomId, UserId } from "@damdaman/protocol"
-import type { MatchEvent, MatchSetup, MatchSource, MatchView, PlayerCard } from "./types"
+import { IllegalDam, IllegalTurn, NotPlaying, RoomId, UserId } from "@damdaman/protocol"
+import { Schema } from "effect"
+import { MatchEvent } from "./types"
+import type { MatchSetup, MatchSource, MatchView, PlayerCard } from "./types"
 
 /** Klasik with 16 stones, the preset the lobby offers first. */
 export const defaultSetup: MatchSetup = { rules: presetRules("klasik", 16), preset: "klasik" }
 
 const card = (seat: Seat): PlayerCard => ({
 	// Fixture ids with the real shape: `us_` and 26 base32 characters.
-	userId: `us_${seat.toLowerCase().repeat(26)}` as UserId,
+	userId: Schema.decodeUnknownSync(UserId)(`us_${seat.toLowerCase().repeat(26)}`),
 	name: `Player ${seat}`,
 	avatarUrl: null,
 	connected: true,
@@ -23,7 +25,7 @@ export const localSource = (setup: MatchSetup, first: Seat): MatchSource => {
 
 	const view = (): MatchView => ({
 		seq,
-		roomId: `rm_${"l".repeat(26)}` as RoomId,
+		roomId: Schema.decodeUnknownSync(RoomId)(`rm_${"l".repeat(26)}`),
 		setup,
 		seats: { A: card("A"), B: card("B") },
 		you: game.turn,
@@ -37,39 +39,39 @@ export const localSource = (setup: MatchSetup, first: Seat): MatchSource => {
 	return {
 		subscribe: (onEvent) => {
 			listeners.add(onEvent)
-			onEvent({ _tag: "snapshot", view: view() })
+			onEvent(MatchEvent.snapshot({ view: view() }))
 			return () => void listeners.delete(onEvent)
 		},
 		submitTurn: (path: ReadonlyArray<PointId>) => {
-			if (outcome(game).kind !== "ongoing")
-				return emit({ _tag: "rejected", error: { _tag: "NotPlaying", status: "ended" } })
+			if (outcome(game).kind !== "ongoing") {
+				return emit(MatchEvent.rejected({ error: new NotPlaying({ status: "ended" }) }))
+			}
 			const seat = game.turn
 			const result = applyTurn(game, { seat, path })
 			if (!result.ok) {
-				return emit({
-					_tag: "rejected",
-					error: { _tag: "IllegalTurn", reason: result.error.reason },
-				})
+				return emit(
+					MatchEvent.rejected({ error: new IllegalTurn({ reason: result.error.reason }) }),
+				)
 			}
 			game = result.value.state
 			seq += 1
 			const { captured, promoted } = result.value
-			emit({ _tag: "played", view: view(), step: { kind: "turn", seat, path, captured, promoted } })
+			emit(
+				MatchEvent.played({ view: view(), step: { kind: "turn", seat, path, captured, promoted } }),
+			)
 		},
 		claimDam: (points: ReadonlyArray<PointId>) => {
-			if (outcome(game).kind !== "ongoing")
-				return emit({ _tag: "rejected", error: { _tag: "NotPlaying", status: "ended" } })
+			if (outcome(game).kind !== "ongoing") {
+				return emit(MatchEvent.rejected({ error: new NotPlaying({ status: "ended" }) }))
+			}
 			const seat = game.turn
 			const result = claimDam(game, seat, points)
 			if (!result.ok) {
-				return emit({
-					_tag: "rejected",
-					error: { _tag: "IllegalDam", reason: result.error.reason },
-				})
+				return emit(MatchEvent.rejected({ error: new IllegalDam({ reason: result.error.reason }) }))
 			}
 			game = result.value
 			seq += 1
-			emit({ _tag: "played", view: view(), step: { kind: "dam", seat, points } })
+			emit(MatchEvent.played({ view: view(), step: { kind: "dam", seat, points } }))
 		},
 	}
 }

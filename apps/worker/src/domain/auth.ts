@@ -1,4 +1,5 @@
-import { SessionToken, UserId } from "@damdaman/protocol"
+import type { SessionToken } from "@damdaman/protocol"
+import { UserId } from "@damdaman/protocol"
 import { Clock, Effect, Schema } from "effect"
 import { Db } from "../services/db.ts"
 import { hashToken, newSessionToken, newUserId } from "./ids.ts"
@@ -51,7 +52,9 @@ export const findSession = Effect.fn("auth.findSession")(function* (token: Sessi
 		yield* hashToken(token),
 	])
 	const row = yield* firstRow(SessionRow, rows)
-	if (row === undefined || row.expires_at <= now) return yield* new NotSignedIn()
+	if (row === undefined || row.expires_at <= now) {
+		return yield* new NotSignedIn()
+	}
 	return row.user_id
 })
 
@@ -60,6 +63,8 @@ export const loadProfile = Effect.fn("auth.loadProfile")(function* (userId: User
 	const db = yield* Db
 	const rows = yield* db.query("SELECT display_name, avatar_url FROM users WHERE id = ?", [userId])
 	const row = yield* firstRow(ProfileRow, rows)
-	if (row === undefined) return yield* new NotSignedIn()
+	if (row === undefined) {
+		return yield* new NotSignedIn()
+	}
 	return { name: row.display_name, avatarUrl: row.avatar_url }
 })

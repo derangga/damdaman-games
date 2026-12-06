@@ -2,7 +2,8 @@ import { legalTurns, outcome } from "@damdaman/engine"
 import type { PointId } from "@damdaman/engine"
 import { Atom } from "effect/reactivity"
 import type { AtomRegistry } from "effect/reactivity"
-import type { AnimStep, Connection, MatchEvent, MatchSource, MatchView, Rejection } from "./types"
+import { MatchEvent } from "./types"
+import type { AnimStep, Connection, MatchSource, MatchView, Rejection } from "./types"
 
 /** What only this client knows. `path` includes the start point. */
 export type Local = {
@@ -50,7 +51,9 @@ const startsWith = (turn: ReadonlyArray<PointId>, path: ReadonlyArray<PointId>) 
 
 /** The points the path can grow to, or the stones that can start while the path is empty. */
 export const hintsAtom = Atom.readable((get): ReadonlyArray<PointId> => {
-	if (get(inputBlockedAtom)) return []
+	if (get(inputBlockedAtom)) {
+		return []
+	}
 	const { path } = get(localAtom)
 	const next = get(turnsAtom).flatMap((turn) =>
 		startsWith(turn.path, path) ? [turn.path[path.length]] : [],
@@ -92,34 +95,32 @@ export const outcomeAtom = Atom.readable((get) => {
 export const connectMatch = (registry: AtomRegistry.AtomRegistry, source: MatchSource) => {
 	const setLocal = (f: (local: Local) => Local) => registry.update(localAtom, f)
 
-	const onEvent = (event: MatchEvent) => {
-		switch (event._tag) {
-			case "snapshot":
-				registry.set(serverAtom, event.view)
-				registry.set(settledAtom, event.view)
-				registry.set(localAtom, emptyLocal)
-				break
-			case "played":
-				registry.set(serverAtom, event.view)
-				setLocal((local) => ({
-					path: [],
-					queue: [...local.queue, event.step],
-					rejection: null,
-					pending: false,
-				}))
-				break
-			case "updated": // the path and the queue stay; the settled view follows now unless the queue is still playing
-				registry.set(serverAtom, event.view)
-				if (registry.get(localAtom).queue.length === 0) registry.set(settledAtom, event.view)
-				break
-			case "rejected": // the path stays, so the player can fix it
-				setLocal((local) => ({ ...local, rejection: event.error, pending: false }))
-				break
-			case "connection":
-				registry.set(connectionAtom, event.state)
-				break
-		}
-	}
+	const onEvent = MatchEvent.$match({
+		snapshot: ({ view }) => {
+			registry.set(serverAtom, view)
+			registry.set(settledAtom, view)
+			registry.set(localAtom, emptyLocal)
+		},
+		played: ({ view, step }) => {
+			registry.set(serverAtom, view)
+			setLocal((local) => ({
+				path: [],
+				queue: [...local.queue, step],
+				rejection: null,
+				pending: false,
+			}))
+		},
+		// The path and the queue stay. The settled view follows now unless the queue is still playing.
+		updated: ({ view }) => {
+			registry.set(serverAtom, view)
+			if (registry.get(localAtom).queue.length === 0) {
+				registry.set(settledAtom, view)
+			}
+		},
+		// The path stays, so the player can fix it.
+		rejected: ({ error }) => setLocal((local) => ({ ...local, rejection: error, pending: false })),
+		connection: ({ state }) => registry.set(connectionAtom, state),
+	})
 	registry.set(serverAtom, null)
 	registry.set(settledAtom, null)
 	registry.set(localAtom, emptyLocal)
@@ -133,32 +134,49 @@ export const connectMatch = (registry: AtomRegistry.AtomRegistry, source: MatchS
 		/** Taps a point: starts a path, grows it, or drops a lone start point. */
 		tap: (point: PointId) => {
 			const { path } = registry.get(localAtom)
-			if (registry.get(inputBlockedAtom)) return
-			if (registry.get(hintsAtom).includes(point)) return setPath([...path, point])
-			if (path.length !== 1) return
-			if (point === path[0]) return setPath([])
+			if (registry.get(inputBlockedAtom)) {
+				return
+			}
+			if (registry.get(hintsAtom).includes(point)) {
+				return setPath([...path, point])
+			}
+			if (path.length !== 1) {
+				return
+			}
+			if (point === path[0]) {
+				return setPath([])
+			}
 			// Another stone that can move replaces the lone start point.
-			if (registry.get(turnsAtom).some((turn) => turn.path[0] === point)) setPath([point])
+			if (registry.get(turnsAtom).some((turn) => turn.path[0] === point)) {
+				setPath([point])
+			}
 		},
 		undo: () => {
-			if (registry.get(canUndoAtom)) setPath(registry.get(localAtom).path.slice(0, -1))
+			if (registry.get(canUndoAtom)) {
+				setPath(registry.get(localAtom).path.slice(0, -1))
+			}
 		},
 		play: () => {
-			if (!registry.get(canPlayAtom)) return
+			if (!registry.get(canPlayAtom)) {
+				return
+			}
 			setLocal((local) => ({ ...local, pending: true }))
 			source.submitTurn(registry.get(localAtom).path)
 		},
 		/** Removes the named stones with a DAM claim. */
 		claim: (points: ReadonlyArray<PointId>) => {
-			if (!registry.get(damLitAtom)) return
+			if (!registry.get(damLitAtom)) {
+				return
+			}
 			setLocal((local) => ({ ...local, pending: true }))
 			source.claimDam(points)
 		},
 		/** The board finished playing the first step of the queue. */
 		stepDone: () => {
 			setLocal((local) => ({ ...local, queue: local.queue.slice(1) }))
-			if (registry.get(localAtom).queue.length === 0)
+			if (registry.get(localAtom).queue.length === 0) {
 				registry.set(settledAtom, registry.get(serverAtom))
+			}
 		},
 		dispose: unsubscribe,
 	}

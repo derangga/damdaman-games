@@ -1,5 +1,7 @@
-import { useEffect, useState, type FormEvent } from "react"
-import { devSignIn, fetchMe, startDevMatch, type Me } from "../auth/api"
+import { useEffect, useState } from "react"
+import type { FormEvent } from "react"
+import { devSignIn, fetchMe, startDevMatch } from "../auth/api"
+import type { Me } from "../auth/api"
 import { useNavigate } from "./router"
 
 /** Local-dev sign-in for the landing page. The real landing screen replaces it. */
@@ -16,12 +18,14 @@ export const DevSignIn = () => {
 		event.preventDefault()
 		const ok = await devSignIn(name)
 		setFailed(!ok)
-		if (ok) setMe(await fetchMe())
+		if (ok) {
+			setMe(await fetchMe())
+		}
 	}
 
 	return (
 		<>
-			<form onSubmit={submit}>
+			<form onSubmit={(event) => void submit(event)}>
 				<label>
 					Display name{" "}
 					<input value={name} maxLength={32} onChange={(e) => setName(e.target.value)} />
@@ -45,14 +49,16 @@ const DevMatch = ({ me }: { me: Me }) => {
 		event.preventDefault()
 		const roomId = await startDevMatch(opponent.trim())
 		setFailed(roomId === null)
-		if (roomId === null) return
+		if (roomId === null) {
+			return
+		}
 		// The router matches paths only, so the room goes in the URL by hand. That URL is the link for the other player.
 		window.history.pushState(null, "", `/match?room=${roomId}`)
 		navigate("match")
 	}
 
 	return (
-		<form onSubmit={start}>
+		<form onSubmit={(event) => void start(event)}>
 			<p>
 				Your user id: <code>{me.userId}</code>{" "}
 				<button type="button" onClick={() => void navigator.clipboard.writeText(me.userId)}>

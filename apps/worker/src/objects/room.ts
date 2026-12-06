@@ -1,17 +1,19 @@
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import type { D1Database } from "@cloudflare/workers-types"
-import { RoomId, type MatchSetup, type Seat } from "@damdaman/protocol"
+import { RoomId } from "@damdaman/protocol"
+import type { MatchSetup, Seat } from "@damdaman/protocol"
 import { Effect, Layer, Schema } from "effect"
 import { AppConfig } from "../config.ts"
 import { Database } from "../database.ts"
-import { InitConflict, makeRoom } from "../domain/room.ts"
+import { InitConflict, layerRoom, roomMethods } from "../domain/room.ts"
 import { layerD1 } from "../services/db-d1.ts"
 import { layerDb } from "../services/profiles.ts"
-import { layerSql, type Seats } from "../services/room-storage.ts"
+import { layerSql } from "../services/room-storage.ts"
+import type { Seats } from "../services/room-storage.ts"
 import { layerDurableObject } from "../services/sockets-do.ts"
 
 /** What a caller of the Room sees: the RPC methods. The socket handlers are called by the runtime. */
-export interface RoomShape {
+export interface RoomRpc {
 	readonly init: (
 		setup: MatchSetup,
 		seats: Seats,
@@ -19,7 +21,7 @@ export interface RoomShape {
 	) => Effect.Effect<void, InitConflict>
 }
 
-export class Room extends Cloudflare.DurableObject<Room, RoomShape>()("Room", {
+export class Room extends Cloudflare.DurableObject<Room, RoomRpc>()("Room", {
 	errors: [InitConflict],
 }) {}
 
@@ -39,12 +41,15 @@ export default Room.make(
 				}),
 				layerDurableObject(state.raw),
 				// `raw` only reads the Worker env. Its RuntimeContext requirement is a type artifact, so the cast is safe.
+				// oxlint-disable-next-line typescript/no-unsafe-type-assertion
 				layerDb.pipe(Layer.provide(layerD1(d1.raw as Effect.Effect<D1Database>))),
 			)
 			// The Worker addresses the Room by name, and the name is the room id.
 			const roomId = yield* Schema.decodeUnknownEffect(RoomId)(state.raw.id.name).pipe(Effect.orDie)
-			return yield* makeRoom({ roomId, turnSeconds: config.turnSeconds }).pipe(
-				Effect.provide(services),
+			return yield* roomMethods.pipe(
+				Effect.provide(
+					layerRoom({ roomId, turnSeconds: config.turnSeconds }).pipe(Layer.provide(services)),
+				),
 			)
 		})
 	}),

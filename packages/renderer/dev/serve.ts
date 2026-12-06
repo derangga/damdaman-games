@@ -1,7 +1,13 @@
 // Run: bun packages/renderer/dev/serve.ts   then open http://localhost:3111
 const built = await Bun.build({ entrypoints: [`${import.meta.dir}/main.ts`], target: "browser" })
-if (!built.success) throw new AggregateError(built.logs, "dev build failed")
-const js = await built.outputs[0]!.text()
+if (!built.success) {
+	throw new AggregateError(built.logs, "dev build failed")
+}
+const [output] = built.outputs
+if (!output) {
+	throw new Error("dev build produced no output")
+}
+const js = await output.text()
 
 Bun.serve({
 	port: 3111,

@@ -10,7 +10,7 @@ import { roomSocket } from "./socket.ts"
  * `/auth/dev` or `/api/dev/match`: the routes need `DEV_AUTH` and local dev (`alchemy dev`) together. Without both the
  * router has no such routes, and a request gets 404.
  */
-export const makeRoutes = (options: {
+export const layerRoutes = (options: {
 	devAuth: boolean
 	localDev: boolean
 	sessionCookieSecure: boolean

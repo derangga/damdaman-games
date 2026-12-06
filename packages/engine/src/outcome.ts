@@ -17,12 +17,16 @@ const other = (seat: Seat): Seat => (seat === "A" ? "B" : "A")
 export const outcome = (state: GameState): Outcome => {
 	const has = (seat: Seat) => [...state.board.values()].some((s) => s.seat === seat)
 	for (const loser of ["A", "B"] as const) {
-		if (!has(loser)) return { kind: "win", winner: other(loser), reason: "no_stones" }
+		if (!has(loser)) {
+			return { kind: "win", winner: other(loser), reason: "no_stones" }
+		}
 	}
 	if (legalTurns(state).length === 0) {
 		return { kind: "win", winner: other(state.turn), reason: "no_moves" }
 	}
-	if (state.pendingDam) return { kind: "ongoing" }
+	if (state.pendingDam) {
+		return { kind: "ongoing" }
+	}
 	if (state.quietMoves >= state.rules.drawAfterQuietMoves) {
 		return { kind: "draw", reason: "quiet_moves" }
 	}

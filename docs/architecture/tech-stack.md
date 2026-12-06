@@ -4,31 +4,31 @@ This doc maps each part of [the system design](system-design.md) to a tool, a pa
 
 ## Stack at a glance
 
-| Concern                               | Choice                                                                                              | Package                              | First used in |
-| ------------------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------ | ------------- |
-| Language                              | TypeScript, strict mode                                                                             | `typescript`                         | Phase 1       |
-| Package manager, scripts and monorepo | Bun workspaces                                                                                      | `bun`                                | Phase 1       |
-| Dev environment                       | Nix flake with Bun, Bend 2 and the tools below                                                      | `flake.nix`                          | Phase 1       |
-| Runtime                               | Cloudflare Workers (workerd)                                                                        |                                      | Phase 2       |
-| Infrastructure as code and local dev  | Alchemy v2                                                                                          | `alchemy`, `@alchemy.run/cloudflare` | Phase 2       |
-| Backend logic                         | Effect 4                                                                                            | `effect`                             | Phase 2       |
-| Message schemas                       | Effect Schema                                                                                       | `effect`                             | Phase 2       |
-| D1 access                             | A small `Db` service over the D1 binding, with `query` and `batch`                                  | `@alchemy.run/cloudflare`            | Phase 3       |
-| Room storage access                   | Effect SQL for Durable Object SQLite                                                                | `@effect/sql-sqlite-do`              | Phase 2       |
-| Rules engine                          | Plain TypeScript, no dependencies                                                                   | `@damdaman/engine`                   | Phase 1       |
-| Frontend build                        | Vite                                                                                                | `vite`                               | Phase 1       |
-| UI framework                          | React (see [the UI framework choice](#use-react-for-the-screens-and-keep-the-board-framework-free)) | `react`, `react-dom`                 | Phase 1       |
-| Client state                          | Effect atoms                                                                                        | `@effect/atom-react`                 | Phase 1       |
-| Styles                                | Plain CSS with custom properties from `tokens.css`                                                  |                                      | Phase 1       |
-| Font                                  | Fredoka, self-hosted                                                                                | `@fontsource-variable/fredoka`       | Phase 1       |
-| Board rendering                       | Our own: Canvas 2D, then WebGL2, then WebGPU                                                        | `@damdaman/renderer`                 | Phase 1, 6, 7 |
-| Sound                                 | Web Audio, ZzFX, Kenney CC0 sounds                                                                  | `zzfx`                               | Phase 6       |
-| Formal verification of the rules      | Bend 2 proofs                                                                                       | `bend`                               | Phase 1       |
-| Handler checks with service fakes     | Bun's built-in test runner                                                                          | `bun test`                           | Phase 2       |
-| End-to-end tests                      | Playwright on Bun, two browser contexts                                                             | `@playwright/test`                   | Phase 2       |
-| Lint                                  | oxlint, plus ast-grep rules for Effect patterns                                                     | `oxlint`, `@ast-grep/cli`            | Phase 1       |
-| Format                                | oxfmt                                                                                               | `oxfmt`                              | Phase 1       |
-| CI and preview stages                 | GitHub Actions running `alchemy deploy`                                                             |                                      | Phase 5       |
+| Concern                               | Choice                                                                                              | Package                                                        | First used in |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | ------------- |
+| Language                              | TypeScript, strict mode                                                                             | `typescript`                                                   | Phase 1       |
+| Package manager, scripts and monorepo | Bun workspaces                                                                                      | `bun`                                                          | Phase 1       |
+| Dev environment                       | Nix flake with Bun, Bend 2 and the tools below                                                      | `flake.nix`                                                    | Phase 1       |
+| Runtime                               | Cloudflare Workers (workerd)                                                                        |                                                                | Phase 2       |
+| Infrastructure as code and local dev  | Alchemy v2                                                                                          | `alchemy`, `@alchemy.run/cloudflare`                           | Phase 2       |
+| Backend logic                         | Effect 4                                                                                            | `effect`                                                       | Phase 2       |
+| Message schemas                       | Effect Schema                                                                                       | `effect`                                                       | Phase 2       |
+| D1 access                             | A small `Db` service over the D1 binding, with `query` and `batch`                                  | `@alchemy.run/cloudflare`                                      | Phase 3       |
+| Room storage access                   | Effect SQL for Durable Object SQLite                                                                | `@effect/sql-sqlite-do`                                        | Phase 2       |
+| Rules engine                          | Plain TypeScript, no dependencies                                                                   | `@damdaman/engine`                                             | Phase 1       |
+| Frontend build                        | Vite                                                                                                | `vite`                                                         | Phase 1       |
+| UI framework                          | React (see [the UI framework choice](#use-react-for-the-screens-and-keep-the-board-framework-free)) | `react`, `react-dom`                                           | Phase 1       |
+| Client state                          | Effect atoms                                                                                        | `@effect/atom-react`                                           | Phase 1       |
+| Styles                                | Plain CSS with custom properties from `tokens.css`                                                  |                                                                | Phase 1       |
+| Font                                  | Fredoka, self-hosted                                                                                | `@fontsource-variable/fredoka`                                 | Phase 1       |
+| Board rendering                       | Our own: Canvas 2D, then WebGL2, then WebGPU                                                        | `@damdaman/renderer`                                           | Phase 1, 6, 7 |
+| Sound                                 | Web Audio, ZzFX, Kenney CC0 sounds                                                                  | `zzfx`                                                         | Phase 6       |
+| Formal verification of the rules      | Bend 2 proofs                                                                                       | `bend`                                                         | Phase 1       |
+| Handler checks with service fakes     | Bun's built-in test runner                                                                          | `bun test`                                                     | Phase 2       |
+| End-to-end tests                      | Playwright on Bun, two browser contexts                                                             | `@playwright/test`                                             | Phase 2       |
+| Lint                                  | oxlint with the Cloudflare preset, plus ast-grep rules for Effect patterns                          | `oxlint`, `@cloudflare/oxlint-config`, `tsrs`, `@ast-grep/cli` | Phase 1       |
+| Format                                | oxfmt                                                                                               | `oxfmt`                                                        | Phase 1       |
+| CI and preview stages                 | GitHub Actions running `alchemy deploy`                                                             |                                                                | Phase 5       |
 
 All Effect packages share one version number in Effect 4. Pin `effect` and every `@effect/*` package to the same exact version. Pin Alchemy to an exact version too, because its Effect runtime API can still change.
 
@@ -42,7 +42,7 @@ damdaman-games/
 ├── package.json              workspaces (apps/*, packages/*) and root scripts
 ├── bun.lock                  the lockfile, committed
 ├── tsconfig.base.json        shared compiler options
-├── .oxlintrc.json            lint rules
+├── oxlint.config.ts          lint rules
 ├── .oxfmtrc.json             format options
 ├── sgconfig.yml              ast-grep config
 ├── rules/                    ast-grep rules for Effect patterns
@@ -176,17 +176,18 @@ The app does not need a full framework such as Next.js or Remix. It is a single-
 
 Bun is the package manager, the workspace tool and the script runner. Production code never runs on Bun: the Worker and the Durable Objects run on workerd, and the client runs in the browser. So Bun's runtime differences from Node.js cannot reach players, and the repo needs no Node.js at all.
 
-| Task                                    | Runs on                                |
-| --------------------------------------- | -------------------------------------- |
-| `bun install`, workspaces, the lockfile | Bun                                    |
-| Root scripts such as `bun run dev`      | Bun                                    |
-| `alchemy dev` and `alchemy deploy`      | Bun                                    |
-| Vite dev server and build               | Bun                                    |
-| `bun test`                              | Bun                                    |
-| Bend 2 proof checks                     | The `bend` CLI, which runs on Bun      |
-| Playwright                              | Bun                                    |
-| oxlint, oxfmt, ast-grep                 | Native binaries, no JavaScript runtime |
-| The Worker and the objects              | workerd                                |
+| Task                                    | Runs on                                                                                  |
+| --------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `bun install`, workspaces, the lockfile | Bun                                                                                      |
+| Root scripts such as `bun run dev`      | Bun                                                                                      |
+| `alchemy dev` and `alchemy deploy`      | Bun                                                                                      |
+| Vite dev server and build               | Bun                                                                                      |
+| `bun test`                              | Bun                                                                                      |
+| Bend 2 proof checks                     | The `bend` CLI, which runs on Bun                                                        |
+| Playwright                              | Bun                                                                                      |
+| oxlint                                  | A native binary. Bun loads its TypeScript config, and tsrs supplies the type information |
+| oxfmt, ast-grep                         | Native binaries, no JavaScript runtime                                                   |
+| The Worker and the objects              | workerd                                                                                  |
 
 `flake.nix` gives every machine the same tools: Bun, Bend 2, ast-grep and the Playwright browsers, from one pinned nixpkgs revision. `nix develop` opens the shell. With direnv, the shell opens when you enter the folder. CI uses the same flake, so CI and your machine run the same versions.
 
@@ -224,9 +225,12 @@ Playwright opens two browser contexts, signs in two players with the dev sign-in
 
 ## Lint and format with oxc
 
-oxlint checks the code, and oxfmt formats it. Both are native binaries from the oxc project, so they finish in milliseconds and need no JavaScript runtime.
+oxlint checks the code, and oxfmt formats it. Both are native binaries from the oxc project.
 
-- oxlint runs its TypeScript, React and import plugins, with the correctness rules set to error. Its plugins and categories are in `.oxlintrc.json`.
+- oxlint extends `@cloudflare/oxlint-config` and also sets the correctness category to error. The preset turns on type-aware rules, such as `no-unsafe-*`, `no-floating-promises` and `switch-exhaustiveness-check`. tsrs supplies the types for these rules, so a full lint takes about a minute where `tsc --build` takes under a second. The config is `oxlint.config.ts`, and Bun loads it.
+- `tools/oxlint/anti-slop/` holds the anti-slop rules the preset lacks, such as `no-unknown-parameters`: a function takes a parsed domain type, not `unknown`. Its `UPSTREAM.md` records the source and the local changes.
+- Each rule the project turns off or narrows has its reason beside it in `oxlint.config.ts`. Read the reasons before you change one.
+- tsrs is a beta. Pin its exact version, and update it on purpose. When tsrs and `tsc` disagree about a type, `tsc` decides. An autofix from `no-unnecessary-type-assertion` can remove a cast that `tsc` needs.
 - oxfmt formats TypeScript, TSX, JSON, CSS and Markdown, with tabs for indentation. Its options are in `.oxfmtrc.json`.
 - The ast-grep rules check Effect patterns that oxlint has no rules for, such as error handling inside an `Effect.gen` body.
 

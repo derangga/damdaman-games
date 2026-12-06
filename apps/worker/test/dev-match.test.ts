@@ -1,17 +1,18 @@
 import { describe, expect, test } from "bun:test"
 import { presetRules } from "@damdaman/engine"
-import { RoomId, type UserId } from "@damdaman/protocol"
+import { RoomId } from "@damdaman/protocol"
+import type { UserId } from "@damdaman/protocol"
 import { Layer, Schema } from "effect"
 import { Digest, SecureRandom } from "effect/crypto"
 import * as HttpRouter from "effect/http/HttpRouter"
-import { makeRoutes } from "../src/http/routes.ts"
+import { layerRoutes } from "../src/http/routes.ts"
 import { memoryDb } from "./db-sqlite.ts"
 import { budi, fakeRoomNs } from "./room-fakes.ts"
 
 const setup = (failRooms = 0, failDb = 0) => {
 	const db = memoryDb({ failFirst: failDb })
 	const rooms = fakeRoomNs({ failFirst: failRooms })
-	const routes = makeRoutes({
+	const routes = layerRoutes({
 		devAuth: true,
 		localDev: true,
 		sessionCookieSecure: false,
@@ -37,7 +38,9 @@ const setup = (failRooms = 0, failDb = 0) => {
 		handler(
 			new Request("http://localhost/api/dev/match", {
 				method: "POST",
-				headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) },
+				headers: cookie
+					? { "content-type": "application/json", cookie }
+					: { "content-type": "application/json" },
 				body,
 			}),
 		)

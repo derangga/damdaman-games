@@ -1,22 +1,16 @@
-import { initialState, outcome, type GameState } from "@damdaman/engine"
-import {
-	ClientMsg,
-	IllegalDam,
-	IllegalTurn,
-	MatchSetup,
-	NotPlaying,
-	StaleSeq,
-	UserId,
-	type MatchSummary,
-	type RoomId,
-	type Seat,
-	type ServerMsg,
-} from "@damdaman/protocol"
-import { Clock, Context, Effect, Option, Schema } from "effect"
+import { initialState, outcome } from "@damdaman/engine"
+import type { GameState } from "@damdaman/engine"
+import type { IllegalDam, IllegalTurn } from "@damdaman/protocol"
+import { ClientMsg, MatchSetup, NotPlaying, ServerMsg, StaleSeq, UserId } from "@damdaman/protocol"
+import type { MatchSummary, RoomId, Seat } from "@damdaman/protocol"
+import { Clock, Context, Effect, Layer, Match, Option, Predicate, Schema } from "effect"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
-import { Profiles, type Profile } from "../services/profiles.ts"
-import { RoomStorage, type Seats } from "../services/room-storage.ts"
-import { Sockets, type Socket } from "../services/sockets.ts"
+import { Profiles } from "../services/profiles.ts"
+import type { Profile } from "../services/profiles.ts"
+import { RoomStorage } from "../services/room-storage.ts"
+import type { Seats } from "../services/room-storage.ts"
+import { Sockets } from "../services/sockets.ts"
+import type { Socket } from "../services/sockets.ts"
 import { applyTurnE, claimDamE } from "./engine.ts"
 import { toMatchView } from "./view.ts"
 
@@ -42,7 +36,7 @@ type RoomMemory = {
 	readonly turnSeconds: number
 	readonly profiles: Map<UserId, Profile>
 	/** Times of the recent bad messages of a socket. Waking from hibernation resets the count. */
-	readonly badMessages: WeakMap<object, number[]>
+	readonly badMessages: WeakMap<object, Array<number>>
 }
 
 const seatOf = (seats: Seats, userId: UserId): Option.Option<Seat> =>
@@ -81,8 +75,9 @@ const init = Effect.fn("room.init")(
 				meta.seats.A === seats.A &&
 				meta.seats.B === seats.B &&
 				meta.firstSeat === firstSeat
-			)
+			) {
 				return
+			}
 			return yield* new InitConflict({ message: "The Room was set up with a different match" })
 		}
 		yield* storage.init({
@@ -119,11 +114,11 @@ const sendSnapshot = Effect.fn("room.sendSnapshot")(
 			B: (yield* sockets.bySeat("B")).length > 0,
 		}
 		const view = toMatchView(meta, state, { A, B }, connected, you, yield* Clock.currentTimeMillis)
-		yield* sockets.send(socket, { _tag: "room:snapshot", view } satisfies ServerMsg)
+		yield* sockets.send(socket, ServerMsg.cases["room:snapshot"].make({ view }))
 	},
 	(effect, _memory, socket) =>
 		effect.pipe(
-			Effect.retry({ times: 1, while: (error) => error._tag === "D1Failed" }),
+			Effect.retry({ times: 1, while: Predicate.isTagged("D1Failed") }),
 			Effect.catchTags({
 				D1Failed: () =>
 					Sockets.use((sockets) =>
@@ -176,11 +171,10 @@ const connect = Effect.fn("room.connect")(
 )
 
 /** The sender is told with the protocol's `error` message (`game:rejected` cannot carry a ParseError). */
-const BAD_MESSAGE_REPLY: ServerMsg = {
-	_tag: "error",
+const BAD_MESSAGE_REPLY = ServerMsg.cases.error.make({
 	tag: "ParseError",
 	message: "Not a valid room message",
-}
+})
 
 /** Every bad message gets the `error` reply. The 10th in one rolling minute also closes the socket with 1008. */
 const rejectBadMessage = Effect.fn("room.rejectBadMessage")(function* (
@@ -195,8 +189,9 @@ const rejectBadMessage = Effect.fn("room.rejectBadMessage")(function* (
 	memory.badMessages.set(socket.ws, recent)
 	const sockets = yield* Sockets
 	yield* sockets.send(socket, BAD_MESSAGE_REPLY)
-	if (recent.length >= MAX_BAD_MESSAGES)
+	if (recent.length >= MAX_BAD_MESSAGES) {
 		yield* sockets.close(socket, CLOSE.badMessages, "too many bad messages")
+	}
 })
 
 const other = (seat: Seat): Seat => (seat === "A" ? "B" : "A")
@@ -204,15 +199,20 @@ const other = (seat: Seat): Seat => (seat === "A" ? "B" : "A")
 /** Sends to every open socket of both seats. */
 const broadcast = Effect.fn("room.broadcast")(function* (msg: ServerMsg) {
 	const sockets = yield* Sockets
-	for (const seat of ["A", "B"] as const)
+	for (const seat of ["A", "B"] as const) {
 		yield* Effect.forEach(yield* sockets.bySeat(seat), (socket) => sockets.send(socket, msg))
+	}
 })
 
 /** The match as stored, once its status is `playing` and the action's `seq` is the stored one. */
 const requireTurnable = Effect.fn("room.requireTurnable")(function* (seq: number) {
 	const room = yield* requireRoom
-	if (room.meta.status !== "playing") return yield* new NotPlaying({ status: room.meta.status })
-	if (room.state.seq !== seq) return yield* new StaleSeq({ expected: room.state.seq, got: seq })
+	if (room.meta.status !== "playing") {
+		return yield* new NotPlaying({ status: room.meta.status })
+	}
+	if (room.state.seq !== seq) {
+		return yield* new StaleSeq({ expected: room.state.seq, got: seq })
+	}
 	return room
 })
 
@@ -236,7 +236,7 @@ const endMatch = Effect.fn("room.endMatch")(function* (result: MatchSummary["res
 		endedAt: yield* Clock.currentTimeMillis,
 	}
 	yield* storage.endMatch(seq, summary)
-	yield* broadcast({ _tag: "room:ended", seq, summary })
+	yield* broadcast(ServerMsg.cases["room:ended"].make({ seq, summary }))
 })
 
 /** After a turn or a DAM claim: the engine's verdict ends the match, or nothing happens. */
@@ -265,16 +265,17 @@ const playTurn = Effect.fn("room.playTurn")(function* (
 		turnDeadline,
 		at: now,
 	})
-	yield* broadcast({
-		_tag: "game:turn_played",
-		seq,
-		seat,
-		path: msg.path,
-		captured: played.captured,
-		promoted: played.promoted,
-		pendingDam: played.state.pendingDam,
-		turnDeadline,
-	})
+	yield* broadcast(
+		ServerMsg.cases["game:turn_played"].make({
+			seq,
+			seat,
+			path: msg.path,
+			captured: played.captured,
+			promoted: played.promoted,
+			pendingDam: played.state.pendingDam,
+			turnDeadline,
+		}),
+	)
 	yield* endIfOver(played.state)
 })
 
@@ -293,7 +294,7 @@ const claimDam = Effect.fn("room.claimDam")(function* (
 		points: msg.points,
 		at: yield* Clock.currentTimeMillis,
 	})
-	yield* broadcast({ _tag: "game:dam_claimed", seq, seat, points: msg.points })
+	yield* broadcast(ServerMsg.cases["game:dam_claimed"].make({ seq, seat, points: msg.points }))
 	yield* endIfOver(game)
 })
 
@@ -312,10 +313,12 @@ const offerDraw = Effect.fn("room.offerDraw")(function* (
 ) {
 	const storage = yield* RoomStorage
 	const { state } = yield* requireTurnable(msg.seq)
-	if (state.drawOffer !== null) return
+	if (state.drawOffer !== null) {
+		return
+	}
 	const seq = state.seq + 1
 	yield* storage.setDrawOffer(seq, seat)
-	yield* broadcast({ _tag: "game:draw_offered", seq, by: seat })
+	yield* broadcast(ServerMsg.cases["game:draw_offered"].make({ seq, by: seat }))
 })
 
 /**
@@ -330,11 +333,16 @@ const answerDraw = Effect.fn("room.answerDraw")(function* (
 	const storage = yield* RoomStorage
 	const sockets = yield* Sockets
 	const { state } = yield* requireTurnable(msg.seq)
-	if (state.drawOffer === null || state.drawOffer === seat) return
-	if (msg.accept) return yield* endMatch({ kind: "draw", reason: "agreed" })
+	if (state.drawOffer === null || state.drawOffer === seat) {
+		return
+	}
+	if (msg.accept) {
+		return yield* endMatch({ kind: "draw", reason: "agreed" })
+	}
 	yield* storage.clearDrawOffer(state.seq + 1)
-	for (const to of ["A", "B"] as const)
+	for (const to of ["A", "B"] as const) {
 		yield* Effect.forEach(yield* sockets.bySeat(to), (socket) => sendSnapshot(memory, socket, to))
+	}
 })
 
 /** Only the sender hears a rejection, with the seq the Room holds now. */
@@ -344,9 +352,12 @@ const reject = Effect.fn("room.reject")(function* (
 ) {
 	const { state } = yield* requireRoom
 	yield* Sockets.use((sockets) =>
-		sockets.send(socket, { _tag: "game:rejected", seq: state.seq, error } satisfies ServerMsg),
+		sockets.send(socket, ServerMsg.cases["game:rejected"].make({ seq: state.seq, error })),
 	)
 })
+
+// A client message the Room has no part in.
+const ignore = () => Effect.void
 
 /** `game:*` actions. `room:rematch` and `room:leave` come with Phase 5. */
 const routeToGame = Effect.fn("room.routeToGame")(
@@ -356,18 +367,23 @@ const routeToGame = Effect.fn("room.routeToGame")(
 		seat: Seat,
 		msg: Exclude<ClientMsg, { _tag: "room:sync" }>,
 	) {
-		switch (msg._tag) {
-			case "game:turn":
-				return yield* playTurn(memory, seat, msg)
-			case "game:claim_dam":
-				return yield* claimDam(seat, msg)
-			case "game:resign":
-				return yield* resign(seat, msg)
-			case "game:offer_draw":
-				return yield* offerDraw(seat, msg)
-			case "game:answer_draw":
-				return yield* answerDraw(memory, seat, msg)
-		}
+		return yield* Match.valueTags(msg, {
+			"game:turn": (turn) => playTurn(memory, seat, turn),
+			"game:claim_dam": (claim) => claimDam(seat, claim),
+			"game:resign": (resignation) => resign(seat, resignation),
+			"game:offer_draw": (offer) => offerDraw(seat, offer),
+			"game:answer_draw": (answer) => answerDraw(memory, seat, answer),
+			// Phase 5
+			"room:rematch": ignore,
+			"room:leave": ignore,
+			// The User and the Matchmaker handle these, not the Room.
+			"queue:join": ignore,
+			"queue:leave": ignore,
+			"invite:send": ignore,
+			"invite:cancel": ignore,
+			"invite:accept": ignore,
+			"invite:decline": ignore,
+		})
 	},
 	(effect, _memory, socket) =>
 		effect.pipe(
@@ -384,12 +400,17 @@ const routeToGame = Effect.fn("room.routeToGame")(
 const webSocketMessage = Effect.fn("room.webSocketMessage")(
 	function* (memory: RoomMemory, socket: Socket, data: string | ArrayBuffer) {
 		const sockets = yield* Sockets
-		const text = typeof data === "string" ? data : new TextDecoder().decode(data)
+		// workerd hands over a text or a binary frame, and the schema parses the text.
+		const text = Predicate.isString(data) ? data : new TextDecoder().decode(data)
 		const msg = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(ClientMsg))(text)
 		const seat = yield* sockets.seatOf(socket)
 		// A socket with no seat is already closed with 4003, so there is nobody to answer.
-		if (Option.isNone(seat)) return
-		if (msg._tag === "room:sync") return yield* sendSnapshot(memory, socket, seat.value)
+		if (Option.isNone(seat)) {
+			return
+		}
+		if (ClientMsg.guards["room:sync"](msg)) {
+			return yield* sendSnapshot(memory, socket, seat.value)
+		}
 		yield* routeToGame(memory, socket, seat.value, msg)
 	},
 	(effect, memory, socket) =>
@@ -400,7 +421,7 @@ const webSocketMessage = Effect.fn("room.webSocketMessage")(
  * The Room's methods, over the services in the context. The Durable Object calls this in its constructor, which
  * hibernation runs again, so the tables are created here and nothing else lives only in memory.
  */
-export const makeRoom = Effect.fn("room.make")(function* (options: {
+const make = Effect.fn("room.make")(function* (options: {
 	readonly roomId: RoomId
 	readonly turnSeconds: number
 }) {
@@ -425,4 +446,18 @@ export const makeRoom = Effect.fn("room.make")(function* (options: {
 		webSocketClose: (_socket: Socket, _code: number, _reason: string, _wasClean: boolean) =>
 			Effect.void,
 	}
+})
+
+/** The Room's methods. `layerRoom` builds them over RoomStorage, Sockets and Profiles. */
+export class RoomMethods extends Context.Service<
+	RoomMethods,
+	Effect.Success<ReturnType<typeof make>>
+>()("RoomMethods") {}
+
+export const layerRoom = (options: Parameters<typeof make>[0]) =>
+	Layer.effect(RoomMethods, make(options))
+
+/** The Room's methods from `layerRoom`, for the Durable Object and its test harness. */
+export const roomMethods = Effect.gen(function* () {
+	return yield* RoomMethods
 })

@@ -16,7 +16,9 @@ import {
 	serverAtom,
 	settledAtom,
 } from "../src/match/store"
-import type { MatchEvent, MatchSource } from "../src/match/types"
+import { IllegalDam, IllegalTurn, NotPlaying, StaleSeq } from "@damdaman/protocol"
+import { MatchEvent } from "../src/match/types"
+import type { MatchSource } from "../src/match/types"
 
 const setupOf = (rules: RulesConfig, preset: PresetName | "custom" = "custom") => ({
 	rules,
@@ -32,8 +34,8 @@ const open = (rules: RulesConfig, first: Seat = "A") => {
 
 /** A small seeded random generator, so a failing match can be replayed. */
 const rng = (seed: number) => () => {
-	seed = (seed * 1664525 + 1013904223) % 4294967296
-	return seed / 4294967296
+	seed = (seed * 1_664_525 + 1_013_904_223) % 4_294_967_296
+	return seed / 4_294_967_296
 }
 
 describe("local match", () => {
@@ -55,7 +57,9 @@ describe("local match", () => {
 					expect(get(damLitAtom)).toBe(false)
 					claims++
 					actions.stepDone()
-					if (server().status !== "playing") break
+					if (server().status !== "playing") {
+						break
+					}
 				}
 
 				const turns = legalTurns(server().game)
@@ -88,7 +92,9 @@ describe("local match", () => {
 			}
 			expect(get(outcomeAtom)!.kind).not.toBe("ongoing")
 			expect(server().seq).toBeGreaterThan(0)
-			if (preset === "klasik") expect(claims).toBeGreaterThan(0)
+			if (preset === "klasik") {
+				expect(claims).toBeGreaterThan(0)
+			}
 		})
 	}
 })
@@ -141,7 +147,7 @@ describe("the source", () => {
 		const stub: MatchSource = {
 			...real,
 			submitTurn: () =>
-				handler?.({ _tag: "rejected", error: { _tag: "StaleSeq", expected: 1, got: 0 } }),
+				handler?.(MatchEvent.rejected({ error: new StaleSeq({ expected: 1, got: 0 }) })),
 		}
 		let handler: Parameters<MatchSource["subscribe"]>[0] | undefined
 		const actions = connectMatch(registry, {
@@ -151,7 +157,7 @@ describe("the source", () => {
 		const turn = legalTurns(registry.get(serverAtom)!.game).find((t) => t.path.length === 2)!
 		turn.path.forEach((p) => actions.tap(p))
 		actions.play()
-		expect(registry.get(localAtom).rejection).toEqual({ _tag: "StaleSeq", expected: 1, got: 0 })
+		expect(registry.get(localAtom).rejection).toEqual(new StaleSeq({ expected: 1, got: 0 }))
 		expect(registry.get(localAtom).pending).toBe(false)
 		expect(registry.get(localAtom).path).toEqual(turn.path)
 		actions.undo()
@@ -196,19 +202,23 @@ describe("the source", () => {
 		turn.path.forEach((p) => actions.tap(p))
 		actions.play()
 		expect(registry.get(localAtom).pending).toBe(true)
-		handler({ _tag: "rejected", error: { _tag: "NotPlaying", status: "ended" } })
+		handler(MatchEvent.rejected({ error: new NotPlaying({ status: "ended" }) }))
 		expect(registry.get(localAtom).pending).toBe(false)
 		expect(registry.get(localAtom).path).toEqual(turn.path)
 		expect(registry.get(canPlayAtom)).toBe(true)
 	})
 
 	test("the local source turns down a bad path and a claim with no DAM pending", () => {
-		const events: string[] = []
+		const events: Array<MatchEvent> = []
 		const source = localSource(setupOf(customRules({ mode: 10 })), "A")
-		source.subscribe((e) => events.push(e._tag === "rejected" ? e.error._tag : e._tag))
-		source.submitTurn(["a1", "a2"] as unknown as PointId[])
+		source.subscribe((e) => events.push(e))
+		source.submitTurn(["a1", "a2"] as unknown as Array<PointId>)
 		source.claimDam([])
-		expect(events).toEqual(["snapshot", "IllegalTurn", "IllegalDam"])
+		expect(events.map((e) => e._tag)).toEqual(["snapshot", "rejected", "rejected"])
+		expect(events.slice(1)).toEqual([
+			MatchEvent.rejected({ error: new IllegalTurn({ reason: "not_your_stone" }) }),
+			MatchEvent.rejected({ error: new IllegalDam({ reason: "no_pending_dam" }) }),
+		])
 	})
 
 	test("DAM lights up for the player who did not miss, and goes out on a move", () => {
@@ -248,16 +258,17 @@ describe("an updated view", () => {
 		const turns = legalTurns(view.game)
 		const turn = turns[0]!
 		// The opponent's hop is still playing, and this player has started a path.
-		emit({
-			_tag: "played",
-			view,
-			step: { kind: "turn", seat: "B", path: turn.path, captured: [], promoted: false },
-		})
+		emit(
+			MatchEvent.played({
+				view,
+				step: { kind: "turn", seat: "B", path: turn.path, captured: [], promoted: false },
+			}),
+		)
 		registry.update(localAtom, (local) => ({ ...local, path: [turn.path[0]!] }))
 		const before = registry.get(localAtom)
 
 		const offered = { ...view, seq: view.seq + 1, drawOffer: "B" as const }
-		emit({ _tag: "updated", view: offered })
+		emit(MatchEvent.updated({ view: offered }))
 		expect(registry.get(serverAtom)).toBe(offered)
 		expect(registry.get(localAtom)).toEqual(before)
 		expect(registry.get(localAtom).queue).toHaveLength(1)
@@ -269,7 +280,7 @@ describe("an updated view", () => {
 
 		// With nothing animating, the settled view follows at once and the path is still kept.
 		const ended = { ...offered, seq: offered.seq + 1, status: "ended" as const, drawOffer: null }
-		emit({ _tag: "updated", view: ended })
+		emit(MatchEvent.updated({ view: ended }))
 		expect(registry.get(settledAtom)).toBe(ended)
 		expect(registry.get(localAtom).path).toEqual([turn.path[0]!])
 	})

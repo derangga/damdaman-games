@@ -2,6 +2,8 @@ export type Mode = 10 | 16
 export type Seat = "A" | "B"
 export type PointId = string & { readonly __brand: "PointId" }
 
+// The brand's one constructor. Every other PointId comes from here or from a board.
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion
 export const pointId = (x: number, y: number) => `${x},${y}` as PointId
 export const yOf = (id: PointId) => Number(id.split(",")[1])
 
@@ -14,9 +16,9 @@ export type Board = {
 }
 
 const p = pointId
-const col = (x: number, ys: number[]) => ys.map((y) => p(x, y))
-const row = (y: number, xs: number[]) => xs.map((x) => p(x, y))
-const diag = (...xys: [number, number][]) => xys.map(([x, y]) => p(x, y))
+const col = (x: number, ys: Array<number>) => ys.map((y) => p(x, y))
+const row = (y: number, xs: Array<number>) => xs.map((x) => p(x, y))
+const diag = (...xys: Array<[number, number]>) => xys.map(([x, y]) => p(x, y))
 
 export const LINES_16: ReadonlyArray<ReadonlyArray<PointId>> = [
 	// square rows
@@ -48,7 +50,10 @@ const build = (mode: Mode): Board => {
 	const lines =
 		mode === 16
 			? LINES_16
-			: LINES_16.map((line) => line.filter(inSquare)).filter((line) => line.length >= 2)
+			: LINES_16.flatMap((line) => {
+					const inside = line.filter(inSquare)
+					return inside.length >= 2 ? [inside] : []
+				})
 	const points = [...new Set(lines.flat())].sort((a, b) => yOf(a) - yOf(b) || a.localeCompare(b))
 	const neighbours = new Map<PointId, Map<PointId, PointId | null>>(
 		points.map((id) => [id, new Map()]),
@@ -57,8 +62,12 @@ const build = (mode: Mode): Board => {
 		line.forEach((id, i) => {
 			const prev = line[i - 1]
 			const next = line[i + 1]
-			if (next) neighbours.get(id)?.set(next, line[i + 2] ?? null)
-			if (prev) neighbours.get(id)?.set(prev, line[i - 2] ?? null)
+			if (next) {
+				neighbours.get(id)?.set(next, line[i + 2] ?? null)
+			}
+			if (prev) {
+				neighbours.get(id)?.set(prev, line[i - 2] ?? null)
+			}
 		})
 	}
 	return { mode, points, lines, neighbours }
@@ -68,6 +77,8 @@ const memo = new Map<Mode, Board>()
 
 export const board = (mode: Mode): Board => {
 	let b = memo.get(mode)
-	if (!b) memo.set(mode, (b = build(mode)))
+	if (!b) {
+		memo.set(mode, (b = build(mode)))
+	}
 	return b
 }

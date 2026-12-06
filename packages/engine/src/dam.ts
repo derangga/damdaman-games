@@ -22,7 +22,9 @@ export const claimDam = (
 	points: ReadonlyArray<PointId>,
 ): Result<GameState, IllegalDam> => {
 	const dam = state.pendingDam
-	if (!dam || seat !== state.turn || dam.against === seat) return fail({ reason: "no_pending_dam" })
+	if (!dam || seat !== state.turn || dam.against === seat) {
+		return fail({ reason: "no_pending_dam" })
+	}
 	if (new Set(points).size !== points.length || points.length !== dam.count) {
 		return fail({ reason: "wrong_count" })
 	}
@@ -30,6 +32,8 @@ export const claimDam = (
 		return fail({ reason: "not_opponent_stone" })
 	}
 	const stones = new Map(state.board)
-	for (const id of points) stones.delete(id)
+	for (const id of points) {
+		stones.delete(id)
+	}
 	return ok(withPosition({ ...state, board: stones, pendingDam: null, quietMoves: 0 }, true))
 }

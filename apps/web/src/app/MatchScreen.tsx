@@ -1,4 +1,4 @@
-import type { PointId, Seat } from "@damdaman/engine"
+import type { Outcome, PointId, Seat } from "@damdaman/engine"
 import { RoomId } from "@damdaman/protocol"
 import { RegistryContext, useAtomValue } from "@effect/atom-react"
 import { Option, Schema } from "effect"
@@ -34,13 +34,19 @@ const LOCAL_BOTTOM: Seat = "A"
 /** `/match?room=rm_...` is an online match. Without `room` it is the local game. A `room` that is no room id is `"bad"`. */
 const roomOfUrl = (): RoomId | "bad" | null => {
 	const room = new URLSearchParams(window.location.search).get("room")
-	if (room === null) return null
+	if (room === null) {
+		return null
+	}
 	return Option.getOrElse(Schema.decodeUnknownOption(RoomId)(room), () => "bad" as const)
 }
 
 const connectionText = (connection: Connection) => {
-	if (connection.kind === "live") return null
-	if (connection.kind === "reconnecting") return "Connection lost. Reconnecting…"
+	if (connection.kind === "live") {
+		return null
+	}
+	if (connection.kind === "reconnecting") {
+		return "Connection lost. Reconnecting…"
+	}
 	switch (connection.why) {
 		case "replaced":
 			return "This match is open in another tab. Close the other tab, then reload this one."
@@ -49,6 +55,14 @@ const connectionText = (connection: Connection) => {
 		case "lost":
 			return "Could not reconnect. Reload the page to try again."
 	}
+}
+
+/** The word on a player's card once the game is decided, or while it waits to start. */
+const seatLabel = (outcome: Outcome | null, seat: Seat) => {
+	if (outcome?.kind === "win") {
+		return outcome.winner === seat ? "Winner" : null
+	}
+	return outcome?.kind === "draw" ? "Draw" : "Waiting"
 }
 
 const Skeleton = ({ notice }: { notice: string | null }) => (
@@ -118,10 +132,16 @@ const Match = ({ room }: { room: RoomId | null }) => {
 
 	const onTap = useCallback(
 		(point: PointId) => {
-			if (!actions || !view) return
-			if (picks === null) return actions.tap(point)
+			if (!actions || !view) {
+				return
+			}
+			if (picks === null) {
+				return actions.tap(point)
+			}
 			const next = pickDam(picks, point, damCandidates(view.game), view.game.pendingDam?.count ?? 3)
-			if (!next.done) return setPicks(next.picked)
+			if (!next.done) {
+				return setPicks(next.picked)
+			}
 			setPicks(null)
 			actions.claim(next.picked)
 		},
@@ -129,7 +149,9 @@ const Match = ({ room }: { room: RoomId | null }) => {
 	)
 
 	const notice = connectionText(connection)
-	if (!view || !settled || !actions) return <Skeleton notice={notice} />
+	if (!view || !settled || !actions) {
+		return <Skeleton notice={notice} />
+	}
 	const { game, seats } = settled
 	const bottom = room ? view.you : LOCAL_BOTTOM
 	const top = bottom === "A" ? "B" : "A"
@@ -142,15 +164,7 @@ const Match = ({ room }: { room: RoomId | null }) => {
 				left={stonesLeft(game, seat)}
 				captured={<CapturedStones seat={seat} count={capturedBy(game, seat)} />}
 				clock={!ended && game.turn === seat ? clock : null}
-				label={
-					outcome?.kind === "win"
-						? outcome.winner === seat
-							? "Winner"
-							: null
-						: outcome?.kind === "draw"
-							? "Draw"
-							: "Waiting"
-				}
+				label={seatLabel(outcome, seat)}
 			/>
 		</div>
 	)

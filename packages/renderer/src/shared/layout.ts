@@ -44,7 +44,7 @@ export const layout = (
 		x: left + (flip ? maxX - p.x : p.x - minX) * scale,
 		y: top + (flip ? maxY - p.y : p.y - minY) * scale,
 	})
-	const triangle = (...corners: [number, number][]) => corners.map(([x, y]) => at({ x, y }))
+	const triangle = (...corners: Array<[number, number]>) => corners.map(([x, y]) => at({ x, y }))
 	const has = (id: PointId) => board.points.includes(id)
 	return {
 		scale,
@@ -72,7 +72,9 @@ export const pick = (l: Layout, x: number, y: number): PointId | null => {
 	let bestD = (PICK * l.scale) ** 2
 	for (const [id, p] of l.positions) {
 		const d = (p.x - x) ** 2 + (p.y - y) ** 2
-		if (d < bestD) [best, bestD] = [id, d]
+		if (d < bestD) {
+			;[best, bestD] = [id, d]
+		}
 	}
 	return best
 }

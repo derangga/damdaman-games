@@ -7,6 +7,7 @@ import { clockTurn, reading, TURN_MS } from "../src/match/clock"
 import { damCandidates, pickDam } from "../src/match/dam"
 import { jumpCount } from "../src/match/path"
 import { defaultSetup, localSource } from "../src/match/local-source"
+import { IllegalDam, IllegalTurn, NotPlaying, StaleSeq } from "@damdaman/protocol"
 import { rejectionText } from "../src/match/rejection"
 import { connectMatch, serverAtom, settledAtom, settledOutcomeAtom } from "../src/match/store"
 
@@ -110,7 +111,9 @@ describe("play badge", () => {
 			}
 			const next = legalTurns(state)[i % legalTurns(state).length]!
 			const moved = applyTurn(state, { seat: state.turn, path: next.path })
-			if (!moved.ok) break
+			if (!moved.ok) {
+				break
+			}
 			state = moved.value.state
 		}
 		throw new Error("no capture found")
@@ -118,10 +121,10 @@ describe("play badge", () => {
 })
 
 test("every rejection has a line to show", () => {
-	expect(rejectionText({ _tag: "IllegalTurn", reason: "must_capture" })).toContain("capture")
-	expect(rejectionText({ _tag: "IllegalDam", reason: "wrong_count" })).toBeTruthy()
-	expect(rejectionText({ _tag: "StaleSeq", expected: 1, got: 0 })).toBeTruthy()
-	expect(rejectionText({ _tag: "NotPlaying", status: "ended" })).toBeTruthy()
+	expect(rejectionText(new IllegalTurn({ reason: "must_capture" }))).toContain("capture")
+	expect(rejectionText(new IllegalDam({ reason: "wrong_count" }))).toBeTruthy()
+	expect(rejectionText(new StaleSeq({ expected: 1, got: 0 }))).toBeTruthy()
+	expect(rejectionText(new NotPlaying({ status: "ended" }))).toBeTruthy()
 })
 
 describe("settled view", () => {

@@ -1,4 +1,5 @@
-import { Context, type Effect, Schema } from "effect"
+import { Context, Schema } from "effect"
+import type { Effect } from "effect"
 
 export class D1Failed extends Schema.TaggedError<D1Failed>()("D1Failed", {
 	message: Schema.String,

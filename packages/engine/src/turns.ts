@@ -57,23 +57,27 @@ const jumps = (state: GameState, from: PointId, at: PointId, taken: ReadonlyArra
 
 /** Every jump path for the stone on `from`. A stone that can still jump must go on unless `mustContinueJump` is false. */
 const capturePaths = (state: GameState, from: PointId, stone: Stone) => {
-	const out: Candidate[] = []
-	const go = (path: PointId[], captured: PointId[]) => {
-		const at = path[path.length - 1] ?? from
+	const out: Array<Candidate> = []
+	const go = (path: Array<PointId>, captured: Array<PointId>) => {
+		const at = path.at(-1) ?? from
 		const next = jumps(state, from, at, captured)
 		if (captured.length > 0 && (next.length === 0 || !state.rules.mustContinueJump)) {
 			out.push({ stone, path, captured })
 		}
-		for (const [jumped, landing] of next) go([...path, landing], [...captured, jumped])
+		for (const [jumped, landing] of next) {
+			go([...path, landing], [...captured, jumped])
+		}
 	}
 	go([from], [])
 	return out
 }
 
-const steps = (state: GameState, from: PointId, stone: Stone): Candidate[] =>
-	[...(board(state.rules.mode).neighbours.get(from)?.keys() ?? [])]
-		.filter((to) => !state.board.has(to) && stepAllowed(state, from, to))
-		.map((to) => ({ stone, path: [from, to], captured: [] }))
+const steps = (state: GameState, from: PointId, stone: Stone): Array<Candidate> =>
+	[...(board(state.rules.mode).neighbours.get(from)?.keys() ?? [])].flatMap((to) =>
+		!state.board.has(to) && stepAllowed(state, from, to)
+			? [{ stone, path: [from, to], captured: [] }]
+			: [],
+	)
 
 /** The points a king reaches from `from` along each line, nearest first, ignoring who stands there. */
 const rays = (mode: Mode, from: PointId) => {
@@ -94,7 +98,7 @@ const rays = (mode: Mode, from: PointId) => {
 const slideAllowed = (state: GameState, points: number) =>
 	state.rules.king === "flying" || points % 2 === 1
 
-const kingSlides = (state: GameState, from: PointId, stone: Stone): Candidate[] =>
+const kingSlides = (state: GameState, from: PointId, stone: Stone): Array<Candidate> =>
 	rays(state.rules.mode, from).flatMap((ray) => {
 		const free = ray.findIndex((id) => state.board.has(id))
 		return ray
@@ -103,11 +107,13 @@ const kingSlides = (state: GameState, from: PointId, stone: Stone): Candidate[] 
 			.map((to) => ({ stone, path: [from, to], captured: [] }))
 	})
 
-const candidates = (state: GameState): Candidate[] => {
-	const captures: Candidate[] = []
-	const plain: Candidate[] = []
+const candidates = (state: GameState): Array<Candidate> => {
+	const captures: Array<Candidate> = []
+	const plain: Array<Candidate> = []
 	for (const [from, stone] of state.board) {
-		if (stone.seat !== state.turn) continue
+		if (stone.seat !== state.turn) {
+			continue
+		}
 		captures.push(...capturePaths(state, from, stone))
 		plain.push(...(stone.king ? kingSlides(state, from, stone) : steps(state, from, stone)))
 	}
@@ -131,7 +137,9 @@ export const legalTurns = (state: GameState): ReadonlyArray<Turn> =>
  */
 const whyIllegal = (state: GameState, path: ReadonlyArray<PointId>): IllegalTurn["reason"] => {
 	const [from, first] = path
-	if (!from || !first) return "bad_path"
+	if (!from || !first) {
+		return "bad_path"
+	}
 	if (state.board.get(from)?.king && path.length === 2) {
 		const ray = rays(state.rules.mode, from).find((r) => r.includes(first))
 		const points = ray ? ray.indexOf(first) + 1 : 0
@@ -140,15 +148,21 @@ const whyIllegal = (state: GameState, path: ReadonlyArray<PointId>): IllegalTurn
 		}
 	}
 	if (board(state.rules.mode).neighbours.get(from)?.has(first)) {
-		if (path.length !== 2 || state.board.has(first)) return "bad_path"
-		if (!stepAllowed(state, from, first)) return "backward_step"
+		if (path.length !== 2 || state.board.has(first)) {
+			return "bad_path"
+		}
+		if (!stepAllowed(state, from, first)) {
+			return "backward_step"
+		}
 		return "must_capture" // a clean step is only refused when a capture exists
 	}
-	const taken: PointId[] = []
+	const taken: Array<PointId> = []
 	let at = from
 	for (const to of path.slice(1)) {
 		const hop = jumps(state, from, at, taken).find(([, landing]) => landing === to)
-		if (!hop) return "bad_path"
+		if (!hop) {
+			return "bad_path"
+		}
 		taken.push(hop[0])
 		at = to
 	}
@@ -157,21 +171,27 @@ const whyIllegal = (state: GameState, path: ReadonlyArray<PointId>): IllegalTurn
 
 /** Where a seat's stones become kings: the apex, or any point on the opponent's back row. */
 const isTarget = (rules: GameState["rules"], seat: Seat, id: PointId) => {
-	if (rules.promotionTarget === "apex") return id === pointId(2, seat === "A" ? 8 : 0)
+	if (rules.promotionTarget === "apex") {
+		return id === pointId(2, seat === "A" ? 8 : 0)
+	}
 	const ys = board(rules.mode).points.map(yOf)
 	return yOf(id) === (seat === "A" ? Math.max(...ys) : Math.min(...ys))
 }
 
 const play = (state: GameState, { stone, path, captured }: Candidate): TurnOutcome => {
-	const last = path[path.length - 1]
+	const last = path.at(-1)
 	const promoted =
 		state.rules.king !== "none" &&
 		!stone.king &&
 		last !== undefined &&
 		isTarget(state.rules, state.turn, last)
 	const stones = new Map(state.board)
-	for (const id of [...path.slice(0, 1), ...captured]) stones.delete(id)
-	for (const to of path.slice(-1)) stones.set(to, promoted ? { ...stone, king: true } : stone)
+	for (const id of [...path.slice(0, 1), ...captured]) {
+		stones.delete(id)
+	}
+	for (const to of path.slice(-1)) {
+		stones.set(to, promoted ? { ...stone, king: true } : stone)
+	}
 	// A missed capture is none taken, or a jump stopped with the same stone able to jump on.
 	const missed =
 		captured.length === 0
@@ -201,13 +221,21 @@ const play = (state: GameState, { stone, path, captured }: Candidate): TurnOutco
 }
 
 export const applyTurn = (state: GameState, turn: Turn): Result<TurnOutcome, IllegalTurn> => {
-	if (turn.seat !== state.turn) return illegal("not_your_turn")
+	if (turn.seat !== state.turn) {
+		return illegal("not_your_turn")
+	}
 	const start = turn.path[0]
-	if (turn.path.length < 2) return illegal("bad_path")
-	if (!start || state.board.get(start)?.seat !== turn.seat) return illegal("not_your_stone")
+	if (turn.path.length < 2) {
+		return illegal("bad_path")
+	}
+	if (!start || state.board.get(start)?.seat !== turn.seat) {
+		return illegal("not_your_stone")
+	}
 	const found = candidates(state).find(
 		({ path }) => path.length === turn.path.length && path.every((id, i) => id === turn.path[i]),
 	)
-	if (!found) return illegal(whyIllegal(state, turn.path))
+	if (!found) {
+		return illegal(whyIllegal(state, turn.path))
+	}
 	return ok(play(state, found))
 }

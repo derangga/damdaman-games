@@ -14,7 +14,9 @@ export const memoryDb = (options: { failFirst?: number } = {}) => {
 	const attempt = <A>(run: () => A) =>
 		Effect.try({
 			try: () => {
-				if (failures-- > 0) throw new Error("D1 is down")
+				if (failures-- > 0) {
+					throw new Error("D1 is down")
+				}
 				return run()
 			},
 			catch: (error) => new D1Failed({ message: String(error) }),

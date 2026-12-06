@@ -15,7 +15,7 @@ const renderStep = (step: AnimStep): RenderStep =>
 		? { path: step.path, captured: step.captured }
 		: { path: [], captured: step.points }
 
-const stonesOf = (view: MatchView): StoneInstance[] =>
+const stonesOf = (view: MatchView): Array<StoneInstance> =>
 	[...view.game.board].map(([point, { seat, king }]) => ({ point, seat, king }))
 
 /**
@@ -49,23 +49,30 @@ export const BoardView = ({
 
 	useEffect(() => {
 		const target = canvas.current
-		if (!target) return
-		const next = createCanvas2DRenderer()
+		if (!target) {
+			return
+		}
+		const created = createCanvas2DRenderer()
 		let live = true
-		next.init(target).then(
-			() => {
-				if (!live) return
-				next.setBoard(board(mode))
-				next.setStoneStyle("glossy")
-				setRenderer(next)
-			},
-			(error: unknown) => {
-				if (live) setFailure(error instanceof Error ? error.message : "The board could not start.")
-			},
-		)
+		const start = async () => {
+			try {
+				await created.init(target)
+			} catch (error) {
+				if (live) {
+					setFailure(error instanceof Error ? error.message : "The board could not start.")
+				}
+				return
+			}
+			if (live) {
+				created.setBoard(board(mode))
+				created.setStoneStyle("glossy")
+				setRenderer(created)
+			}
+		}
+		void start()
 		return () => {
 			live = false
-			next.dispose()
+			created.dispose()
 			setRenderer(null)
 		}
 	}, [mode])
@@ -76,7 +83,9 @@ export const BoardView = ({
 	const picking = picks !== null
 	// Picks pop with the DAM step, so the stones are put back only when picking ends.
 	useEffect(() => {
-		if (renderer && !animating) renderer.updateStones(stonesOf(view))
+		if (renderer && !animating) {
+			renderer.updateStones(stonesOf(view))
+		}
 	}, [renderer, view, animating, picking])
 
 	useEffect(() => {
@@ -84,19 +93,27 @@ export const BoardView = ({
 	}, [renderer, path, hints, picks])
 
 	useEffect(() => {
-		if (!renderer || !head) return
+		if (!renderer || !head) {
+			return
+		}
 		let live = true
-		renderer.animate([renderStep(head)]).then(() => live && actions.stepDone())
+		void renderer.animate([renderStep(head)]).then(() => live && actions.stepDone())
 		return () => {
 			live = false
 		}
 	}, [renderer, head, actions])
 
 	const onPointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
-		if (!renderer) return
+		if (!renderer) {
+			return
+		}
 		const rect = event.currentTarget.getBoundingClientRect()
 		const point = renderer.pick(event.clientX - rect.left, event.clientY - rect.top)
-		if (point) onTap(point as PointId)
+		// The renderer picks from the board's points, so this finds the engine's id for it.
+		const id = board(mode).points.find((p) => p === point)
+		if (id) {
+			onTap(id)
+		}
 	}
 
 	return (

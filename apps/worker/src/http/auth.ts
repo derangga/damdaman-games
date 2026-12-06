@@ -1,5 +1,5 @@
 import { SessionToken } from "@damdaman/protocol"
-import { Effect, Schema } from "effect"
+import { Effect, Predicate, Schema } from "effect"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import { SESSION_MS, createUserWithSession, findSession, loadProfile } from "../domain/auth.ts"
@@ -24,7 +24,7 @@ const DevSignInBody = Schema.Struct({
 const failed = (status: number, error: string) =>
 	HttpServerResponse.jsonUnsafe({ error }, { status })
 
-const onlyD1 = (error: { readonly _tag: string }) => error._tag === "D1Failed"
+const onlyD1 = Predicate.isTagged("D1Failed")
 
 /** The signed-in user of this request. The room socket's upgrade reuses it. */
 export const authenticate = (cookie: SessionCookie) =>

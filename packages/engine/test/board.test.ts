@@ -39,8 +39,11 @@ describe("board", () => {
 	test("neighbours are symmetric", () => {
 		for (const mode of [10, 16] as const) {
 			const b = board(mode)
-			for (const [a, ns] of b.neighbours)
-				for (const n of ns.keys()) expect(b.neighbours.get(n)?.has(a)).toBe(true)
+			for (const [a, ns] of b.neighbours) {
+				for (const n of ns.keys()) {
+					expect(b.neighbours.get(n)?.has(a)).toBe(true)
+				}
+			}
 		}
 	})
 

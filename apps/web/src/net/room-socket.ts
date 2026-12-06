@@ -2,15 +2,16 @@ import { applyTurn, claimDam, outcome } from "@damdaman/engine"
 import type { PointId } from "@damdaman/engine"
 import { ClientMsg, ServerMsg } from "@damdaman/protocol"
 import type { RoomId } from "@damdaman/protocol"
-import { Exit, Schema } from "effect"
-import type { Connection, MatchEvent, MatchSource, MatchView } from "../match/types"
+import { Exit, Predicate, Schema } from "effect"
+import { MatchEvent } from "../match/types"
+import type { Connection, MatchSource, MatchView } from "../match/types"
 
 /** What the socket needs from the browser. Tests swap in fakes. */
 export type RoomSocketDeps = {
 	origin: string
 	WebSocket: typeof WebSocket
-	setTimeout: (run: () => void, ms: number) => unknown
-	clearTimeout: (handle: unknown) => void
+	setTimeout: (run: () => void, ms: number) => number
+	clearTimeout: (handle: number) => void
 	now: () => number
 	document: Pick<Document, "visibilityState" | "addEventListener" | "removeEventListener">
 }
@@ -19,7 +20,7 @@ export const browserDeps = (): RoomSocketDeps => ({
 	origin: location.origin,
 	WebSocket,
 	setTimeout: (run, ms) => window.setTimeout(run, ms),
-	clearTimeout: (handle) => window.clearTimeout(handle as number),
+	clearTimeout: (handle) => window.clearTimeout(handle),
 	now: () => Date.now(),
 	document,
 })
@@ -51,7 +52,7 @@ export const roomSource = (roomId: RoomId, deps: RoomSocketDeps = browserDeps())
 	const emit = (event: MatchEvent) => listeners.forEach((listener) => listener(event))
 
 	let socket: WebSocket | null = null
-	let timer: unknown = null
+	let timer: number | null = null
 	let attempt = 0 // failed tries since the drop
 	let droppedAt: number | null = null
 	let stopped: Extract<Connection, { kind: "closed" }>["why"] | null = null
@@ -61,11 +62,13 @@ export const roomSource = (roomId: RoomId, deps: RoomSocketDeps = browserDeps())
 	let clockOffset = 0 // server time minus ours, from the last snapshot
 
 	const send = (msg: ClientMsg) => {
-		if (socket?.readyState === OPEN) socket.send(encodeMsg(msg))
+		if (socket?.readyState === OPEN) {
+			socket.send(encodeMsg(msg))
+		}
 	}
 	const resync = () => {
 		waiting = true
-		send({ _tag: "room:sync" })
+		send(ClientMsg.cases["room:sync"].make({}))
 	}
 
 	const accept = (next: MatchView) => {
@@ -81,109 +84,158 @@ export const roomSource = (roomId: RoomId, deps: RoomSocketDeps = browserDeps())
 	}
 
 	const fold = (msg: ServerMsg) => {
-		if (msg._tag === "room:snapshot") {
+		if (ServerMsg.guards["room:snapshot"](msg)) {
 			// A socket the Room closes right after accepting it (1011) never gets here, so it does not reset the schedule.
 			attempt = 0
 			droppedAt = null
-			emit({ _tag: "connection", state: { kind: "live" } })
+			emit(MatchEvent.connection({ state: { kind: "live" } }))
 			waiting = false
 			clockOffset = msg.view.serverNow - deps.now()
-			return emit({ _tag: "snapshot", view: accept(msg.view) })
+			return emit(MatchEvent.snapshot({ view: accept(msg.view) }))
 		}
-		if (msg._tag === "error") return console.warn("The Room sent an error", msg)
-		if (waiting || view === null) return
-		switch (msg._tag) {
-			case "game:rejected":
-				// The Room is ahead of this client: the messages that explain it are lost.
-				if (msg.error._tag === "StaleSeq" && msg.error.expected > view.seq) return resync()
-				return emit({ _tag: "rejected", error: msg.error })
-			case "game:turn_played": {
-				if (msg.seq !== view.seq + 1) return resync()
-				const played = applyTurn(view.game, { seat: msg.seat, path: msg.path })
-				if (
-					!played.ok ||
-					!samePoints(played.value.captured, msg.captured) ||
-					played.value.promoted !== msg.promoted ||
-					played.value.state.pendingDam?.against !== msg.pendingDam?.against ||
-					played.value.state.pendingDam?.count !== msg.pendingDam?.count
-				)
-					return resync()
-				const next = advance(view, {
-					seq: msg.seq,
-					game: played.value.state,
-					turnDeadline: msg.turnDeadline,
-					// "Draw offers": a turn by the seat that did not offer drops the offer.
-					drawOffer: view.drawOffer === msg.seat ? view.drawOffer : null,
-				})
-				const { captured, promoted } = played.value
-				return emit({
-					_tag: "played",
-					view: next,
-					step: { kind: "turn", seat: msg.seat, path: msg.path, captured, promoted },
-				})
-			}
-			case "game:dam_claimed": {
-				if (msg.seq !== view.seq + 1) return resync()
-				const claimed = claimDam(view.game, msg.seat, msg.points)
-				if (!claimed.ok) return resync()
-				const next = advance(view, { seq: msg.seq, game: claimed.value })
-				return emit({
-					_tag: "played",
-					view: next,
-					step: { kind: "dam", seat: msg.seat, points: msg.points },
-				})
-			}
-			case "game:draw_offered":
-				if (msg.seq !== view.seq + 1) return resync()
-				return emit({ _tag: "updated", view: advance(view, { seq: msg.seq, drawOffer: msg.by }) })
-			case "room:ended": {
-				if (msg.seq !== view.seq + 1) return resync()
-				// The engine's own end was already shown by the last `played`. Another end (resign, draw) has no animation.
-				const shown = view.status === "ended"
-				const next = accept({ ...view, seq: msg.seq, status: "ended", drawOffer: null })
-				return shown ? undefined : emit({ _tag: "updated", view: next })
-			}
+		if (ServerMsg.guards.error(msg)) {
+			// The Room only sends `error` for a bug on one side. The console is where a developer looks for it.
+			// oxlint-disable-next-line no-console
+			return console.warn("The Room sent an error", msg)
+		}
+		if (waiting || view === null) {
+			return
+		}
+		const current = view
+		return ServerMsg.matchOrElse(
+			msg,
+			{
+				"game:rejected": (rejected) => {
+					// The Room is ahead of this client: the messages that explain it are lost.
+					if (
+						Predicate.isTagged(rejected.error, "StaleSeq") &&
+						rejected.error.expected > current.seq
+					) {
+						return resync()
+					}
+					return emit(MatchEvent.rejected({ error: rejected.error }))
+				},
+				"game:turn_played": (turn) => {
+					if (turn.seq !== current.seq + 1) {
+						return resync()
+					}
+					const played = applyTurn(current.game, { seat: turn.seat, path: turn.path })
+					if (
+						!played.ok ||
+						!samePoints(played.value.captured, turn.captured) ||
+						played.value.promoted !== turn.promoted ||
+						played.value.state.pendingDam?.against !== turn.pendingDam?.against ||
+						played.value.state.pendingDam?.count !== turn.pendingDam?.count
+					) {
+						return resync()
+					}
+					const next = advance(current, {
+						seq: turn.seq,
+						game: played.value.state,
+						turnDeadline: turn.turnDeadline,
+						// "Draw offers": a turn by the seat that did not offer drops the offer.
+						drawOffer: current.drawOffer === turn.seat ? current.drawOffer : null,
+					})
+					const { captured, promoted } = played.value
+					return emit(
+						MatchEvent.played({
+							view: next,
+							step: { kind: "turn", seat: turn.seat, path: turn.path, captured, promoted },
+						}),
+					)
+				},
+				"game:dam_claimed": (claim) => {
+					if (claim.seq !== current.seq + 1) {
+						return resync()
+					}
+					const claimed = claimDam(current.game, claim.seat, claim.points)
+					if (!claimed.ok) {
+						return resync()
+					}
+					const next = advance(current, { seq: claim.seq, game: claimed.value })
+					return emit(
+						MatchEvent.played({
+							view: next,
+							step: { kind: "dam", seat: claim.seat, points: claim.points },
+						}),
+					)
+				},
+				"game:draw_offered": (offer) => {
+					if (offer.seq !== current.seq + 1) {
+						return resync()
+					}
+					return emit(
+						MatchEvent.updated({ view: advance(current, { seq: offer.seq, drawOffer: offer.by }) }),
+					)
+				},
+				"room:ended": (ended) => {
+					if (ended.seq !== current.seq + 1) {
+						return resync()
+					}
+					// The engine's own end was already shown by the last `played`. Another end (resign, draw) has no animation.
+					const shown = current.status === "ended"
+					const next = accept({ ...current, seq: ended.seq, status: "ended", drawOffer: null })
+					return shown ? undefined : emit(MatchEvent.updated({ view: next }))
+				},
+			},
 			// shortcut: presence, rematch and lobby messages are Phase 4 and 5. Ignoring one that bumps `seq` makes the next turn a gap, and the gap sends room:sync.
-			default:
-				return
-		}
+			() => undefined,
+		)
 	}
 
-	const onFrame = (data: unknown) => {
-		const decoded = typeof data === "string" ? decodeFrame(data) : null
-		if (decoded !== null && Exit.isSuccess(decoded)) return fold(decoded.value)
+	// The Room sends text frames only. Anything else fails to decode and resyncs.
+	const onFrame = (data: string) => {
+		const decoded = decodeFrame(data)
+		if (Exit.isSuccess(decoded)) {
+			return fold(decoded.value)
+		}
+		// oxlint-disable-next-line no-console -- the same developer trace as the `error` message above
 		console.warn("The Room sent a frame that does not decode", data)
 		resync()
 	}
 
 	const stop = (why: NonNullable<typeof stopped>) => {
 		stopped = why
-		emit({ _tag: "connection", state: { kind: "closed", why } })
+		emit(MatchEvent.connection({ state: { kind: "closed", why } }))
 	}
 
 	const connect = () => {
 		timer = null
 		const ws = new deps.WebSocket(url)
 		socket = ws
-		ws.onmessage = (event) => onFrame(event.data)
+		ws.onmessage = (event: MessageEvent<string>) => onFrame(event.data)
 		ws.onclose = (event) => {
 			socket = null
 			waiting = true // the next socket opens with a snapshot
-			if (event.code === CLOSE_REPLACED) return stop("replaced")
-			if (event.code === CLOSE_NO_SEAT) return stop("no_seat")
+			if (event.code === CLOSE_REPLACED) {
+				return stop("replaced")
+			}
+			if (event.code === CLOSE_NO_SEAT) {
+				return stop("no_seat")
+			}
 			droppedAt ??= deps.now()
-			if (deps.now() - droppedAt >= RECONNECT_WINDOW_MS) return stop("lost")
-			emit({ _tag: "connection", state: { kind: "reconnecting" } })
+			if (deps.now() - droppedAt >= RECONNECT_WINDOW_MS) {
+				return stop("lost")
+			}
+			emit(MatchEvent.connection({ state: { kind: "reconnecting" } }))
 			timer = deps.setTimeout(connect, RETRY_MS[attempt] ?? RETRY_LAST_MS)
 			attempt += 1
 		}
 	}
 
 	const onVisibility = () => {
-		if (deps.document.visibilityState !== "visible") return
-		if (socket?.readyState === OPEN) return resync()
-		if (socket !== null || stopped === "replaced" || stopped === "no_seat") return // still connecting, or final
-		if (timer !== null) deps.clearTimeout(timer)
+		if (deps.document.visibilityState !== "visible") {
+			return
+		}
+		if (socket?.readyState === OPEN) {
+			return resync()
+		}
+		if (socket !== null || stopped === "replaced" || stopped === "no_seat") {
+			return
+		} // still connecting, or final
+		if (timer !== null) {
+			deps.clearTimeout(timer)
+		}
 		if (stopped === "lost") {
 			stopped = null
 			droppedAt = null
@@ -198,7 +250,9 @@ export const roomSource = (roomId: RoomId, deps: RoomSocketDeps = browserDeps())
 	}
 	const close = () => {
 		deps.document.removeEventListener("visibilitychange", onVisibility)
-		if (timer !== null) deps.clearTimeout(timer)
+		if (timer !== null) {
+			deps.clearTimeout(timer)
+		}
 		timer = null
 		if (socket) {
 			socket.onmessage = null
@@ -211,17 +265,25 @@ export const roomSource = (roomId: RoomId, deps: RoomSocketDeps = browserDeps())
 	return {
 		subscribe: (onEvent) => {
 			listeners.add(onEvent)
-			if (listeners.size === 1) open()
+			if (listeners.size === 1) {
+				open()
+			}
 			return () => {
 				listeners.delete(onEvent)
-				if (listeners.size === 0) close()
+				if (listeners.size === 0) {
+					close()
+				}
 			}
 		},
 		submitTurn: (path) => {
-			if (view) send({ _tag: "game:turn", seq: view.seq, path })
+			if (view) {
+				send(ClientMsg.cases["game:turn"].make({ seq: view.seq, path }))
+			}
 		},
 		claimDam: (points) => {
-			if (view) send({ _tag: "game:claim_dam", seq: view.seq, points })
+			if (view) {
+				send(ClientMsg.cases["game:claim_dam"].make({ seq: view.seq, points }))
+			}
 		},
 	}
 }

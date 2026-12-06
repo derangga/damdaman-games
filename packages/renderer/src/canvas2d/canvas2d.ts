@@ -7,10 +7,11 @@ import type { Plan } from "../shared/timeline"
 import { drawBoard, drawHints, drawPath, drawStone, drawStones } from "./draw"
 import type { Fx } from "./draw"
 
+const pad = (a: string, b: string) => Number.parseFloat(a) + Number.parseFloat(b)
+
 /** The content box in CSS pixels, the same box the ResizeObserver reports. */
 const contentSize = (el: HTMLElement): [number, number] => {
 	const cs = getComputedStyle(el)
-	const pad = (a: string, b: string) => parseFloat(a) + parseFloat(b)
 	return [
 		el.clientWidth - pad(cs.paddingLeft, cs.paddingRight),
 		el.clientHeight - pad(cs.paddingTop, cs.paddingBottom),
@@ -20,11 +21,17 @@ const contentSize = (el: HTMLElement): [number, number] => {
 /** The stones after one step: the captured points empty and the stone at the start moves to the end. */
 const applyStep = (stones: ReadonlyArray<StoneInstance>, { path, captured }: AnimStep) => {
 	const from = path[0]
-	const to = path[path.length - 1]
-	return stones
-		.filter((st) => !captured.includes(st.point))
-		.map((st) => (path.length > 1 && st.point === from && to ? { ...st, point: to } : st))
+	const to = path.at(-1)
+	return stones.flatMap((st) => {
+		if (captured.includes(st.point)) {
+			return []
+		}
+		return [path.length > 1 && st.point === from && to ? { ...st, point: to } : st]
+	})
 }
+
+// Only the Toy board and Glossy stones exist so far, so the theme and style are accepted and ignored.
+const noop = () => {}
 
 type Running = { step: AnimStep; plan: Plan; startedAt: number | null; finish: () => void }
 // The ring and the float of a selected stone: 140 ms up, 120 ms down.
@@ -56,7 +63,9 @@ export const createCanvas2DRenderer = (): Renderer => {
 
 	const redraw = (now = performance.now()) => {
 		const l = currentLayout()
-		if (!ctx || !l) return
+		if (!ctx || !l) {
+			return
+		}
 		// Reset the transform each time so the buffer is cleared in device pixels.
 		ctx.setTransform(1, 0, 0, 1, 0, 0)
 		ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
@@ -69,11 +78,12 @@ export const createCanvas2DRenderer = (): Renderer => {
 		const fx = new Map<PointId, Fx>()
 		const v = liftAt(now)
 		// Reduced motion keeps the ring and a stronger shadow but nothing rises or grows.
-		if (lift.point && v > 0)
+		if (lift.point && v > 0) {
 			fx.set(
 				lift.point,
 				reduced ? { ring: v } : { ring: v, rise: r * 0.4 * v, scale: 1 + 0.12 * v },
 			)
+		}
 		if (!running) {
 			drawStones(ctx, l, stones, you, fx)
 			return drawHints(ctx, l, hints, new Set(stones.map((st) => st.point))) // over the stones, so a stone that can move shows its ring
@@ -81,13 +91,17 @@ export const createCanvas2DRenderer = (): Renderer => {
 
 		const { plan: p, startedAt } = running
 		const frame = sample(p, startedAt === null ? 0 : now - startedAt)
-		for (const [point, f] of frame.leaves) fx.set(point, f)
+		for (const [point, f] of frame.leaves) {
+			fx.set(point, f)
+		}
 		drawStones(ctx, l, stones, you, fx, p.mover)
 		const mover = stones.find((st) => st.point === p.mover)
 		for (const m of frame.mover) {
 			const a = toScreen(l, m.point)
 			const b = m.to ? toScreen(l, m.to) : a
-			if (!mover || !a || !b) continue
+			if (!mover || !a || !b) {
+				continue
+			}
 			const at = { x: a.x + (b.x - a.x) * m.u, y: a.y + (b.y - a.y) * m.u }
 			drawStone(ctx, l, mover, at, you, {
 				alpha: m.alpha,
@@ -103,18 +117,28 @@ export const createCanvas2DRenderer = (): Renderer => {
 	/** Draws every frame while a stone moves or lifts, and stops when both are still. */
 	const frame = (now: number) => {
 		frameId = null
-		if (running && running.startedAt === null) running.startedAt = now
-		if (running && now - (running.startedAt ?? now) >= running.plan.total) return running.finish()
+		if (running && running.startedAt === null) {
+			running.startedAt = now
+		}
+		if (running && now - (running.startedAt ?? now) >= running.plan.total) {
+			return running.finish()
+		}
 		redraw(now)
-		if (busy(now)) frameId = requestAnimationFrame(frame)
+		if (busy(now)) {
+			frameId = requestAnimationFrame(frame)
+		}
 	}
 	const wake = () => {
-		if (frameId === null) frameId = requestAnimationFrame(frame)
+		if (frameId === null) {
+			frameId = requestAnimationFrame(frame)
+		}
 	}
 
 	// shortcut: reads devicePixelRatio per resize, so a zoom that keeps the CSS size stays blurry until the next resize.
 	const resize = (width: number, height: number) => {
-		if (!canvas) return
+		if (!canvas) {
+			return
+		}
 		size = { width, height }
 		const dpr = window.devicePixelRatio || 1
 		canvas.width = Math.round(width * dpr)
@@ -125,11 +149,15 @@ export const createCanvas2DRenderer = (): Renderer => {
 	/** Ends the running step. `apply` puts its end state on the board, and its promise resolves. */
 	const stop = (apply: boolean) => {
 		token++
-		if (frameId !== null) cancelAnimationFrame(frameId)
+		if (frameId !== null) {
+			cancelAnimationFrame(frameId)
+		}
 		frameId = null
 		const current = running
 		running = null
-		if (current && apply) stones = applyStep(stones, current.step)
+		if (current && apply) {
+			stones = applyStep(stones, current.step)
+		}
 		current?.finish()
 	}
 
@@ -137,7 +165,10 @@ export const createCanvas2DRenderer = (): Renderer => {
 		new Promise<void>((resolve) => {
 			const present = step.captured.filter((point) => stones.some((st) => st.point === point))
 			const next = plan({ path: step.path, captured: present }, reduced)
-			if (next.total === 0) return resolve()
+			if (next.total === 0) {
+				resolve()
+				return
+			}
 			lift = { point: null, from: 0, to: 0, startedAt: 0 } // the stone is put down where it moves
 			running = {
 				step,
@@ -155,21 +186,24 @@ export const createCanvas2DRenderer = (): Renderer => {
 			wake()
 		})
 
-	// Only the Toy board and Glossy stones exist so far, so the theme and style are accepted and ignored.
-	const noop = () => {}
-
 	return {
 		async init(target) {
+			// A DOM class check on a canvas from this window, so the cross-realm problem the rule guards against cannot occur.
+			// oxlint-disable-next-line @nkzw/no-instanceof
 			if (!(target instanceof HTMLCanvasElement)) {
 				throw new Error("The Canvas 2D renderer needs an HTMLCanvasElement")
 			}
 			observer?.disconnect()
 			canvas = target
 			ctx = target.getContext("2d")
-			if (!ctx) throw new Error("Canvas 2D is not available")
+			if (!ctx) {
+				throw new Error("Canvas 2D is not available")
+			}
 			observer = new ResizeObserver((entries) => {
 				const rect = entries.at(-1)?.contentRect
-				if (rect) resize(rect.width, rect.height)
+				if (rect) {
+					resize(rect.width, rect.height)
+				}
 			})
 			observer.observe(target)
 			resize(...contentSize(target))
@@ -196,19 +230,26 @@ export const createCanvas2DRenderer = (): Renderer => {
 			const now = performance.now()
 			const start = nextPath[0] ?? null
 			const target = start ? 1 : 0
-			if (start && start !== lift.point) lift = { point: start, from: 0, to: 1, startedAt: now }
-			else if (target !== lift.to) lift = { ...lift, from: liftAt(now), to: target, startedAt: now }
+			if (start && start !== lift.point) {
+				lift = { point: start, from: 0, to: 1, startedAt: now }
+			} else if (target !== lift.to) {
+				lift = { ...lift, from: liftAt(now), to: target, startedAt: now }
+			}
 			path = nextPath
 			hints = nextHints
 			redraw(now)
-			if (busy(now)) wake()
+			if (busy(now)) {
+				wake()
+			}
 		},
 		async animate(steps: ReadonlyArray<AnimStep>) {
 			stop(true) // finish the step still playing, then play these
 			const mine = token
 			for (const step of steps) {
 				await runStep(step)
-				if (token !== mine) return
+				if (token !== mine) {
+					return
+				}
 			}
 		},
 		pick(x, y) {

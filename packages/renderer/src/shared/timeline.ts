@@ -64,12 +64,15 @@ const between = (a: PointId, b: PointId) => {
  */
 export const plan = (step: AnimStep, reduced: boolean): Plan => {
 	const { path, captured } = step
-	const segments: Segment[] = []
-	const leaves: Leave[] = []
+	const segments: Array<Segment> = []
+	const leaves: Array<Leave> = []
 	let t = 0
 	let left = [...captured]
-	for (let i = 0; i + 1 < path.length; i++) {
-		const [from, to] = [path[i]!, path[i + 1]!]
+	for (const [i, from] of path.slice(0, -1).entries()) {
+		const to = path[i + 1]
+		if (to === undefined) {
+			break
+		}
 		const { n, inner } = between(from, to)
 		const jumped = left.filter((point) => inner.includes(point))
 		left = left.filter((point) => !jumped.includes(point))
@@ -131,21 +134,28 @@ export const sample = (p: Plan, t: number): Frame => {
 	return { mover: moverAt(p, t), leaves }
 }
 
-const moverAt = (p: Plan, t: number): MoverDraw[] => {
+const rest = (point: PointId, scale = 1): Array<MoverDraw> => [
+	{ point, to: null, u: 0, arc: 0, alpha: 1, scale },
+]
+
+const moverAt = (p: Plan, t: number): Array<MoverDraw> => {
 	const first = p.segments[0]
 	const last = p.segments.at(-1)
-	if (!first || !last) return []
-	const rest = (point: PointId, scale = 1): MoverDraw[] => [
-		{ point, to: null, u: 0, arc: 0, alpha: 1, scale },
-	]
-	if (t < first.start) return rest(first.from)
+	if (!first || !last) {
+		return []
+	}
+	if (t < first.start) {
+		return rest(first.from)
+	}
 	const seg = p.segments.find((s) => t < s.start + s.duration)
 	if (!seg) {
 		// Past the last edge: the 100 ms land, then still.
 		const u = p.landAt === null ? 1 : easeOut(clamp01((t - p.landAt) / MS.land))
 		return rest(last.to, LAND_SCALE + (1 - LAND_SCALE) * u)
 	}
-	if (t < seg.start) return rest(seg.from) // in the pause before this edge
+	if (t < seg.start) {
+		return rest(seg.from)
+	} // in the pause before this edge
 	const raw = clamp01((t - seg.start) / seg.duration)
 	if (seg.kind === "fade") {
 		const u = easeOut(raw)

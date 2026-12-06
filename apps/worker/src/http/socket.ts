@@ -1,10 +1,11 @@
 import { RoomId } from "@damdaman/protocol"
-import { Effect, Schedule, Schema } from "effect"
+import { Effect, Predicate, Schedule, Schema } from "effect"
 import * as Headers from "effect/http/Headers"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import { RoomNs } from "../services/room-ns.ts"
-import { authenticate, type SessionCookie } from "./auth.ts"
+import { authenticate } from "./auth.ts"
+import type { SessionCookie } from "./auth.ts"
 
 export class BadOrigin extends Schema.TaggedError<BadOrigin>()("BadOrigin", {
 	origin: Schema.String,
@@ -17,7 +18,7 @@ const RoomQuery = Schema.Struct({ id: RoomId })
 const failed = (status: number, error: string) =>
 	HttpServerResponse.jsonUnsafe({ error }, { status })
 
-const onlyD1 = (error: { readonly _tag: string }) => error._tag === "D1Failed"
+const onlyD1 = Predicate.isTagged("D1Failed")
 
 /** `APP_ORIGIN` is a comma-separated list. A request with no Origin header is refused too: browsers always send one. */
 const checkOrigin = (allowed: string, origin: string | undefined) =>

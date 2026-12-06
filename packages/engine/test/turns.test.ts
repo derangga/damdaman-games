@@ -71,7 +71,9 @@ describe("Capturing", () => {
 	test("the jumped stone leaves the board at once", () => {
 		const s = position({ A: ["2,3"], B: ["2,4", "0,6"] })
 		const r = applyTurn(s, turnOf("A", "2,3", "2,5"))
-		if (!r.ok) throw new Error("expected ok")
+		if (!r.ok) {
+			throw new Error("expected ok")
+		}
 		expect(r.value.captured).toEqual(path("2,4"))
 		expect([...r.value.state.board.keys()].sort()).toEqual(path("0,6", "2,5"))
 	})
@@ -136,7 +138,9 @@ describe("Multi-jumps", () => {
 
 	test("a multi-jump captures every jumped stone", () => {
 		const r = applyTurn(chain(), turnOf("A", "2,3", "2,5", "2,7"))
-		if (!r.ok) throw new Error("expected ok")
+		if (!r.ok) {
+			throw new Error("expected ok")
+		}
 		expect(r.value.captured).toEqual(path("2,4", "2,6"))
 		expect([...r.value.state.board.keys()]).toEqual(path("2,7"))
 	})
@@ -159,7 +163,9 @@ describe("Multi-jumps", () => {
 		const s = position({ A: ["2,3"], B: ["2,4", "3,5", "4,4", "3,3"] })
 		expect(has(s, "2,3", "2,5", "4,5", "4,3", "2,3")).toBe(true)
 		const r = applyTurn(s, turnOf("A", "2,3", "2,5", "4,5", "4,3", "2,3"))
-		if (!r.ok) throw new Error("expected ok")
+		if (!r.ok) {
+			throw new Error("expected ok")
+		}
 		expect(r.value.captured).toHaveLength(4)
 		expect([...r.value.state.board.keys()]).toEqual(path("2,3"))
 	})
@@ -167,7 +173,9 @@ describe("Multi-jumps", () => {
 	test("only the stone that captured keeps jumping", () => {
 		const s = position({ A: ["2,3", "0,3"], B: ["2,4", "0,4"] })
 		const r = applyTurn(s, turnOf("A", "2,3", "2,5"))
-		if (!r.ok) throw new Error("expected ok")
+		if (!r.ok) {
+			throw new Error("expected ok")
+		}
 		expect(r.value.state.turn).toBe("B")
 		expect(legalTurns(s).some((t) => t.path[0] === "2,3" && t.path.length > 2)).toBe(false)
 	})
@@ -184,14 +192,18 @@ describe("applyTurn", () => {
 
 	test("a step flips the turn, counts a ply and a quiet move", () => {
 		const r = applyTurn(position({ A: ["2,3"], B: ["0,6"] }), turnOf("A", "2,3", "2,4"))
-		if (!r.ok) throw new Error("expected ok")
+		if (!r.ok) {
+			throw new Error("expected ok")
+		}
 		expect(r.value).toMatchObject({ captured: [], promoted: false, missedCapture: false })
 		expect(r.value.state).toMatchObject({ turn: "B", ply: 1, quietMoves: 1 })
 	})
 
 	test("a capture resets quietMoves", () => {
 		const r = applyTurn({ ...s, quietMoves: 7 }, turnOf("A", "2,3", "2,5"))
-		if (!r.ok) throw new Error("expected ok")
+		if (!r.ok) {
+			throw new Error("expected ok")
+		}
 		expect(r.value.state).toMatchObject({ turn: "B", ply: 1, quietMoves: 0 })
 	})
 
@@ -214,7 +226,7 @@ describe("applyTurn", () => {
 	})
 
 	test("IllegalTurn bad_path", () => {
-		const bad = (...p: string[]) => reason(s, turnOf("A", ...p))
+		const bad = (...p: Array<string>) => reason(s, turnOf("A", ...p))
 		expect(bad("2,3")).toBe("bad_path")
 		expect(bad("2,3", "2,4", "2,5")).toBe("bad_path") // a step then more
 		expect(bad("2,3", "1,3", "1,4")).toBe("bad_path")
@@ -245,14 +257,14 @@ describe("applyTurn", () => {
 describe("legalTurns and applyTurn agree", () => {
 	// mulberry32: a small seeded PRNG so a failure replays
 	const prng = (seed: number) => () => {
-		seed = (seed + 0x6d2b79f5) | 0
+		seed = (seed + 0x6d_2b_79_f5) | 0
 		let t = Math.imul(seed ^ (seed >>> 15), 1 | seed)
 		t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-		return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+		return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296
 	}
 	const snapshot = (st: GameState) =>
 		JSON.stringify({ ...st, board: [...st.board], positions: [...st.positions] })
-	const configs: Partial<RulesConfig>[] = [
+	const configs: Array<Partial<RulesConfig>> = [
 		{},
 		{ damPenalty: 1 },
 		{ mustCapture: true },
@@ -282,7 +294,9 @@ describe("legalTurns and applyTurn agree", () => {
 								.slice(0, dam.count)
 								.map(([point]) => point)
 							const claimed = claimDam(state, state.turn, points)
-							if (!claimed.ok) throw new Error(claimed.error.reason)
+							if (!claimed.ok) {
+								throw new Error(claimed.error.reason)
+							}
 							expect(stonesOf(claimed.value, dam.against).length).toBe(
 								stonesOf(state, dam.against).length - dam.count,
 							)
@@ -291,7 +305,9 @@ describe("legalTurns and applyTurn agree", () => {
 							claims++
 						}
 						const turns = legalTurns(state)
-						if (turns.length === 0) break
+						if (turns.length === 0) {
+							break
+						}
 						expect(new Set(turns.map((t) => t.path.join(" "))).size).toBe(turns.length)
 						const before = snapshot(state)
 						const results = turns.map((t) => applyTurn(state, t))
@@ -321,7 +337,9 @@ describe("legalTurns and applyTurn agree", () => {
 							kingTurns[state.rules.king]++
 						}
 						const pick = results[Math.floor(random() * results.length)]
-						if (!pick?.ok) throw new Error("expected ok")
+						if (!pick?.ok) {
+							throw new Error("expected ok")
+						}
 						state = pick.value.state
 					}
 				}

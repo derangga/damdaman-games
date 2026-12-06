@@ -1,9 +1,9 @@
 // Board and stone fixtures for the tests and the dev page, built from the renderer's own types.
 import type { BoardData, PointId, StoneInstance } from "../src/renderer"
 
-const row = (y: number, xs: number[]) => xs.map((x) => `${x},${y}` as PointId)
-const col = (x: number, ys: number[]) => ys.map((y) => `${x},${y}` as PointId)
-const diag = (...xys: [number, number][]) => xys.map(([x, y]) => `${x},${y}` as PointId)
+const row = (y: number, xs: Array<number>) => xs.map((x) => `${x},${y}`)
+const col = (x: number, ys: Array<number>) => ys.map((y) => `${x},${y}`)
+const diag = (...xys: Array<[number, number]>) => xys.map(([x, y]) => `${x},${y}`)
 
 const LINES_16: ReadonlyArray<ReadonlyArray<PointId>> = [
 	...[2, 3, 4, 5, 6].map((y) => row(y, [0, 1, 2, 3, 4])),
@@ -29,13 +29,14 @@ const make = (lines: ReadonlyArray<ReadonlyArray<PointId>>): BoardData => ({
 
 export const board16 = make(LINES_16)
 export const board10 = make(
-	LINES_16.map((line) => line.filter((id) => yOf(id) >= 2 && yOf(id) <= 6)).filter(
-		(line) => line.length >= 2,
-	),
+	LINES_16.flatMap((line) => {
+		const inside = line.filter((id) => yOf(id) >= 2 && yOf(id) <= 6)
+		return inside.length >= 2 ? [inside] : []
+	}),
 )
 
 /** Seat A on the small-y half, B on the other, row 4 empty. */
-export const startStones = (board: BoardData): StoneInstance[] =>
+export const startStones = (board: BoardData): Array<StoneInstance> =>
 	board.points
 		.filter((point) => yOf(point) !== 4)
 		.map((point) => ({ point, seat: yOf(point) < 4 ? "A" : "B", king: false }))

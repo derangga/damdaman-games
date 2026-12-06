@@ -3,17 +3,19 @@ import { applyTurn, board, legalTurns } from "../src/index"
 import type { GameState, Mode } from "../src/index"
 import { has, id, path, position, reason, turnOf } from "./helpers"
 
-const play = (state: GameState, ...p: string[]) => {
+const play = (state: GameState, ...p: Array<string>) => {
 	const r = applyTurn(state, turnOf(state.turn, ...p))
-	if (!r.ok) throw new Error(`expected ok, got ${r.error.reason}`)
+	if (!r.ok) {
+		throw new Error(`expected ok, got ${r.error.reason}`)
+	}
 	return r.value
 }
 /** Where a king on `from` can slide, sorted. */
 const slidesFrom = (state: GameState, from: string) =>
 	legalTurns(state)
 		.filter((t) => t.path[0] === from && t.path.length === 2)
-		.map((t) => t.path[1])
-		.sort()
+		.map((t) => t.path[1] ?? "")
+		.sort((a, b) => a.localeCompare(b))
 
 describe("Promotion", () => {
 	test("apex: A promotes on 2,8 and B on 2,0", () => {
@@ -99,8 +101,12 @@ describe("King moves", () => {
 		)
 		expect(has(onlyKing("2,0"), "2,0", "2,7")).toBe(true)
 		const down = onlyKing("2,8")
-		for (const y of [7, 5, 3, 1]) expect(has(down, "2,8", `2,${y}`)).toBe(true)
-		for (const y of [6, 4, 2, 0]) expect(has(down, "2,8", `2,${y}`)).toBe(false)
+		for (const y of [7, 5, 3, 1]) {
+			expect(has(down, "2,8", `2,${y}`)).toBe(true)
+		}
+		for (const y of [6, 4, 2, 0]) {
+			expect(has(down, "2,8", `2,${y}`)).toBe(false)
+		}
 	})
 
 	test("oddSteps: 7 points is possible only on the middle column of the 16 board", () => {
@@ -114,7 +120,9 @@ describe("King moves", () => {
 			for (const t of legalTurns(s)) {
 				const n = line(from, t.path[1] ?? "")
 				expect(n % 2).toBe(1)
-				if (n === 7) sevens.add(`${from} ${t.path[1]}`)
+				if (n === 7) {
+					sevens.add(`${from} ${t.path[1]}`)
+				}
 			}
 		}
 		expect([...sevens].sort()).toEqual(["2,0 2,7", "2,1 2,8", "2,7 2,0", "2,8 2,1"])
@@ -146,9 +154,13 @@ describe("King moves", () => {
 
 	test("flying: any number of empty points along one line", () => {
 		const s = position({ A: ["2,0*"], B: ["0,4"] }, { king: "flying" })
-		for (let y = 1; y <= 8; y++) expect(has(s, "2,0", `2,${y}`)).toBe(true)
+		for (let y = 1; y <= 8; y++) {
+			expect(has(s, "2,0", `2,${y}`)).toBe(true)
+		}
 		const ten = position({ A: ["2,2*"], B: ["0,4"] }, { mode: 10, king: "flying" })
-		for (let y = 3; y <= 6; y++) expect(has(ten, "2,2", `2,${y}`)).toBe(true)
+		for (let y = 3; y <= 6; y++) {
+			expect(has(ten, "2,2", `2,${y}`)).toBe(true)
+		}
 	})
 
 	test("a slide stops at the first occupied point, own or opponent's", () => {
@@ -236,9 +248,11 @@ describe("king_step_count", () => {
 describe("kings in applyTurn and legalTurns", () => {
 	test("applyTurn accepts exactly the legal king turns", () => {
 		for (const king of ["oddSteps", "flying"] as const) {
-			for (const mode of [16, 10] as Mode[]) {
+			for (const mode of [16, 10] as Array<Mode>) {
 				const s = position({ A: ["2,2*", "0,2"], B: ["3,4", "1,6"] }, { mode, king })
-				for (const t of legalTurns(s)) expect(applyTurn(s, t).ok).toBe(true)
+				for (const t of legalTurns(s)) {
+					expect(applyTurn(s, t).ok).toBe(true)
+				}
 			}
 		}
 	})

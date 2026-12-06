@@ -3,9 +3,11 @@ import { applyTurn, claimDam, legalTurns } from "../src/index"
 import type { GameState, RulesConfig } from "../src/index"
 import { id, path, position, turnOf } from "./helpers"
 
-const play = (state: GameState, ...p: string[]) => {
+const play = (state: GameState, ...p: Array<string>) => {
 	const r = applyTurn(state, turnOf(state.turn, ...p))
-	if (!r.ok) throw new Error(`expected ok, got ${r.error.reason}`)
+	if (!r.ok) {
+		throw new Error(`expected ok, got ${r.error.reason}`)
+	}
 	return r.value
 }
 /** The mover captures, the first way legalTurns lists. */
@@ -14,14 +16,18 @@ const capture = (state: GameState) => {
 		const r = applyTurn(state, t)
 		return r.ok && r.value.captured.length > 0
 	})
-	if (!turn) throw new Error("no capture")
+	if (!turn) {
+		throw new Error("no capture")
+	}
 	const r = applyTurn(state, turn)
-	if (!r.ok) throw new Error(r.error.reason)
+	if (!r.ok) {
+		throw new Error(r.error.reason)
+	}
 	return r.value
 }
-const claim = (state: GameState, seat: "A" | "B", ...p: string[]) =>
+const claim = (state: GameState, seat: "A" | "B", ...p: Array<string>) =>
 	claimDam(state, seat, path(...p))
-const claimReason = (state: GameState, seat: "A" | "B", ...p: string[]) => {
+const claimReason = (state: GameState, seat: "A" | "B", ...p: Array<string>) => {
 	const r = claim(state, seat, ...p)
 	return r.ok ? "ok" : r.error.reason
 }
@@ -122,7 +128,9 @@ describe("Who can claim and when", () => {
 	test("the claimer removes exactly those stones and still moves", () => {
 		const s = missed().state
 		const r = claim(s, "B", "0,0", "2,0", "4,0")
-		if (!r.ok) throw new Error(r.error.reason)
+		if (!r.ok) {
+			throw new Error(r.error.reason)
+		}
 		expect([...r.value.board.keys()].sort()).toEqual(path("0,6", "1,3", "2,4"))
 		expect(r.value.pendingDam).toBeNull()
 		expect(r.value.turn).toBe("B")
@@ -150,7 +158,9 @@ describe("Who can claim and when", () => {
 			expect(s.pendingDam?.count).toBe(stones.length)
 			const left = stones.map((p) => (p === "2,3" ? "1,3" : p))
 			const r = claim(s, "B", ...left)
-			if (!r.ok) throw new Error(r.error.reason)
+			if (!r.ok) {
+				throw new Error(r.error.reason)
+			}
 			expect([...r.value.board.values()].some((st) => st.seat === "A")).toBe(false)
 		}
 	})
@@ -163,19 +173,25 @@ describe("Who can claim and when", () => {
 
 	test("moving after a claim leaves no pendingDam", () => {
 		const r = claim(missed().state, "B", "0,0", "2,0", "4,0")
-		if (!r.ok) throw new Error(r.error.reason)
+		if (!r.ok) {
+			throw new Error(r.error.reason)
+		}
 		expect(capture(r.value).state.pendingDam).toBeNull()
 	})
 
 	test("a second claim after a successful claim is no_pending_dam", () => {
 		const r = claim(missed().state, "B", "0,0", "2,0", "4,0")
-		if (!r.ok) throw new Error(r.error.reason)
+		if (!r.ok) {
+			throw new Error(r.error.reason)
+		}
 		expect(claimReason(r.value, "B", "0,0", "2,0", "4,0")).toBe("no_pending_dam")
 	})
 
 	test("the claimer's own miss after claiming sets a fresh pendingDam against them", () => {
 		const r = claim(missed().state, "B", "0,0", "2,0", "4,0")
-		if (!r.ok) throw new Error(r.error.reason)
+		if (!r.ok) {
+			throw new Error(r.error.reason)
+		}
 		const b = play(r.value, "0,6", "0,5") // B could jump 2,4 over A's 1,3
 		expect(b.missedCapture).toBe(true)
 		expect(b.state.pendingDam).toEqual({ against: "B", count: 2 })

@@ -3,8 +3,11 @@ import { Seat } from "@damdaman/protocol"
 import type { NativeDurableObjectState } from "alchemy/Workers/Workerd/DurableObjectState"
 import { acceptWebSocketPair, fromWebSocket } from "alchemy/Workers/Workerd/WebSocket"
 import { Effect, Layer, Option, Schema } from "effect"
-import { encodeServerMsg, Sockets, type Socket } from "./sockets.ts"
+import { encodeServerMsg, Sockets } from "./sockets.ts"
+import type { Socket } from "./sockets.ts"
 
+// `Socket` keeps the native socket as a plain object. In production it is the cf.WebSocket that `upgrade` stored.
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion
 const raw = (socket: Socket) => socket.ws as cf.WebSocket
 
 /**
@@ -12,6 +15,7 @@ const raw = (socket: Socket) => socket.ws as cf.WebSocket
  * not `cf.DurableObjectState`: TypeScript never finishes comparing the two declarations.
  */
 export const layerDurableObject = (native: NativeDurableObjectState) => {
+	// oxlint-disable-next-line typescript/no-unsafe-type-assertion, quality/no-chained-type-assertions -- see above
 	const state = native as unknown as cf.DurableObjectState
 	return Layer.succeed(Sockets, {
 		upgrade: (seat) =>

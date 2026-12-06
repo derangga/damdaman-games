@@ -1,15 +1,18 @@
 import { describe, expect, test } from "bun:test"
 import { initialState, legalTurns, presetRules } from "@damdaman/engine"
 import { Schema } from "effect"
-import { GameState } from "@damdaman/protocol"
+import { ClientMsg, GameState, ServerMsg } from "@damdaman/protocol"
 import { BAD_MESSAGE_WINDOW_MS, CLOSE, InitConflict, MAX_BAD_MESSAGES } from "../src/domain/room.ts"
 import { alice, budi, carol, messages, roomHarness, roomId, seats, setup } from "./room-fakes.ts"
+
+const client = ClientMsg.cases
+const server = ServerMsg.cases
 import type { FakeSocket } from "./room-fakes.ts"
 
 const snapshots = (socket: FakeSocket) =>
-	messages(socket).flatMap((msg) => (msg._tag === "room:snapshot" ? [msg.view] : []))
+	messages(socket).flatMap((msg) => (ServerMsg.guards["room:snapshot"](msg) ? [msg.view] : []))
 
-const errors = (socket: FakeSocket) => messages(socket).filter((msg) => msg._tag === "error")
+const errors = (socket: FakeSocket) => messages(socket).filter(ServerMsg.guards.error)
 
 /** The snapshot a socket got last, without `serverNow`, which differs by the clock. */
 const lastView = (socket: FakeSocket) => {
@@ -74,7 +77,7 @@ describe("the match starts", () => {
 		expect(snapshots(a)[0]!.status).toBe("waiting")
 		expect(h.sqlite.query("SELECT status FROM meta").get()).toEqual({ status: "waiting" })
 
-		h.clock.advance(5_000)
+		h.clock.advance(5000)
 		const b = await room.connect(budi)
 		expect(snapshots(b)[0]).toMatchObject({
 			status: "playing",
@@ -139,13 +142,13 @@ describe("close codes", () => {
 		const { h, room } = await started()
 		const a = await room.connect(alice)
 		for (let i = 1; i < MAX_BAD_MESSAGES; i++) {
-			await room.send(a, i % 2 ? "not json" : { _tag: "nope" })
-			h.clock.advance(1_000)
+			await room.sendFrame(a, i % 2 ? "not json" : '{"_tag":"nope"}')
+			h.clock.advance(1000)
 		}
 		expect(a.ws.closed).toBeNull()
 		// Each of the 9 got the `error` reply, after the one snapshot.
 		expect(errors(a)).toHaveLength(MAX_BAD_MESSAGES - 1)
-		await room.send(a, "{")
+		await room.sendFrame(a, "{")
 		expect(a.ws.closed).toEqual({ code: 1008, reason: "too many bad messages" })
 		expect(CLOSE.badMessages).toBe(1008)
 		// The 10th is answered too, and then the socket closes.
@@ -156,11 +159,13 @@ describe("close codes", () => {
 		const { room } = await started()
 		const a = await room.connect(alice)
 		const b = await room.connect(budi)
-		await room.send(a, "not json")
-		await room.send(a, { _tag: "nope" })
-		await room.send(a, { _tag: "game:turn", seq: -1, path: [] })
+		await room.sendFrame(a, "not json")
+		await room.sendFrame(a, '{"_tag":"nope"}')
+		await room.sendFrame(a, '{"_tag":"game:turn","seq":-1,"path":[]}')
 		expect(errors(a)).toEqual(
-			Array(3).fill({ _tag: "error", tag: "ParseError", message: "Not a valid room message" }),
+			Array.from({ length: 3 }, () =>
+				server.error.make({ tag: "ParseError", message: "Not a valid room message" }),
+			),
 		)
 		expect(snapshots(a)).toHaveLength(1)
 		expect(messages(b).map((m) => m._tag)).toEqual(["room:snapshot"])
@@ -171,7 +176,7 @@ describe("close codes", () => {
 		const { h, room } = await started()
 		const a = await room.connect(alice)
 		for (let i = 0; i < MAX_BAD_MESSAGES * 3; i++) {
-			await room.send(a, "nope")
+			await room.sendFrame(a, "nope")
 			h.clock.advance(BAD_MESSAGE_WINDOW_MS / 5)
 		}
 		expect(a.ws.closed).toBeNull()
@@ -181,7 +186,9 @@ describe("close codes", () => {
 		const { room } = await started()
 		const a = await room.connect(alice)
 		const b = await room.connect(budi)
-		for (let i = 0; i < MAX_BAD_MESSAGES; i++) await room.send(a, "nope")
+		for (let i = 0; i < MAX_BAD_MESSAGES; i++) {
+			await room.sendFrame(a, "nope")
+		}
 		expect(a.ws.closed?.code).toBe(1008)
 		expect(b.ws.closed).toBeNull()
 	})
@@ -211,8 +218,8 @@ describe("messages", () => {
 		const { h, room } = await started()
 		const a = await room.connect(alice)
 		const b = await room.connect(budi)
-		h.clock.advance(2_000)
-		await room.send(a, { _tag: "room:sync" })
+		h.clock.advance(2000)
+		await room.send(a, client["room:sync"].make({}))
 		expect(snapshots(a)).toHaveLength(2)
 		expect(snapshots(b)).toHaveLength(1)
 		expect(snapshots(a)[1]).toMatchObject({ you: "A", status: "playing", serverNow: h.clock.now })
@@ -222,15 +229,19 @@ describe("messages", () => {
 	test("a binary frame decodes like a text one", async () => {
 		const { room } = await started()
 		const a = await room.connect(alice)
-		await room.send(a, new TextEncoder().encode(JSON.stringify({ _tag: "room:sync" })).buffer)
+		await room.sendFrame(a, new TextEncoder().encode('{"_tag":"room:sync"}').buffer)
 		expect(snapshots(a)).toHaveLength(2)
 	})
 
 	test("room:rematch and room:leave are left for Phase 5: they do nothing, and are not bad messages", async () => {
 		const { room } = await started()
 		const a = await room.connect(alice)
-		const actions = [{ _tag: "room:rematch" }, { _tag: "room:leave" }]
-		for (let i = 0; i < 3; i++) for (const action of actions) await room.send(a, action)
+		const actions = [{ _tag: "room:rematch" as const }, { _tag: "room:leave" as const }]
+		for (let i = 0; i < 3; i++) {
+			for (const action of actions) {
+				await room.send(a, action)
+			}
+		}
 		expect(a.ws.sent).toHaveLength(1)
 		expect(a.ws.closed).toBeNull()
 	})
@@ -243,7 +254,7 @@ describe("hibernation", () => {
 		const b = await room.connect(budi)
 		const before = lastView(b)
 
-		h.clock.advance(7_000)
+		h.clock.advance(7000)
 		const woken = await h.build()
 		const again = await woken.connect(budi)
 
@@ -264,7 +275,7 @@ describe("hibernation", () => {
 		const { h, room } = await started()
 		await room.connect(alice)
 		const loads = h.profiles.loads.length
-		await room.send(await room.connect(alice), { _tag: "room:sync" })
+		await room.send(await room.connect(alice), client["room:sync"].make({}))
 		// Cached while the object stays awake.
 		expect(h.profiles.loads).toHaveLength(loads)
 		const woken = await h.build()
@@ -284,6 +295,8 @@ describe("hibernation", () => {
 	test("storage that fails to decode dies", async () => {
 		const { h, room } = await started()
 		h.sqlite.run("UPDATE state SET game = 'oops'")
+		// bun-types declares `rejects` matchers as void, but they return a promise that must be awaited.
+		// oxlint-disable-next-line typescript/await-thenable
 		await expect(room.connect(alice)).rejects.toThrow()
 	})
 })
@@ -354,8 +367,10 @@ describe("init", () => {
 			() => room.init(setup, { A: budi, B: alice }),
 			() => room.init(setup, { A: alice, B: carol }),
 			() => room.init(setup, seats, "B"),
-		])
+		]) {
+			// oxlint-disable-next-line typescript/await-thenable -- see "storage that fails to decode dies"
 			await expect(attempt()).rejects.toBeInstanceOf(InitConflict)
+		}
 		expect(rows()).toEqual(before)
 	})
 })
@@ -373,11 +388,13 @@ describe("a snapshot never goes out older than a broadcast", () => {
 		const turn = legalTurns(initialState(setup.rules, "A"))[0]!
 		let played = false
 		during = async () => {
-			if (played) return
+			if (played) {
+				return
+			}
 			played = true
-			await room.send(a, { _tag: "game:turn", seq: 0, path: turn.path })
+			await room.send(a, client["game:turn"].make({ seq: 0, path: turn.path }))
 		}
-		await room.send(a, { _tag: "room:sync" })
+		await room.send(a, client["room:sync"].make({}))
 
 		const got = messages(a)
 		expect(got.map((msg) => msg._tag).slice(-2)).toEqual(["game:turn_played", "room:snapshot"])

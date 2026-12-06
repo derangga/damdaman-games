@@ -1,5 +1,7 @@
-import { ServerMsg, type Seat } from "@damdaman/protocol"
-import { Context, type Effect, type Option, Schema } from "effect"
+import { ServerMsg } from "@damdaman/protocol"
+import type { Seat } from "@damdaman/protocol"
+import { Context, Schema } from "effect"
+import type { Effect, Option } from "effect"
 import type * as HttpServerResponse from "effect/http/HttpServerResponse"
 
 /** What the Room holds of a socket. Production keeps the native WebSocket in `ws`; tests keep a fake. */

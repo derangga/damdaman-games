@@ -1,15 +1,19 @@
 import { Database } from "bun:sqlite"
 import { presetRules } from "@damdaman/engine"
-import { ServerMsg, type MatchSetup, type RoomId, type Seat, type UserId } from "@damdaman/protocol"
+import { ClientMsg, ServerMsg } from "@damdaman/protocol"
+import type { MatchSetup, RoomId, Seat, UserId } from "@damdaman/protocol"
 import { Clock, Effect, Layer, Option, Schema } from "effect"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
-import { makeRoom } from "../src/domain/room.ts"
+import { layerRoom, roomMethods } from "../src/domain/room.ts"
 import { D1Failed } from "../src/services/db.ts"
-import { Profiles, type Profile } from "../src/services/profiles.ts"
+import { Profiles } from "../src/services/profiles.ts"
+import type { Profile } from "../src/services/profiles.ts"
 import { RoomNs, RpcFailed } from "../src/services/room-ns.ts"
-import { layerSql, type Seats, type SqlRunner } from "../src/services/room-storage.ts"
-import { encodeServerMsg, Sockets, type Socket } from "../src/services/sockets.ts"
+import { layerSql } from "../src/services/room-storage.ts"
+import type { Seats, SqlRunner } from "../src/services/room-storage.ts"
+import { encodeServerMsg, Sockets } from "../src/services/sockets.ts"
+import type { Socket } from "../src/services/sockets.ts"
 
 const id = <T extends string>(prefix: string, letter: string) =>
 	`${prefix}${letter.repeat(26)}` as T
@@ -25,7 +29,12 @@ export const setup: MatchSetup = { rules: presetRules("klasik", 16), preset: "kl
 export const memoryRoomSql = () => {
 	const sqlite = new Database(":memory:")
 	const runner: SqlRunner = {
-		exec: (sql, params = []) => sqlite.query(sql).all(...params) as Record<string, unknown>[],
+		exec: (sql, params = []) =>
+			sqlite
+				.query<Record<string, ArrayBuffer | string | number | null>, Array<string | number | null>>(
+					sql,
+				)
+				.all(...params),
 		transaction: (run) => sqlite.transaction(run)(),
 	}
 	return { sqlite, runner }
@@ -34,14 +43,14 @@ export const memoryRoomSql = () => {
 export type FakeWs = {
 	readonly n: number
 	readonly seat: Option.Option<Seat>
-	readonly sent: string[]
+	readonly sent: Array<string>
 	closed: { readonly code: number; readonly reason: string } | null
 }
 export type FakeSocket = { readonly ws: FakeWs }
 
 /** `Sockets` that records what is sent and how each socket closed. Sent text is the real wire encoding. */
 export const fakeSockets = () => {
-	const all: FakeSocket[] = []
+	const all: Array<FakeSocket> = []
 	const open = (seat: Seat) =>
 		all.filter((s) => s.ws.closed === null && Option.getOrNull(s.ws.seat) === seat)
 	const layer = Layer.succeed(Sockets, {
@@ -73,7 +82,7 @@ export const memoryProfiles = (
 	options: { failFirst?: number; during?: () => Promise<unknown> } = {},
 ) => {
 	let failures = options.failFirst ?? 0
-	const loads: UserId[] = []
+	const loads: Array<UserId> = []
 	const layer = Layer.succeed(Profiles, {
 		// `during` runs while the load waits, like the events a Durable Object handles during a D1 call.
 		load: (userId) =>
@@ -118,6 +127,8 @@ const names: Record<string, Profile> = {
  * One Room over in-memory services. `build()` is the object's constructor, so calling it again over the same
  * SQLite is a wake from hibernation. Sockets and clock outlive the build, like the runtime's do.
  */
+const encodeClient = Schema.encodeSync(Schema.fromJsonString(ClientMsg))
+
 export const roomHarness = (
 	options: { failProfiles?: number; duringProfileLoad?: () => Promise<unknown> } = {},
 ) => {
@@ -132,7 +143,13 @@ export const roomHarness = (
 	const run = <A, E>(effect: Effect.Effect<A, E>) =>
 		Effect.runPromise(effect.pipe(Effect.provideService(Clock.Clock, clock.service)))
 	const build = async () => {
-		const room = await run(makeRoom({ roomId, turnSeconds: 30 }).pipe(Effect.provide(services)))
+		const room = await run(
+			roomMethods.pipe(
+				Effect.provide(layerRoom({ roomId, turnSeconds: 30 }).pipe(Layer.provide(services))),
+			),
+		)
+		const sendFrame = (socket: FakeSocket, frame: string | ArrayBuffer) =>
+			run(room.webSocketMessage(socket, frame))
 		return {
 			init: (s = setup, seatsOf = seats, first: Seat = "A") => run(room.init(s, seatsOf, first)),
 			/** Opens a socket for the user and returns it. */
@@ -150,13 +167,10 @@ export const roomHarness = (
 				)
 				return sockets.all[before] as FakeSocket
 			},
-			send: (socket: FakeSocket, data: unknown) =>
-				run(
-					room.webSocketMessage(
-						socket,
-						typeof data === "string" || data instanceof ArrayBuffer ? data : JSON.stringify(data),
-					),
-				),
+			/** Sends a message encoded as the client would. */
+			send: (socket: FakeSocket, msg: ClientMsg) => sendFrame(socket, encodeClient(msg)),
+			/** Sends a frame as it is, for input the client would never send. */
+			sendFrame,
 		}
 	}
 	return { ...sql, sockets, profiles, clock, build }
@@ -168,8 +182,8 @@ export const roomHarness = (
  */
 export const fakeRoomNs = (options: { failFirst?: number } = {}) => {
 	let failures = options.failFirst ?? 0
-	const calls: { roomId: RoomId; userId: string | undefined }[] = []
-	const inits: { roomId: RoomId; setup: MatchSetup; seats: Seats; firstSeat: Seat }[] = []
+	const calls: Array<{ roomId: RoomId; userId: string | undefined }> = []
+	const inits: Array<{ roomId: RoomId; setup: MatchSetup; seats: Seats; firstSeat: Seat }> = []
 	const down = (roomId: RoomId) =>
 		failures-- > 0
 			? Effect.fail(new RpcFailed({ roomId, message: "the Room did not answer" }))

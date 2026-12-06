@@ -2,7 +2,7 @@ import { useEffect, useState } from "react"
 import type { MatchView } from "./types"
 
 export const TURN_MS = 30_000
-const WARN_MS = 5_000
+const WARN_MS = 5000
 
 /** What the card shows `elapsedMs` into a turn. The clock stops at 0: local play has no deadline. */
 export const reading = (elapsedMs: number, limitMs = TURN_MS) => {
@@ -27,12 +27,16 @@ export const useMatchClock = (view: MatchView | null, animating: boolean) => {
 	const [last, setLast] = useState({ turn: -1, elapsed: 0 })
 	const turn = clockTurn(view, animating)
 	useEffect(() => {
-		if (turn === null) return
+		if (turn === null) {
+			return
+		}
 		const start = performance.now()
 		let frame = 0
 		const tick = (now: number) => {
 			setLast({ turn, elapsed: now - start })
-			if (now - start < TURN_MS) frame = requestAnimationFrame(tick)
+			if (now - start < TURN_MS) {
+				frame = requestAnimationFrame(tick)
+			}
 		}
 		frame = requestAnimationFrame(tick)
 		return () => {

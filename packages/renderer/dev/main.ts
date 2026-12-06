@@ -5,7 +5,9 @@ import { board10, board16, startStones } from "../test/boards"
 
 const show = async (id: string, b: BoardData, you: Seat) => {
 	const canvas = document.querySelector<HTMLCanvasElement>(`#${id}`)
-	if (!canvas) return
+	if (!canvas) {
+		return
+	}
 	const r = createCanvas2DRenderer()
 	await r.init(canvas)
 	r.setBoard(b)

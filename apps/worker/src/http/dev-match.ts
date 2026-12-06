@@ -1,11 +1,13 @@
 import { presetRules } from "@damdaman/engine"
-import { UserId, type MatchSetup } from "@damdaman/protocol"
-import { Effect, Schedule, Schema } from "effect"
+import { UserId } from "@damdaman/protocol"
+import type { MatchSetup } from "@damdaman/protocol"
+import { Effect, Predicate, Schedule, Schema } from "effect"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import { newRoomId } from "../domain/ids.ts"
 import { RoomNs } from "../services/room-ns.ts"
-import { authenticate, type SessionCookie } from "./auth.ts"
+import { authenticate } from "./auth.ts"
+import type { SessionCookie } from "./auth.ts"
 
 class BadBody extends Schema.TaggedError<BadBody>()("BadBody", {}) {}
 
@@ -17,7 +19,7 @@ const setup: MatchSetup = { rules: presetRules("klasik", 16), preset: "klasik" }
 const failed = (status: number, error: string) =>
 	HttpServerResponse.jsonUnsafe({ error }, { status })
 
-const onlyD1 = (error: { readonly _tag: string }) => error._tag === "D1Failed"
+const onlyD1 = Predicate.isTagged("D1Failed")
 
 /**
  * POST /api/dev/match: a Room for the caller (seat A, moves first) and `opponent` (seat B), until the Matchmaker

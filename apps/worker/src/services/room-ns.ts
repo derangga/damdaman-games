@@ -1,5 +1,6 @@
 import type { MatchSetup, RoomId, Seat } from "@damdaman/protocol"
-import { Context, type Effect, Schema } from "effect"
+import { Context, Schema } from "effect"
+import type { Effect } from "effect"
 import type * as HttpServerRequest from "effect/http/HttpServerRequest"
 import type * as HttpServerResponse from "effect/http/HttpServerResponse"
 import type { Seats } from "./room-storage.ts"

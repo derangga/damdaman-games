@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { Layer } from "effect"
 import { Digest, SecureRandom } from "effect/crypto"
 import * as HttpRouter from "effect/http/HttpRouter"
-import { makeRoutes } from "../src/http/routes.ts"
+import { layerRoutes } from "../src/http/routes.ts"
 import { memoryDb } from "./db-sqlite.ts"
 import { fakeRoomNs, roomId } from "./room-fakes.ts"
 
@@ -11,7 +11,7 @@ const origin = "http://localhost:5173"
 const setup = (appOrigin = `${origin},https://damdaman.example`, failFirst = 0) => {
 	const db = memoryDb()
 	const rooms = fakeRoomNs({ failFirst })
-	const routes = makeRoutes({
+	const routes = layerRoutes({
 		devAuth: true,
 		localDev: true,
 		sessionCookieSecure: false,

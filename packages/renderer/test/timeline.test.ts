@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import type { AnimStep } from "../src/renderer"
 import { MS, plan, sample } from "../src/shared/timeline"
 
-const step = (path: string[], captured: string[] = []): AnimStep => ({ path, captured })
+const step = (path: Array<string>, captured: Array<string> = []): AnimStep => ({ path, captured })
 const twoJumps = step(["2,6", "2,4", "0,2"], ["2,5", "1,3"])
 
 describe("motion timings", () => {

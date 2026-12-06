@@ -11,9 +11,11 @@ import {
 import type { GameState } from "../src/index"
 import { path, position, turnOf } from "./helpers"
 
-const play = (state: GameState, ...p: string[]) => {
+const play = (state: GameState, ...p: Array<string>) => {
 	const r = applyTurn(state, turnOf(state.turn, ...p))
-	if (!r.ok) throw new Error(`expected ok, got ${r.error.reason}`)
+	if (!r.ok) {
+		throw new Error(`expected ok, got ${r.error.reason}`)
+	}
 	return r.value.state
 }
 
@@ -36,7 +38,9 @@ describe("Winning", () => {
 		const missed = play(position({ A: ["2,0", "4,0", "2,3"], B: ["2,4", "0,6"] }), "2,3", "1,3")
 		expect(outcome(missed).kind).toBe("ongoing")
 		const claimed = claimDam(missed, "B", path("2,0", "4,0", "1,3"))
-		if (!claimed.ok) throw new Error(claimed.error.reason)
+		if (!claimed.ok) {
+			throw new Error(claimed.error.reason)
+		}
 		expect(outcome(claimed.value)).toEqual({ kind: "win", winner: "B", reason: "no_stones" })
 	})
 
@@ -118,7 +122,9 @@ describe("Positions", () => {
 		expect(missed.quietMoves).toBe(1)
 		expect(missed.positions.size).toBe(2)
 		const claimed = claimDam(missed, "B", path("0,0", "2,0", "4,0"))
-		if (!claimed.ok) throw new Error(claimed.error.reason)
+		if (!claimed.ok) {
+			throw new Error(claimed.error.reason)
+		}
 		expect(claimed.value.quietMoves).toBe(0)
 		expect([...claimed.value.positions]).toEqual([[positionKey(claimed.value), 1]])
 	})
@@ -155,7 +161,7 @@ describe("positionKey", () => {
 	})
 
 	test("different when a stone is on another point or seat", () => {
-		const key = (A: string[], B: string[]) => positionKey(position({ A, B }))
+		const key = (A: Array<string>, B: Array<string>) => positionKey(position({ A, B }))
 		expect(key(["2,3"], ["2,6"])).not.toBe(key(["2,4"], ["2,6"]))
 		expect(key(["2,3"], ["2,6"])).not.toBe(key(["2,6"], ["2,3"]))
 	})
@@ -173,7 +179,9 @@ describe("A full game", () => {
 					return r.ok && r.value.captured.length > 0
 				}) ?? options[0]
 			const r = applyTurn(s, next!)
-			if (!r.ok) throw new Error(r.error.reason)
+			if (!r.ok) {
+				throw new Error(r.error.reason)
+			}
 			s = r.value.state
 		}
 		expect(turns).toBeLessThan(500)

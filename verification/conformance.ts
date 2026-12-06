@@ -33,23 +33,27 @@ import model from "./build/model.mjs"
 type BendList = { $: "Nil" } | { $: "Con"; head: unknown; tail: BendList }
 type Bend = Record<string, any>
 
-const m = model as unknown as Record<string, (...args: any[]) => any>
-const call = (name: string, ...args: unknown[]) => {
+const m = model as Record<string, (...args: Array<any>) => any>
+const call = (name: string, ...args: Array<unknown>) => {
 	const fn = m[name]
-	if (!fn) throw new Error(`the model has no def ${name}`)
+	if (!fn) {
+		throw new Error(`the model has no def ${name}`)
+	}
 	return fn(...args)
 }
 
-const list = (xs: readonly unknown[]): BendList =>
+const list = (xs: ReadonlyArray<unknown>): BendList =>
 	xs.reduceRight<BendList>((tail, head) => ({ $: "Con", head, tail }), { $: "Nil" })
-const array = <T>(l: BendList): T[] => {
-	const out: T[] = []
-	for (let at = l; at.$ === "Con"; at = at.tail) out.push(at.head as T)
+const array = <T>(l: BendList): Array<T> => {
+	const out: Array<T> = []
+	for (let at = l; at.$ === "Con"; at = at.tail) {
+		out.push(at.head as T)
+	}
 	return out
 }
 // Bool is a plain JavaScript boolean in the compiled model
 const bool = (b: boolean) => b
-const isTrue = (b: unknown) => b === true
+const isTrue = (b: boolean) => b === true
 
 // ---- the engine and the model name things differently ----
 
@@ -109,7 +113,7 @@ const DAM_REASON = { no_pending_dam: 0, wrong_count: 1, not_opponent_stone: 2 } 
 
 // ---- a state as a comparable string ----
 
-type Stones = { id: number; owner: number; king: boolean }[]
+type Stones = Array<{ id: number; owner: number; king: boolean }>
 const stoneKey = (stones: Stones) =>
 	stones
 		.map((s) => `${s.id}:${s.owner}${s.king ? "K" : ""}`)
@@ -143,15 +147,19 @@ const snapshot = (s: GameState) =>
 
 const countsOf = (s: GameState) => {
 	const n = { A: 0, B: 0 }
-	for (const st of s.board.values()) n[st.seat]++
+	for (const st of s.board.values()) {
+		n[st.seat]++
+	}
 	return n
 }
 
 // ---- checks ----
 
-const failures: string[] = []
+const failures: Array<string> = []
 const fail = (where: string, what: string) => {
-	if (failures.length < 20) failures.push(`${where}\n    ${what}`)
+	if (failures.length < 20) {
+		failures.push(`${where}\n    ${what}`)
+	}
 }
 const reasons = new Map<string, number>()
 const stats = {
@@ -170,22 +178,24 @@ const stats = {
 const lawCountsNeverUp = (where: string, before: GameState, after: GameState) => {
 	const a = countsOf(before)
 	const b = countsOf(after)
-	if (b.A > a.A || b.B > a.B) fail(where, `stone counts went up: ${a.A}/${a.B} to ${b.A}/${b.B}`)
+	if (b.A > a.A || b.B > a.B) {
+		fail(where, `stone counts went up: ${a.A}/${a.B} to ${b.A}/${b.B}`)
+	}
 }
 
 type Rng = () => number
 const rngFrom = (seed: number): Rng => {
 	let a = seed >>> 0
 	return () => {
-		a = (a + 0x6d2b79f5) >>> 0
+		a = (a + 0x6d_2b_79_f5) >>> 0
 		let t = a
 		t = Math.imul(t ^ (t >>> 15), t | 1)
 		t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-		return ((t ^ (t >>> 14)) >>> 0) / 4294967296
+		return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296
 	}
 }
-const pick = <T>(rng: Rng, xs: readonly T[]) => xs[Math.floor(rng() * xs.length)]!
-const shuffle = <T>(rng: Rng, xs: readonly T[]) => {
+const pick = <T>(rng: Rng, xs: ReadonlyArray<T>) => xs[Math.floor(rng() * xs.length)]!
+const shuffle = <T>(rng: Rng, xs: ReadonlyArray<T>) => {
 	const out = [...xs]
 	for (let i = out.length - 1; i > 0; i--) {
 		const j = Math.floor(rng() * (i + 1))
@@ -208,8 +218,9 @@ const checkBoards = () => {
 			const got = array<Bend>(call("linksOf", LINES[mode], n))
 				.map((l) => `${l.to}>${l.beyond}`)
 				.sort()
-			if (want.join() !== got.join())
+			if (want.join() !== got.join()) {
 				fail(`board ${mode}, point ${n}`, `engine ${want} model ${got}`)
+			}
 		}
 	}
 }
@@ -218,12 +229,16 @@ const checkBoards = () => {
 
 const pathKey = (t: Turn) => t.path.map(num).join(">")
 
+/** The points where `seat` has a stone. */
+const stonesOf = (s: GameState, seat: Seat): Array<PointId> =>
+	[...s.board].flatMap(([id, st]) => (st.seat === seat ? [id] : []))
+
 /** A turn the engine may or may not accept: a legal one, bent in a few ways. */
-const illegalTurns = (rng: Rng, s: GameState, legal: readonly Turn[]): Turn[] => {
+const illegalTurns = (rng: Rng, s: GameState, legal: ReadonlyArray<Turn>): Array<Turn> => {
 	const points = board(s.rules.mode).points
-	const mine = [...s.board].filter(([, st]) => st.seat === s.turn).map(([id]) => id)
+	const mine = stonesOf(s, s.turn)
 	const other: Seat = s.turn === "A" ? "B" : "A"
-	const out: Turn[] = [
+	const out: Array<Turn> = [
 		{ seat: other, path: [pick(rng, points), pick(rng, points)] },
 		{ seat: s.turn, path: [pick(rng, points)] },
 		{ seat: s.turn, path: [pick(rng, points), pick(rng, points)] },
@@ -231,31 +246,41 @@ const illegalTurns = (rng: Rng, s: GameState, legal: readonly Turn[]): Turn[] =>
 	]
 	if (mine.length > 0) {
 		const from = pick(rng, mine)
-		out.push({ seat: s.turn, path: [from, pick(rng, points)] })
-		out.push({ seat: s.turn, path: [from, pick(rng, points), pick(rng, points)] })
+		out.push(
+			{ seat: s.turn, path: [from, pick(rng, points)] },
+			{ seat: s.turn, path: [from, pick(rng, points), pick(rng, points)] },
+		)
 		// a neighbour or a point on a ray: what the checks after the first few are about
 		const links = [...(board(s.rules.mode).neighbours.get(from) ?? [])]
 		if (links.length > 0) {
 			const [next, beyond] = pick(rng, links)
 			out.push({ seat: s.turn, path: [from, next] })
-			if (beyond) out.push({ seat: s.turn, path: [from, beyond] })
-			if (beyond) out.push({ seat: s.turn, path: [from, next, beyond] })
+			if (beyond) {
+				out.push({ seat: s.turn, path: [from, beyond] })
+			}
+			if (beyond) {
+				out.push({ seat: s.turn, path: [from, next, beyond] })
+			}
 		}
 	}
 	if (legal.length > 0) {
 		const t = pick(rng, legal)
-		out.push({ seat: other, path: t.path })
-		out.push({ seat: t.seat, path: t.path.slice(0, -1) })
-		out.push({ seat: t.seat, path: [...t.path, pick(rng, points)] })
-		out.push({ seat: t.seat, path: [...t.path].reverse() })
+		out.push(
+			{ seat: other, path: t.path },
+			{ seat: t.seat, path: t.path.slice(0, -1) },
+			{ seat: t.seat, path: [...t.path, pick(rng, points)] },
+			{ seat: t.seat, path: [...t.path].reverse() },
+		)
 	}
 	return out
 }
 
 /** Compares everything the model and the engine do on one state. Returns the engine's legal turns. */
-const checkState = (where: string, rng: Rng, s: GameState): Turn[] => {
+const checkState = (where: string, rng: Rng, s: GameState): Array<Turn> => {
 	stats.states++
-	if (s.pendingDam) stats.damPending++
+	if (s.pendingDam) {
+		stats.damPending++
+	}
 	const ls = LINES[s.rules.mode]
 	const ms = toState(s)
 	const before = snapshot(s)
@@ -286,17 +311,24 @@ const checkState = (where: string, rng: Rng, s: GameState): Turn[] => {
 		if (!got.ok) {
 			stats.refusals++
 			reasons.set(got.error.reason, (reasons.get(got.error.reason) ?? 0) + 1)
-			if (res.$ !== "Illegal") fail(here, `engine refused (${got.error.reason}), model accepted`)
-			else if (res.reason !== REASON[got.error.reason]) {
+			if (res.$ !== "Illegal") {
+				fail(here, `engine refused (${got.error.reason}), model accepted`)
+			} else if (res.reason !== REASON[got.error.reason]) {
 				fail(here, `engine reason ${got.error.reason}, model reason code ${res.reason}`)
 			}
 			continue
 		}
 		const { state, captured, promoted, missedCapture } = got.value
 		lawCountsNeverUp(here, s, state)
-		if (captured.length > 1) stats.multiJumps++
-		if (promoted) stats.promotions++
-		if (missedCapture) stats.missed++
+		if (captured.length > 1) {
+			stats.multiJumps++
+		}
+		if (promoted) {
+			stats.promotions++
+		}
+		if (missedCapture) {
+			stats.missed++
+		}
 		const first = t.path[0]
 		if (t.path.length === 2 && first && s.board.get(first)?.king && !captured.length) {
 			stats.kingSlides++
@@ -315,8 +347,12 @@ const checkState = (where: string, rng: Rng, s: GameState): Turn[] => {
 				`captured differ: engine ${captured.map(num)} model ${array<number>(out.captured)}`,
 			)
 		}
-		if (promoted !== isTrue(out.promoted)) fail(here, "promoted differs")
-		if (missedCapture !== isTrue(out.missed)) fail(here, "missedCapture differs")
+		if (promoted !== isTrue(out.promoted)) {
+			fail(here, "promoted differs")
+		}
+		if (missedCapture !== isTrue(out.missed)) {
+			fail(here, "missedCapture differs")
+		}
 	}
 
 	// DAM claims: the right ones, and ones that break each check in turn
@@ -331,15 +367,17 @@ const checkState = (where: string, rng: Rng, s: GameState): Turn[] => {
 		stats.claims++
 		if (!got.ok) {
 			reasons.set(got.error.reason, (reasons.get(got.error.reason) ?? 0) + 1)
-			if (res.$ !== "DamBad") fail(here, `engine refused (${got.error.reason}), model accepted`)
-			else if (res.reason !== DAM_REASON[got.error.reason]) {
+			if (res.$ !== "DamBad") {
+				fail(here, `engine refused (${got.error.reason}), model accepted`)
+			} else if (res.reason !== DAM_REASON[got.error.reason]) {
 				fail(here, `engine reason ${got.error.reason}, model reason code ${res.reason}`)
 			}
 			continue
 		}
 		lawCountsNeverUp(here, s, got.value)
-		if (res.$ !== "DamOk") fail(here, "engine accepted, model refused")
-		else if (engineKey(got.value) !== modelKey(res.state)) {
+		if (res.$ !== "DamOk") {
+			fail(here, "engine accepted, model refused")
+		} else if (engineKey(got.value) !== modelKey(res.state)) {
 			fail(
 				here,
 				`states differ\n    engine ${engineKey(got.value)}\n    model  ${modelKey(res.state)}`,
@@ -350,31 +388,34 @@ const checkState = (where: string, rng: Rng, s: GameState): Turn[] => {
 }
 
 /** Claims on this state: valid ones for the player to move, and bent ones. */
-const damClaims = (rng: Rng, s: GameState): [Seat, PointId[]][] => {
+const damClaims = (rng: Rng, s: GameState): Array<[Seat, Array<PointId>]> => {
 	const other: Seat = s.turn === "A" ? "B" : "A"
-	const theirs = shuffle(
-		rng,
-		[...s.board].filter(([, st]) => st.seat === other).map(([id]) => id),
-	)
-	const mine = [...s.board].filter(([, st]) => st.seat === s.turn).map(([id]) => id)
+	const theirs = shuffle(rng, stonesOf(s, other))
+	const mine = stonesOf(s, s.turn)
 	const dam = s.pendingDam
-	if (!dam) return rng() < 0.2 ? [[s.turn, theirs.slice(0, 2)]] : []
+	if (!dam) {
+		return rng() < 0.2 ? [[s.turn, theirs.slice(0, 2)]] : []
+	}
 	const n = dam.count
 	const ok = theirs.slice(0, n)
-	const out: [Seat, PointId[]][] = [
+	const out: Array<[Seat, Array<PointId>]> = [
 		[s.turn, ok],
 		[other, ok],
 	]
 	out.push([s.turn, theirs.slice(0, n + 1)], [s.turn, theirs.slice(0, Math.max(0, n - 1))])
-	if (ok[0]) out.push([s.turn, [...ok.slice(0, n - 1), ok[0]]])
-	if (mine[0]) out.push([s.turn, [...ok.slice(0, n - 1), mine[0]]])
+	if (ok[0]) {
+		out.push([s.turn, [...ok.slice(0, n - 1), ok[0]]])
+	}
+	if (mine[0]) {
+		out.push([s.turn, [...ok.slice(0, n - 1), mine[0]]])
+	}
 	out.push([s.turn, [...ok.slice(0, n - 1), pid(88)]])
 	return out
 }
 
 // ---- playouts and random positions ----
 
-const CONFIGS: [string, (mode: Mode) => RulesConfig][] = [
+const CONFIGS: Array<[string, (mode: Mode) => RulesConfig]> = [
 	["klasik", (mode) => presetRules("klasik", mode)],
 	["wajib-makan", (mode) => presetRules("wajib-makan", mode)],
 	["raja-terbang", (mode) => presetRules("raja-terbang", mode)],
@@ -396,10 +437,12 @@ const playout = (name: string, rules: RulesConfig, seed: number, plies: number) 
 	for (let ply = 0; ply < plies; ply++) {
 		const where = `${name}/${rules.mode} seed ${seed} ply ${ply}`
 		const legal = checkState(where, rng, s)
-		if (outcome(s).kind !== "ongoing" || legal.length === 0) return
+		if (outcome(s).kind !== "ongoing" || legal.length === 0) {
+			return
+		}
 		// a pending claim is taken half the time, so both the claim and the lapse are played
 		if (s.pendingDam && rng() < 0.5) {
-			const mine = [...s.board].filter(([, st]) => st.seat !== s.turn).map(([id]) => id)
+			const mine = stonesOf(s, s.turn === "A" ? "B" : "A")
 			const claim = claimDam(s, s.turn, shuffle(rng, mine).slice(0, s.pendingDam.count))
 			if (claim.ok) {
 				s = claim.value
@@ -413,11 +456,13 @@ const playout = (name: string, rules: RulesConfig, seed: number, plies: number) 
 		)
 		const advance = (t: Turn) => {
 			const dy = (id: PointId | undefined) => Number(id?.split(",")[1] ?? 0)
-			return (dy(t.path[t.path.length - 1]) - dy(t.path[0])) * (s.turn === "A" ? 1 : -1)
+			return (dy(t.path.at(-1)) - dy(t.path[0])) * (s.turn === "A" ? 1 : -1)
 		}
 		const best = rng() < 0.5 ? [...legal].sort((a, b) => advance(b) - advance(a))[0]! : turn
 		const next = applyTurn(s, best)
-		if (!next.ok) return fail(where, `the engine refused its own legal turn ${pathKey(best)}`)
+		if (!next.ok) {
+			return fail(where, `the engine refused its own legal turn ${pathKey(best)}`)
+		}
 		s = next.value.state
 	}
 }
@@ -446,7 +491,9 @@ const started = performance.now()
 checkBoards()
 for (const [name, rules] of CONFIGS) {
 	for (const mode of [16, 10] as const) {
-		for (let seed = 1; seed <= 6; seed++) playout(name, rules(mode), seed * 101, 150)
+		for (let seed = 1; seed <= 6; seed++) {
+			playout(name, rules(mode), seed * 101, 150)
+		}
 		const rng = rngFrom(7 + mode)
 		for (let i = 0; i < 150; i++) {
 			checkState(`${name}/${mode} position ${i}`, rng, randomPosition(rng, rules(mode)))
@@ -466,7 +513,7 @@ console.log(
 console.log(`refusals by reason: ${[...reasons].map(([r, n]) => `${r} ${n}`).join(", ")}`)
 
 // a run that never reached these would prove little
-const needs: [string, number][] = [
+const needs: Array<[string, number]> = [
 	["multi-jumps", stats.multiJumps],
 	["promotions", stats.promotions],
 	["king slides", stats.kingSlides],
@@ -477,7 +524,11 @@ const needs: [string, number][] = [
 for (const r of [...Object.keys(REASON), ...Object.keys(DAM_REASON)]) {
 	needs.push([`refusals for ${r}`, reasons.get(r) ?? 0])
 }
-for (const [what, n] of needs) if (n === 0) fail("coverage", `no ${what} were played`)
+for (const [what, n] of needs) {
+	if (n === 0) {
+		fail("coverage", `no ${what} were played`)
+	}
+}
 
 if (failures.length > 0) {
 	console.error(`FAILED: ${failures.length} difference(s)\n${failures.join("\n")}`)

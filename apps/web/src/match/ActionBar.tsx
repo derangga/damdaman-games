@@ -41,7 +41,10 @@ export const ActionBar = ({
 			: blocked
 				? { text: "Moving…", tone: "quiet" }
 				: damLit
-					? { text: `${seats[game.pendingDam!.against].name} missed a capture!`, tone: "dam" }
+					? {
+							text: `${seats[game.pendingDam?.against ?? game.turn].name} missed a capture!`,
+							tone: "dam",
+						}
 					: { text: `${mover} to move`, tone: "quiet" }
 
 	return (

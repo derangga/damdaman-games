@@ -60,8 +60,10 @@ export const drawBoard = (c: Ctx, l: Layout, board: BoardData) => {
 	for (const line of board.lines) {
 		// Every line is straight, so its two ends are enough.
 		const a = toScreen(l, line[0] ?? "")
-		const b = toScreen(l, line[line.length - 1] ?? "")
-		if (!a || !b) continue
+		const b = toScreen(l, line.at(-1) ?? "")
+		if (!a || !b) {
+			continue
+		}
 		c.moveTo(a.x, a.y)
 		c.lineTo(b.x, b.y)
 	}
@@ -84,7 +86,9 @@ export const drawHints = (
 	const s = l.scale
 	for (const id of hints) {
 		const p = toScreen(l, id)
-		if (!p) continue
+		if (!p) {
+			continue
+		}
 		const stone = occupied.has(id)
 		circle(c, p.x, p.y, s * STONE_R * (stone ? 1.2 : 1))
 		if (!stone) {
@@ -106,7 +110,9 @@ export const drawHints = (
 export const drawPath = (c: Ctx, l: Layout, path: ReadonlyArray<PointId>) => {
 	const s = l.scale
 	const pts = path.flatMap((id) => toScreen(l, id) ?? [])
-	if (pts.length < 2) return
+	if (pts.length < 2) {
+		return
+	}
 	c.lineCap = c.lineJoin = "round"
 	c.beginPath()
 	pts.forEach((p, i) => (i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)))
@@ -213,7 +219,9 @@ export const drawStone = (
 		c.fillStyle = "#FFFFFF73"
 		c.fill()
 	}
-	if (st.king) drawCrown(c, x, y, r, look)
+	if (st.king) {
+		drawCrown(c, x, y, r, look)
+	}
 	c.restore()
 }
 
@@ -228,6 +236,8 @@ export const drawStones = (
 ) => {
 	for (const st of stones) {
 		const p = st.point === hidden ? undefined : toScreen(l, st.point)
-		if (p) drawStone(c, l, st, p, you, fx.get(st.point))
+		if (p) {
+			drawStone(c, l, st, p, you, fx.get(st.point))
+		}
 	}
 }

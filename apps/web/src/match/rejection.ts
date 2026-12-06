@@ -1,3 +1,4 @@
+import { Match } from "effect"
 import type { Rejection } from "./types"
 
 const turn = {
@@ -17,15 +18,10 @@ const dam = {
 } as const
 
 /** The line next to the buttons when the source turns a move down. */
-export const rejectionText = (rejection: Rejection) => {
-	switch (rejection._tag) {
-		case "IllegalTurn":
-			return turn[rejection.reason]
-		case "IllegalDam":
-			return dam[rejection.reason]
-		case "StaleSeq":
-			return "The board changed. Try again."
-		case "NotPlaying":
-			return "The match is over."
-	}
-}
+export const rejectionText = (rejection: Rejection) =>
+	Match.valueTags(rejection, {
+		IllegalTurn: ({ reason }) => turn[reason],
+		IllegalDam: ({ reason }) => dam[reason],
+		StaleSeq: () => "The board changed. Try again.",
+		NotPlaying: () => "The match is over.",
+	})

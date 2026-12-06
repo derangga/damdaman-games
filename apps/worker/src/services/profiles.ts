@@ -1,7 +1,8 @@
 import type { UserId } from "@damdaman/protocol"
 import { Context, Effect, Layer } from "effect"
 import { loadProfile } from "../domain/auth.ts"
-import { Db, type D1Failed } from "./db.ts"
+import { Db } from "./db.ts"
+import type { D1Failed } from "./db.ts"
 
 export type Profile = { readonly name: string; readonly avatarUrl: string | null }
 

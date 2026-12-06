@@ -7,8 +7,8 @@ import {
 	Seat,
 	Seq,
 	UserId,
-	type PointId,
 } from "@damdaman/protocol"
+import type { PointId } from "@damdaman/protocol"
 import { Context, Effect, Layer, Option, Schema } from "effect"
 
 /** Bumped when the tables below change. A Room that wakes with an older version ends as aborted. */
@@ -118,7 +118,7 @@ export interface SqlRunner {
 	readonly exec: (
 		sql: string,
 		params?: ReadonlyArray<string | number | null>,
-	) => ReadonlyArray<Record<string, unknown>>
+	) => ReadonlyArray<Record<string, ArrayBuffer | string | number | null>>
 	readonly transaction: <A>(run: () => A) => A
 }
 
@@ -162,12 +162,13 @@ const TABLES = [
 	)`,
 ]
 
+const attempt = <A>(use: () => A) =>
+	Effect.try({
+		try: use,
+		catch: (error) => new StorageFailed({ message: String(error) }),
+	})
+
 export const layerSql = (sql: SqlRunner) => {
-	const attempt = <A>(use: () => A) =>
-		Effect.try({
-			try: use,
-			catch: (error) => new StorageFailed({ message: String(error) }),
-		})
 	return Layer.succeed(RoomStorage, {
 		migrate: attempt(() =>
 			sql.transaction(() => {
@@ -239,9 +240,13 @@ export const layerSql = (sql: SqlRunner) => {
 					const [row] = sql.exec(
 						"SELECT s.seats_seen, m.status FROM state s, meta m WHERE s.id = 1",
 					)
-					if (row === undefined) throw new Error("markSeen on a Room with no state")
+					if (row === undefined) {
+						throw new Error("markSeen on a Room with no state")
+					}
 					const seen = Schema.decodeUnknownSync(SeatList)(row.seats_seen)
-					if (seen.includes(seat)) return
+					if (seen.includes(seat)) {
+						return
+					}
 					const next = [...seen, seat]
 					sql.exec("UPDATE state SET seats_seen = ? WHERE id = 1", [
 						Schema.encodeSync(SeatList)(next),

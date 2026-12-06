@@ -14,7 +14,9 @@ export const screens = {
 
 export type Route = keyof typeof screens
 
-export const routes = Object.keys(screens) as Route[]
+// Object.keys widens to string. `screens` is a literal object, so its keys are exactly the routes.
+// oxlint-disable-next-line typescript/no-unsafe-type-assertion
+export const routes = Object.keys(screens) as Array<Route>
 
 // An unknown path shows the landing screen.
 const routeOf = (path: string): Route =>
@@ -36,8 +38,9 @@ export const useNavigate = () => {
 	const setRoute = useAtomSet(routeAtom)
 	return useCallback(
 		(route: Route) => {
-			if (screens[route].path !== window.location.pathname)
+			if (screens[route].path !== window.location.pathname) {
 				window.history.pushState(null, "", screens[route].path)
+			}
 			setRoute(route)
 		},
 		[setRoute],
