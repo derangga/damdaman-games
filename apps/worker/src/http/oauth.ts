@@ -7,6 +7,7 @@ import {
 	StateCookie,
 	authorizeUrl,
 	clientOf,
+	copyProfile,
 	exchangeCode,
 	fetchIdentity,
 	newOAuthState,
@@ -107,7 +108,8 @@ export const callback = (provider: OAuthProvider, session: SessionCookie) => {
 			const accessToken = yield* exchangeCode(provider, code, verifier)
 			const identity = yield* fetchIdentity(provider, accessToken)
 			const signedIn = yield* signedInUser(session)
-			const token = yield* signIn(provider.name, identity, signedIn)
+			const { userId, token } = yield* signIn(provider.name, identity, signedIn)
+			yield* copyProfile(userId)
 			return HttpServerResponse.redirect("/lobby").pipe(
 				HttpServerResponse.setCookieUnsafe(session.name, token, session.options),
 				clearState,

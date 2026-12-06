@@ -6,7 +6,8 @@ import * as HttpClient from "effect/http/HttpClient"
 import * as HttpClientRequest from "effect/http/HttpClientRequest"
 import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import { Db } from "../services/db.ts"
-import { createSession, firstRow } from "./auth.ts"
+import { UserNs } from "../services/user-ns.ts"
+import { createSession, firstRow, loadProfile } from "./auth.ts"
 import { newUserId } from "./ids.ts"
 
 export const ProviderName = Schema.Literals(["github", "google"])
@@ -274,12 +275,38 @@ export const findOrCreateUser = Effect.fn("oauth.findOrCreateUser")(function* (
 
 /**
  * The user, then the session. Safe to run twice: a repeat finds the account the first run made, so D1 failures
- * retry here and not around the code exchange, which a provider accepts only once.
+ * retry here and not around the code exchange, which a provider accepts only once. Returns the user for `copyProfile`
+ * and the token for the cookie.
  */
 export const signIn = Effect.fn("oauth.signIn")(
 	function* (provider: ProviderName, identity: Identity, signedIn: Option.Option<UserId>) {
 		const userId = yield* findOrCreateUser(provider, identity, signedIn)
-		return yield* createSession(userId)
+		return { userId, token: yield* createSession(userId) }
 	},
 	(effect) => effect.pipe(Effect.retry({ times: 2, while: Predicate.isTagged("D1Failed") })),
+)
+
+/**
+ * "Sign in", after the session: copy the profile from D1 into the User object, which refreshes it at each sign-in.
+ * The session is made already, so a failure is logged and the sign-in finishes: the User object loads the profile
+ * from D1 when it has none.
+ */
+export const copyProfile = Effect.fn("oauth.copyProfile")(
+	function* (userId: UserId) {
+		const profile = yield* loadProfile(userId)
+		yield* UserNs.use((users) =>
+			users
+				.setProfile(userId, profile)
+				.pipe(Effect.retry({ times: 2, schedule: Schedule.spaced("100 millis") })),
+		)
+	},
+	(effect) =>
+		effect.pipe(
+			Effect.catchTags({
+				D1Failed: (error) => Effect.logWarning("copyProfile", error),
+				RpcFailed: (error) => Effect.logWarning("copyProfile", error),
+				// `signIn` just made the user, so a missing row is a bug.
+				NotSignedIn: (error) => Effect.die(error),
+			}),
+		),
 )

@@ -288,15 +288,17 @@ The Room reads the alarm time with `SELECT MIN(at) FROM deadlines`. When the mat
 
 ## User storage
 
-The User object stores a few keys in its key-value storage. No query needs more than one key.
+The User object stores a few keys in its key-value storage. No query needs more than one key. Each value is stored as JSON and decoded with a schema on every read (`StoredStatus`, `InviteIn`, `InviteOutRow` and the profile).
 
 | Key          | Value                                                               |
 | ------------ | ------------------------------------------------------------------- |
 | `status`     | `{ status: UserStatus, roomId?: RoomId, inviteId?: InviteId }`      |
 | `invitesOut` | A list of `{ inviteId, to, setup, status, reason?, expiresAt }`     |
-| `invitesIn`  | A list of `{ inviteId, from, expiresAt }`                           |
+| `invitesIn`  | A list of `{ inviteId, from, setup, expiresAt }`                    |
 | `profile`    | `{ name, avatarUrl }`, copied from D1 and refreshed at each sign-in |
 | `deadlines`  | A list of `{ inviteId, at }` for invite expiry                      |
+
+A user whose `status` key was never written is `idle`. `status` holds the internal status, so it can be `accepting`, and `roomId` is set while the user is `in_match`. `invitesIn` holds what `invite:received` carries, and the lobby sends it as it is, so a row has the invite's `setup` too. A user with no `profile` yet loads it from D1 the first time the object needs it and stores it.
 
 In `invitesOut`, `to` is null while the invite link is unopened. When someone opens the link, `to` becomes the opener's `PlayerCard` (the same card the lobby sends as `inviteOut.to`), and `expiresAt` moves to 60 seconds from then. Before that, `expiresAt` is 10 minutes after the invite was made. The link is `/i/:userId/:inviteId`, and it names the User object that holds the invite, so no D1 table maps links to users.
 

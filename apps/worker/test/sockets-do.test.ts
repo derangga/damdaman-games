@@ -42,4 +42,23 @@ describe("Sockets on the Hibernation API", () => {
 		expect(open.sent).toHaveLength(1)
 		expect(closing.sent).toEqual([])
 	})
+
+	test("all lists every open socket, whatever its tag, and bySeat only the seat's", async () => {
+		const closing = nativeSocket(2)
+		const lobby = nativeSocket(1)
+		const seated = nativeSocket(1)
+		const tags = new Map<unknown, string>([[seated, "A"]])
+		const state = {
+			getWebSockets: (tag?: string) =>
+				[closing, lobby, seated].filter((ws) => tag === undefined || tags.get(ws) === tag),
+		}
+		const [all, seatA] = await Effect.runPromise(
+			Effect.gen(function* () {
+				const sockets = yield* Sockets
+				return [yield* sockets.all, yield* sockets.bySeat("A")] as const
+			}).pipe(Effect.provide(layerDurableObject(state as unknown as NativeDurableObjectState))),
+		)
+		expect(all.map((socket) => socket.ws)).toEqual([lobby, seated])
+		expect(seatA.map((socket) => socket.ws)).toEqual([seated])
+	})
 })

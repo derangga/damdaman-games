@@ -8,6 +8,7 @@ import { base32, hashToken, newSessionToken, newUserId } from "../src/domain/ids
 import { layerRoutes } from "../src/http/routes.ts"
 import { memoryDb } from "./db-sqlite.ts"
 import { budi, fakeRoomNs } from "./room-fakes.ts"
+import { fakeUserNs } from "./user-fakes.ts"
 
 const setup = (options: {
 	devAuth: boolean
@@ -25,7 +26,13 @@ const setup = (options: {
 		appOrigin: "http://localhost:5173",
 	}).pipe(
 		HttpRouter.provideRequest(
-			Layer.mergeAll(db.layer, rooms.layer, SecureRandom.layerWebCrypto, Digest.layerWebCrypto),
+			Layer.mergeAll(
+				db.layer,
+				rooms.layer,
+				fakeUserNs().layer,
+				SecureRandom.layerWebCrypto,
+				Digest.layerWebCrypto,
+			),
 		),
 	)
 	const { handler } = HttpRouter.toWebHandler(routes, { disableLogger: true })

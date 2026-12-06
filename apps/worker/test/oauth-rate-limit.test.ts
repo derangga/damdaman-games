@@ -8,6 +8,7 @@ import type { OAuthClients } from "../src/domain/oauth.ts"
 import { layerOAuthRoutes } from "../src/http/routes.ts"
 import { memoryDb } from "./db-sqlite.ts"
 import { fakeRateLimiter } from "./rate-limit-fakes.ts"
+import { fakeUserNs } from "./user-fakes.ts"
 
 const oauth: OAuthClients = {
 	github: {
@@ -30,6 +31,7 @@ const setup = (limiter: ReturnType<typeof fakeRateLimiter>) => {
 				memoryDb().layer,
 				Layer.succeed(OAuthConfig, oauth),
 				limiter.layer,
+				fakeUserNs().layer,
 				noHttp,
 				SecureRandom.layerWebCrypto,
 				Digest.layerWebCrypto,

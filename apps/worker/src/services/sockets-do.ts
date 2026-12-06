@@ -21,19 +21,21 @@ const OPEN = 1
 export const layerDurableObject = (native: NativeDurableObjectState) => {
 	// oxlint-disable-next-line typescript/no-unsafe-type-assertion, quality/no-chained-type-assertions -- see above
 	const state = native as unknown as cf.DurableObjectState
+	const open = (tag?: Seat) =>
+		Effect.sync(() =>
+			state
+				.getWebSockets(tag)
+				.filter((ws) => ws.readyState === OPEN)
+				.map((ws) => ({ ws })),
+		)
 	return Layer.succeed(Sockets, {
 		upgrade: (seat) =>
 			acceptWebSocketPair(
 				{ acceptWebSocket: (ws, tags) => Effect.sync(() => state.acceptWebSocket(ws.ws, tags)) },
 				Option.toArray(seat),
 			).pipe(Effect.map(([response, socket]) => ({ response, socket }))),
-		bySeat: (seat) =>
-			Effect.sync(() =>
-				state
-					.getWebSockets(seat)
-					.filter((ws) => ws.readyState === OPEN)
-					.map((ws) => ({ ws })),
-			),
+		bySeat: open,
+		all: open(),
 		seatOf: (socket) =>
 			Effect.sync(() => Option.fromNullishOr(state.getTags(raw(socket)).find(Schema.is(Seat)))),
 		send: (socket, msg) =>

@@ -11,7 +11,7 @@ export type Socket = { readonly ws: object }
 export const encodeServerMsg = Schema.encodeSync(Schema.fromJsonString(ServerMsg))
 
 /**
- * The Room's sockets. Production runs it on the Hibernation API (`sockets-do.ts`): `acceptWebSocket` with the seat as the
+ * A Durable Object's sockets. Production runs it on the Hibernation API (`sockets-do.ts`): `acceptWebSocket` with the seat as the
  * tag, and `getWebSockets(tag)`, so nothing lives only in memory. Tests run a fake that records what was sent.
  */
 export class Sockets extends Context.Service<
@@ -24,6 +24,8 @@ export class Sockets extends Context.Service<
 		}>
 		/** The seat's open sockets. A socket that is closing is not one of them. */
 		readonly bySeat: (seat: Seat) => Effect.Effect<ReadonlyArray<Socket>>
+		/** Every open socket, whatever its tag. The User object's lobby sockets carry none. */
+		readonly all: Effect.Effect<ReadonlyArray<Socket>>
 		readonly seatOf: (socket: Socket) => Effect.Effect<Option.Option<Seat>>
 		/** Does nothing for a socket that is not open. */
 		readonly send: (socket: Socket, msg: ServerMsg) => Effect.Effect<void>

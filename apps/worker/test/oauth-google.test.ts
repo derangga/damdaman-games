@@ -12,6 +12,7 @@ import { oauthClients } from "../src/config.ts"
 import { memoryDb } from "./db-sqlite.ts"
 import { fakeRateLimiter } from "./rate-limit-fakes.ts"
 import { fakeRoomNs } from "./room-fakes.ts"
+import { fakeUserNs } from "./user-fakes.ts"
 
 const ORIGIN = "http://localhost:5173"
 const clients: OAuthClients = {
@@ -87,8 +88,11 @@ const fakeHttp = (answers: Record<string, Answer>) => {
 	return { requests, layer: Layer.succeed(HttpClient.HttpClient, client) }
 }
 
-const setup = (options: { answers?: Record<string, Answer>; oauth?: OAuthClients } = {}) => {
+const setup = (
+	options: { answers?: Record<string, Answer>; oauth?: OAuthClients; failUsers?: number } = {},
+) => {
 	const db = memoryDb({})
+	const users = fakeUserNs({ failFirst: options.failUsers })
 	const http = fakeHttp(options.answers ?? happy())
 	const oauth = options.oauth ?? clients
 	const routes = Layer.mergeAll(
@@ -99,6 +103,7 @@ const setup = (options: { answers?: Record<string, Answer>; oauth?: OAuthClients
 			Layer.mergeAll(
 				db.layer,
 				fakeRoomNs().layer,
+				users.layer,
 				Layer.succeed(OAuthConfig, oauth),
 				http.layer,
 				fakeRateLimiter().layer,
@@ -113,6 +118,7 @@ const setup = (options: { answers?: Record<string, Answer>; oauth?: OAuthClients
 	return {
 		sqlite: db.sqlite,
 		http,
+		users,
 		get,
 		/** What a browser does: visit `/start`, remember the cookie, and come back with `code` and the state. `session` is a cookie the browser already holds. */
 		signIn: async (provider: ProviderName, session?: string) => {
@@ -189,6 +195,36 @@ describe("GET /auth/google/callback", () => {
 		expect(
 			app.sqlite.query("SELECT provider, provider_user_id, email FROM accounts").get(),
 		).toEqual({ provider: "google", provider_user_id: ada.sub, email: ada.email })
+		expect(count(app.sqlite, "sessions")).toBe(1)
+	})
+
+	test("copies the profile from D1 into the player's User object after the session", async () => {
+		const app = setup()
+		const response = await app.signIn("google")
+		const userId = await meOf(app, response)
+		expect(app.users.calls).toEqual([
+			{ method: "setProfile", userId, args: [{ name: "Ada Lovelace", avatarUrl: ada.picture }] },
+		])
+	})
+
+	test("a returning player's profile is copied again from D1, not from the provider", async () => {
+		const app = setup()
+		await app.signIn("google")
+		app.sqlite.run("UPDATE users SET display_name = 'Ada L.'")
+		await app.signIn("google")
+		expect(app.users.calls.map((call) => call.args)).toEqual([
+			[{ name: "Ada Lovelace", avatarUrl: ada.picture }],
+			[{ name: "Ada L.", avatarUrl: ada.picture }],
+		])
+	})
+
+	test("a User object that does not answer is retried twice, then logged, and the sign-in finishes", async () => {
+		const app = setup({ failUsers: 3 })
+		const response = await app.signIn("google")
+		expect(response.status).toBe(302)
+		expect(response.headers.get("location")).toBe("/lobby")
+		expect(sessionJar(response)).toStartWith("session=")
+		expect(app.users.calls.map((call) => call.method)).toEqual(Array(3).fill("setProfile"))
 		expect(count(app.sqlite, "sessions")).toBe(1)
 	})
 

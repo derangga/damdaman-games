@@ -14,6 +14,7 @@ import { oauthClients } from "../src/config.ts"
 import { memoryDb } from "./db-sqlite.ts"
 import { fakeRateLimiter } from "./rate-limit-fakes.ts"
 import { fakeRoomNs } from "./room-fakes.ts"
+import { fakeUserNs } from "./user-fakes.ts"
 import { github } from "../src/oauth/github.ts"
 
 const ORIGIN = "http://localhost:5173"
@@ -114,6 +115,7 @@ const setup = (
 			Layer.mergeAll(
 				db.layer,
 				fakeRoomNs().layer,
+				fakeUserNs().layer,
 				Layer.succeed(OAuthConfig, options.oauth ?? clients),
 				http.layer,
 				fakeRateLimiter().layer,

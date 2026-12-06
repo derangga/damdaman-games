@@ -62,6 +62,7 @@ export const fakeSockets = () => {
 				return { response: HttpServerResponse.empty({ status: 101 }), socket }
 			}),
 		bySeat: (seat) => Effect.sync(() => open(seat)),
+		all: Effect.sync(() => all.filter((s) => s.ws.closed === null)),
 		seatOf: (socket: Socket) => Effect.sync(() => (socket as FakeSocket).ws.seat),
 		send: (socket, msg) =>
 			Effect.sync(() => {
@@ -193,7 +194,7 @@ export const fakeRoomNs = (options: { failFirst?: number } = {}) => {
 	const inits: Array<{ roomId: RoomId; setup: MatchSetup; seats: Seats; firstSeat: Seat }> = []
 	const down = (roomId: RoomId) =>
 		failures-- > 0
-			? Effect.fail(new RpcFailed({ roomId, message: "the Room did not answer" }))
+			? Effect.fail(new RpcFailed({ target: roomId, message: "the Room did not answer" }))
 			: undefined
 	const layer = Layer.succeed(RoomNs, {
 		fetch: (roomId, request) =>

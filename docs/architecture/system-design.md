@@ -113,6 +113,10 @@ A user who is `invited` can hold several invites. To accept one declines the res
 
 `accepting` is internal. The client still sees `invited`. The [rule for calls between objects](#write-the-in-between-state-before-you-call-another-object) explains why this state exists.
 
+The table lives in one pure function, `transition(current, event)` in `apps/worker/src/domain/user-status.ts`. It returns the next status, or `StatusConflict` with `current` and `wanted` for an event that has no arrow from the current status. Every change of status goes through it. A repeat of `claim` for the room the user already holds, and `moveRoom`, leave the status as `in_match`, so they do not use it. One arrow is not on the diagram: a user who is `invited` and receives another invite stays `invited`.
+
+The User object keeps the room the user is in, next to `in_match`. `release(roomId)` and `moveRoom(oldId, newId)` do nothing when the user's room is not the one they name, so a late call from an old room cannot change a user who has moved on. `claim(roomId)` for the room the user already holds changes nothing and succeeds again. `notifyMatch(roomId, opponent)` sends `match:found` to every lobby socket only while the user is in that match.
+
 ### Invite
 
 ```mermaid
@@ -208,6 +212,8 @@ Failure handling:
   -> require a verified email                                                E: OAuthFailed email_not_verified -> escape
   -> find or create the user by provider id     R: Db                        E: D1Failed -> retry x2, then escape 503
   -> create the session, store the token hash   R: Db, Random, Clock         E: D1Failed -> retry x2, then escape 503
+  -> copy the profile into the User object      R: Db, UserNs                E: D1Failed -> log, finish the sign-in
+                                                                             E: RpcFailed -> retry x2, then log and finish the sign-in
 ```
 
 Every escape to the landing page is a redirect to `/?signin_error=<step>` that also clears the state cookie. The step is one of the `OAuthFailed` steps, `provider_unavailable`, or `rate_limited`. The state cookie is `Lax`, not `Strict`, because the callback is a redirect from another site. It lives 10 minutes and is cleared when the sign-in ends in a redirect.
@@ -215,6 +221,8 @@ Every escape to the landing page is a redirect to `/?signin_error=<step>` that a
 Rate limits: `start` and `callback` share one allowance of 10 requests in 60 seconds for each client address (`cf-connecting-ip`). A normal sign-in uses two. The Worker counts the request with a Cloudflare Rate Limit binding (`SIGN_IN_LIMIT`) before it does anything else. Over the limit, `start` answers 429 with `{ "error": "RateLimited" }` and `Retry-After: 60`, and `callback` redirects to `/?signin_error=rate_limited`. Cloudflare counts each limit per location and does not make the count exact, so treat the limit as a brake on abuse and not as a precise quota. A request with no `cf-connecting-ip` (local dev) uses one shared key, `no-ip`. If the binding itself fails, the Worker logs `RateLimitError` and lets the request through, because a broken limiter must not block sign-in.
 
 The code is good once, so a D1 failure retries the last two steps and never the code exchange. Those two steps are safe to run again: a repeat finds the account the first run made.
+
+After the session exists, the callback reads the user's name and avatar from D1 and sends them to the User object with `setProfile`. This copy is refreshed at each sign-in. It is a convenience and not a step the sign-in depends on: if the call fails, the callback logs it and sends the player on to `/lobby`, and the User object loads the profile from D1 the first time it needs one and has none.
 
 The user is found by provider and provider user id, never by email alone. If the provider id is new and the request carries a valid session cookie, the callback links that provider to the signed-in user, adding an `accounts` row and no `users` row. Otherwise it creates a user and an account in one batch. The provider's access token is used to read the profile and is never stored.
 
@@ -244,10 +252,20 @@ The client opens two sockets:
   -> hash the session cookie, look it up        R: Db, Clock   E: NotSignedIn -> escape 401
     -> fewer than 7 days left: extend the row   R: Db          E: D1Failed -> log, keep the session
   -> decode the room id (room socket only)                     E: ParseError -> escape 400
-  -> forward the upgrade without Cookie, with x-user-id   R: UserNs or RoomNs (the room socket today)
+  -> forward the upgrade without Cookie, with x-user-id   R: UserNs or RoomNs   E: RpcFailed -> retry x2, then escape 502
 ```
 
-The objects trust the `x-user-id` header because only the Worker can reach them. The Worker sets it from the session and replaces any value the client sent. The room socket also removes the `Cookie` header, so the session token never reaches the Room. The lobby socket (Phase 4) must do the same when it is added. The headers the upgrade needs (`Upgrade`, `Connection`, `Sec-WebSocket-*`) stay. The checks run in this order, and a request that fails one never reaches the next: a socket from another origin or with no `Origin` gets 403 before any D1 query, and a socket with no valid session gets 401 before any call to the Room.
+The lobby socket goes to `UserNs.fetch(userId, request)`, with the user id from the session: no request parameter names it. A failed call answers 502 with `{ "error": "UserUnavailable" }`, and a failed room call answers 502 with `{ "error": "RoomUnavailable" }`. Then the User object takes the upgrade:
+
+```
+-> GET /ws/lobby                                (User object)
+  -> accept the socket, with no tag             R: Sockets
+  -> send lobby:status to this socket           R: UserStorage, Sockets   E: StorageFailed -> die
+```
+
+`lobby:status` carries the status (`accepting` shows as `invited`), the stored `invitesIn`, and `inviteOut` for the invite that is still pending, or null. A claim and a release send `lobby:status` again to all of the user's sockets, and so does each change the queue and invite flows make. A repeated `claim` sends nothing.
+
+The Worker addresses the User object by the user id from the session, so the object needs no header to know whose it is. The Room reads `x-user-id` to find the player's seat, and trusts it because only the Worker can reach the Room. The Worker sets it from the session and replaces any value the client sent, on both sockets. Both sockets remove the `Cookie` header, so the session token never reaches the Room or the User object. The headers the upgrade needs (`Upgrade`, `Connection`, `Sec-WebSocket-*`) stay. The checks run in this order, and a request that fails one never reaches the next: a socket from another origin or with no `Origin` gets 403 before any D1 query, and a socket with no valid session gets 401 before any call to the Room or the User object.
 
 A user can have several lobby sockets, one for each tab. The Room allows one socket per seat. A second socket for the same seat replaces the first, and the first closes with code 4001 ("opened in another tab"). A socket from a user who holds no seat closes with code 4003.
 
@@ -269,8 +287,8 @@ sequenceDiagram
   MM->>UA: claim(roomId)
   UA-->>MM: ok, status = in_match
   MM->>R: init(setup, seats, firstSeat)
-  R->>UA: notifyMatch(roomId)
-  R->>UB: notifyMatch(roomId)
+  R->>UA: notifyMatch(roomId, opponent)
+  R->>UB: notifyMatch(roomId, opponent)
   UA-->>A: match:found
 ```
 
@@ -654,6 +672,7 @@ The flows above each say how a step fails. This table collects the decisions in 
 | `RateLimited`                           | Worker      | Escape. `start` answers 429, and `callback` redirects to the landing page with `rate_limited`.                                                                                      |
 | `RateLimitError`                        | Worker      | The Worker logs it and the request goes on, so a broken limiter never blocks sign-in.                                                                                               |
 | `ProviderUnavailable`                   | Worker      | Retry twice with 200 ms between tries, then escape with "Try again"                                                                                                                 |
+| `RpcFailed` copying the profile         | Worker      | Retry twice with 100 ms between tries, then log it. The sign-in finishes, and the User object loads the profile from D1 when it has none.                                           |
 | `RpcFailed`                             | Any object  | Retry twice with 100 ms between tries, then the escape that the flow names                                                                                                          |
 | `D1Failed` during a request             | Worker      | Retry once, then escape 503. The sign-in callback retries twice.                                                                                                                    |
 | `D1Failed` extending a session          | Worker      | Escape. The failure is logged and the session stays valid on its old expiry. The next request tries again.                                                                          |

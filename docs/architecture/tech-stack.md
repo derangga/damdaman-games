@@ -72,9 +72,9 @@ damdaman-games/
 │       │   ├── http/         routes.ts, auth.ts, oauth.ts, dev-match.ts, history.ts, socket.ts, respond.ts
 │       │   ├── objects/      user.ts, matchmaker.ts, room.ts
 │       │   ├── oauth/        one module per provider: github.ts, google.ts
-│       │   ├── services/     db.ts and db-d1.ts (Db), rate-limit.ts (RateLimiter), profiles.ts (Profiles), room-storage.ts (RoomStorage), sockets.ts and sockets-do.ts (Sockets), room-ns.ts (RoomNs), History, Alarm
-│       │   └── domain/       auth.ts, oauth.ts (the provider-generic flow and OAuthConfig), engine.ts (the Effect wrapper around the engine), ids.ts, room.ts, view.ts
-│       └── test/             service fakes (db-sqlite.ts, room-fakes.ts) and handler checks, run by bun test
+│       │   ├── services/     db.ts and db-d1.ts (Db), rate-limit.ts (RateLimiter), profiles.ts (Profiles), room-storage.ts (RoomStorage), user-storage.ts (UserStorage), sockets.ts and sockets-do.ts (Sockets), room-ns.ts (RoomNs), user-ns.ts (UserNs), History, Alarm
+│       │   └── domain/       auth.ts, oauth.ts (the provider-generic flow and OAuthConfig), engine.ts (the Effect wrapper around the engine), ids.ts, room.ts, user.ts, user-status.ts (the user status table as a pure function), view.ts
+│       └── test/             service fakes (db-sqlite.ts, room-fakes.ts, user-fakes.ts) and handler checks, run by bun test
 ├── packages/
 │   ├── engine/               the rules, pure functions
 │   │   ├── src/              board.ts, setup.ts, turns.ts, dam.ts, outcome.ts, index.ts

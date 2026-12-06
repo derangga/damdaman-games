@@ -15,6 +15,7 @@ import { sessionCookie } from "../src/http/auth.ts"
 import { layerRoutes } from "../src/http/routes.ts"
 import { memoryDb } from "./db-sqlite.ts"
 import { fakeRoomNs, roomId } from "./room-fakes.ts"
+import { fakeUserNs } from "./user-fakes.ts"
 
 const DAY = 24 * 60 * 60 * 1000
 const origin = "http://localhost:5173"
@@ -52,6 +53,7 @@ const setup = (secure = false, gap?: (db: ReturnType<typeof memoryDb>) => () => 
 			Layer.mergeAll(
 				gap ? withGap(db, gap(db)) : db.layer,
 				rooms.layer,
+				fakeUserNs().layer,
 				SecureRandom.layerWebCrypto,
 				Digest.layerWebCrypto,
 			),

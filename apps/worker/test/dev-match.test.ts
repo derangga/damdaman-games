@@ -8,6 +8,7 @@ import * as HttpRouter from "effect/http/HttpRouter"
 import { layerRoutes } from "../src/http/routes.ts"
 import { memoryDb } from "./db-sqlite.ts"
 import { budi, fakeRoomNs } from "./room-fakes.ts"
+import { fakeUserNs } from "./user-fakes.ts"
 
 const setup = (failRooms = 0, failDb = 0) => {
 	const db = memoryDb({ failFirst: failDb })
@@ -19,7 +20,13 @@ const setup = (failRooms = 0, failDb = 0) => {
 		appOrigin: "http://localhost:5173",
 	}).pipe(
 		HttpRouter.provideRequest(
-			Layer.mergeAll(db.layer, rooms.layer, SecureRandom.layerWebCrypto, Digest.layerWebCrypto),
+			Layer.mergeAll(
+				db.layer,
+				rooms.layer,
+				fakeUserNs().layer,
+				SecureRandom.layerWebCrypto,
+				Digest.layerWebCrypto,
+			),
 		),
 	)
 	const { handler } = HttpRouter.toWebHandler(routes, { disableLogger: true })
