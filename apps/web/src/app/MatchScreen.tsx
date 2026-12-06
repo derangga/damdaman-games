@@ -1,6 +1,6 @@
 import type { PointId, Seat } from "@damdaman/engine"
 import { RoomId } from "@damdaman/protocol"
-import { RegistryContext, useAtomValue } from "@effect/atom-react"
+import { RegistryContext, useAtomSet, useAtomValue } from "@effect/atom-react"
 import { Option, Schema } from "effect"
 import { useCallback, useContext, useEffect, useState } from "react"
 import { ActionBar } from "../match/ActionBar"
@@ -17,6 +17,8 @@ import {
 	connectionAtom,
 	damLitAtom,
 	localAtom,
+	movedAtom,
+	rematchAtom,
 	serverAtom,
 	settledAtom,
 	settledResultAtom,
@@ -26,6 +28,9 @@ import type { Connection, MatchResult } from "../match/types"
 import { roomSource } from "../net/room-socket"
 import { PlayerCard } from "../ui/PlayerCard"
 import { Link } from "./Link"
+import { Result } from "./Result"
+import { lastRoomAtom } from "./room"
+import { useNavigate } from "./router"
 import "../match/match.css"
 import "./match-screen.css"
 
@@ -97,19 +102,30 @@ const Skeleton = ({ notice }: { notice: string | null }) => (
  * which waits for the animation queue to empty, so the last hop is seen before the banner.
  */
 export const MatchScreen = () => {
-	const [room] = useState(roomOfUrl)
+	const [room, setRoom] = useState(roomOfUrl)
+	const setLastRoom = useAtomSet(lastRoomAtom)
+	/** A rematch moved the match to a new room: the URL follows, and Back still goes to where the player came from. */
+	const onMoved = useCallback(
+		(roomId: RoomId) => {
+			window.history.replaceState(null, "", `/match?room=${roomId}`)
+			setLastRoom(roomId)
+			setRoom(roomId)
+		},
+		[setLastRoom],
+	)
 	return room === "bad" ? (
 		<main>
 			<p role="alert">That is not a match link.</p>
 			<Link to="landing">‹ Leave</Link>
 		</main>
 	) : (
-		<Match room={room} />
+		<Match room={room} onMoved={onMoved} />
 	)
 }
 
-const Match = ({ room }: { room: RoomId | null }) => {
+const Match = ({ room, onMoved }: { room: RoomId | null; onMoved: (roomId: RoomId) => void }) => {
 	const registry = useContext(RegistryContext)
+	const navigate = useNavigate()
 	const [round, setRound] = useState(0)
 	const [actions, setActions] = useState<MatchActions | null>(null)
 	const [marked, setPicks] = useState<ReadonlyArray<PointId> | null>(null)
@@ -119,6 +135,8 @@ const Match = ({ room }: { room: RoomId | null }) => {
 	const away = useAtomValue(awayAtom)
 	const damLit = useAtomValue(damLitAtom)
 	const connection = useAtomValue(connectionAtom)
+	const rematch = useAtomValue(rematchAtom)
+	const moved = useAtomValue(movedAtom)
 	const animating = useAtomValue(localAtom).queue.length > 0
 	const clock = useMatchClock(settled, animating)
 	// DAM picking ends when the claim is no longer on offer.
@@ -134,6 +152,12 @@ const Match = ({ room }: { room: RoomId | null }) => {
 			setActions(null)
 		}
 	}, [registry, room, round])
+
+	useEffect(() => {
+		if (moved !== null) {
+			onMoved(moved)
+		}
+	}, [moved, onMoved])
 
 	const onTap = useCallback(
 		(point: PointId) => {
@@ -161,6 +185,22 @@ const Match = ({ room }: { room: RoomId | null }) => {
 	const bottom = room ? view.you : LOCAL_BOTTOM
 	const top = bottom === "A" ? "B" : "A"
 	const ended = result !== null
+	// An online match gets the result screen, which holds the rematch. The local game keeps its banner.
+	if (room && ended) {
+		return (
+			<Result
+				view={settled}
+				result={result}
+				rematch={rematch}
+				connection={connection}
+				onRematch={actions.rematch}
+				onLeave={() => {
+					actions.leave()
+					navigate("lobby")
+				}}
+			/>
+		)
+	}
 	const card = (seat: Seat, slot: "top" | "bottom") => (
 		<div className="card-slot" data-slot={slot}>
 			<PlayerCard

@@ -3,6 +3,7 @@ import { presetRules } from "@damdaman/engine"
 import { ClientMsg, ServerMsg } from "@damdaman/protocol"
 import type { MatchSetup, RoomId, Seat, UserId } from "@damdaman/protocol"
 import { Clock, Effect, Layer, ManagedRuntime, Option, Schema } from "effect"
+import { Digest } from "effect/crypto"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as TestClock from "effect/testing/TestClock"
@@ -146,8 +147,12 @@ export const roomHarness = (
 		failProfiles?: number
 		/** The first this many D1 writes of the match history fail. */
 		failD1?: number
-		/** The first this many `User.release` calls fail. */
+		/** The first this many calls to a User object (`release` and `moveRoom`) fail. */
 		failReleases?: number
+		/** The first this many `Room.init` calls for the room of a rematch fail. */
+		failInits?: number
+		/** Every `Room.init` for the room of a rematch waits for this before it answers. */
+		holdInits?: Promise<unknown>
 		/** After those, this many `User.release` calls die with a defect. */
 		dieReleases?: number
 		duringProfileLoad?: () => Promise<unknown>
@@ -169,6 +174,7 @@ export const roomHarness = (
 		d1.sqlite.run("INSERT INTO users (id, display_name, created_at) VALUES (?, 'p', 0)", [userId])
 	}
 	const users = fakeUserNs({ failFirst: options.failReleases, dieFirst: options.dieReleases })
+	const rooms = fakeRoomNs({ failFirst: options.failInits, hold: options.holdInits })
 	const services = Layer.mergeAll(
 		layerSql(sql.runner),
 		sockets.layer,
@@ -176,6 +182,8 @@ export const roomHarness = (
 		alarm.layer,
 		layerHistoryDb.pipe(Layer.provide(d1.layer)),
 		users.layer,
+		rooms.layer,
+		Digest.layerWebCrypto,
 	)
 	const run = <A, E>(effect: Effect.Effect<A, E>) => clock.runtime.runPromise(effect)
 	const runExit = <A, E>(effect: Effect.Effect<A, E>) => clock.runtime.runPromiseExit(effect)
@@ -228,14 +236,14 @@ export const roomHarness = (
 			sendFrame,
 		}
 	}
-	return { ...sql, sockets, profiles, clock, alarm, d1, users, build }
+	return { ...sql, sockets, profiles, clock, alarm, d1, users, rooms, build }
 }
 
 /**
  * `RoomNs` that records the room id and the `x-user-id` of each `fetch`, and the arguments of each `init`.
- * `fetch` answers 200. The first `failFirst` calls of either kind fail with `RpcFailed`.
+ * `fetch` answers 200. The first `failFirst` calls of either kind fail with `RpcFailed`. Every `init` waits for `hold`.
  */
-export const fakeRoomNs = (options: { failFirst?: number } = {}) => {
+export const fakeRoomNs = (options: { failFirst?: number; hold?: Promise<unknown> } = {}) => {
 	let failures = options.failFirst ?? 0
 	const calls: Array<{ roomId: RoomId; userId: string | undefined }> = []
 	/** The headers of each forwarded request, in the order of `calls`. */
@@ -255,7 +263,9 @@ export const fakeRoomNs = (options: { failFirst?: number } = {}) => {
 		init: (roomId, setup, seats, firstSeat) =>
 			Effect.suspend(() => {
 				inits.push({ roomId, setup, seats, firstSeat })
-				return down(roomId) ?? Effect.void
+				const { hold } = options
+				const held = hold ? Effect.promise(() => hold) : Effect.void
+				return held.pipe(Effect.andThen(down(roomId) ?? Effect.void))
 			}),
 	})
 	return { calls, headers, inits, layer }

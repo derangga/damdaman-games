@@ -19,11 +19,17 @@ const rpcFailed =
 	<E>(error: E) =>
 		new RpcFailed({ target, message: String(error) })
 
+/** A Room stub: the RPC methods and `fetch`. */
+type RoomStub = ReturnType<Effect.Success<typeof Room>["getByName"]>
+
+/** The Room namespace: the stubs of its objects, by room id. */
+export type RoomBinding = { readonly getByName: (roomId: RoomId) => RoomStub }
+
 /**
  * The Room namespace as the Worker's routes and the Matchmaker use it. A fresh room id cannot clash with an earlier
  * match, so `InitConflict` is a bug and dies.
  */
-export const roomNs = (rooms: Effect.Success<typeof Room>): RoomNs["Service"] => ({
+export const roomNs = (rooms: RoomBinding): RoomNs["Service"] => ({
 	init: (roomId, setup, seats, firstSeat) =>
 		rooms
 			.getByName(roomId)
@@ -35,6 +41,27 @@ export const roomNs = (rooms: Effect.Success<typeof Room>): RoomNs["Service"] =>
 			.getByName(roomId)
 			.fetch(request)
 			.pipe(Effect.mapError(rpcFailed(roomId))),
+})
+
+/**
+ * The Room namespace as the Room itself uses it, to set up the room of a rematch. `yield* Room` inside `Room.make` is a
+ * cycle, like the User's. See `matchmakerBinding` for how this resolves and its limit.
+ * shortcut: the same internal `resolveDurableObjectNamespace` and `Cloudflare.makeRpcStub`, as pinned by alchemy
+ * 2.0.0-beta.88. Replace it when alchemy offers a binding that needs no layer.
+ */
+export const roomBinding = Effect.gen(function* () {
+	const ns = yield* resolveDurableObjectNamespace<cf.DurableObjectNamespace>("Room")
+	return {
+		getByName: (roomId) => {
+			if (ns === undefined) {
+				throw new Error("The Room can only be called at runtime")
+			}
+			return Cloudflare.makeRpcStub<RoomStub>(ns.getByName(roomId), {
+				traceContext: true,
+				renew: () => ns.getByName(roomId),
+			})
+		},
+	} satisfies RoomBinding
 })
 
 /** The error a User method may raise on purpose passes. Anything else is the platform's, and becomes `RpcFailed`. */

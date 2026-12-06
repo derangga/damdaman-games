@@ -720,7 +720,7 @@ Each Durable Object has one alarm. The Room keeps a list of deadlines in storage
     -> turn deadline       -> if the match is playing and `turn_deadline` has passed, the other seat wins by timeout
     -> reconnect deadline  -> if the match is playing and the seat has no open socket, the other seat wins by disconnect
     -> any of these whose saved state no longer holds -> drop the row, do nothing
-    -> rematch deadline    -> if the match is ended, close the room
+    -> rematch deadline    -> if the match is ended, close the room; with both seats ready, run the move to the new room again (see "End the match and offer a rematch")
     -> history outbox      -> if the outbox row is there, write the summary to D1   R: History   E: D1Failed -> retry at the next alarm, backoff up to 1 h
     -> release deadline    -> if the match is closed, call User.release for both seats   R: UserNs   E: RpcFailed -> retry at the next alarm, 10 s later
     -> cleanup deadline    -> if the summary is in D1 and both users are released, delete all storage; otherwise move the deadline 1 h later
@@ -733,7 +733,7 @@ Before it acts, the alarm checks each deadline against the saved state, in time 
 
 The Room also enforces the turn deadline when an action arrives late. A `game:turn` or `game:claim_dam` that arrives at or after `turn_deadline`, before a late alarm has fired, is not applied: the match ends by timeout and the seat to move loses, the same result the alarm gives.
 
-Each write that changes a deadline is followed by `Alarm.set` with the earliest `at` of the rows left, or no alarm when there are none: `init` (start), the second seat's first connect (start out, turn in), a turn (turn), a socket close and a reconnect (reconnect), and `endMatch` (start, turn and reconnect out, outbox and rematch in), a failed D1 write (outbox moved to the next try), and `close` (rematch out, cleanup and release in, then release out when both calls have answered).
+Each write that changes a deadline is followed by `Alarm.set` with the earliest `at` of the rows left, or no alarm when there are none: `init` (start), the second seat's first connect (start out, turn in), a turn (turn), a socket close and a reconnect (reconnect), and `endMatch` (start, turn and reconnect out, outbox and rematch in), a failed `moveRoom` (rematch moved 10 s on), a finished rematch (rematch out, cleanup in), a failed D1 write (outbox moved to the next try), and `close` (rematch out, cleanup and release in, then release out when both calls have answered).
 
 With the default lengths a disconnect rarely ends the match: the turn deadline comes first for the player who is away, because 30 s is shorter than 60 s. Set `RECONNECT_SECONDS` below `TURN_SECONDS` to see a loss by disconnect.
 
@@ -774,18 +774,23 @@ Failure handling:
   -> write the summary to D1                    R: History       E: D1Failed -> escape, the outbox retries from the alarm
 
 -> room:rematch                                 (Room)
-  -> require status ended, before the deadline  E: RematchClosed -> escape
-  -> mark the seat ready, send room:rematch_state
+  -> require status ended, before the deadline  E: RematchClosed -> escape, the sender gets error { tag: "RematchClosed" }
+  -> mark the seat ready (a repeat changes nothing), send room:rematch_state to both seats
   -> if both seats are ready
-    -> Room(newId).init(same setup)             R: RoomNs        E: RpcFailed -> retry x2, then close
-    -> User.moveRoom(oldId, newId) for each     R: UserNs        E: RpcFailed -> retry x2
-    -> send room:moved, close this room
+    -> newId = rematchRoomId(roomId)            R: Digest
+    -> Room(newId).init(same setup and seats, the other seat first)   R: RoomNs   E: RpcFailed -> retry x2, then close this room
+    -> User.moveRoom(oldId, newId) for each     R: UserNs        E: RpcFailed -> retry x2, then the rematch deadline moves 10 s on and the alarm runs this step again
+    -> both moved: close this room with no release, send room:moved(newId)
 
 -> room:leave, or the rematch deadline passes
-  -> close the room
+  -> close the room, send room:rematch_state with deadline = now
   -> User.release(roomId) for each              R: UserNs        E: RpcFailed -> retry from the alarm
   -> set the cleanup deadline to now + 3 days
 ```
+
+`room:rematch_state` carries `ready`, the seats that pressed Rematch, and `deadline`, when the window closes. It does not move `seq`, because the ready seats are not match state and no game action follows the end: the message carries the `seq` the match ended with, so a client that missed `room:ended` finds the gap, and a message with an older `seq` is ignored. The snapshot has no rematch state, so a socket that gets a snapshot of an `ended` room is sent a `room:rematch_state` right after it. The same message ends the window early: a Back to lobby (or the rematch deadline) closes the room and sends it to both seats with `deadline` set to now, and a client reads a deadline that is not in the future as "the window is over" and turns Rematch off. No close code and no new message are needed. A seat that is not connected misses these messages and learns the room is `closed` from its snapshot.
+
+The new room's id is not drawn: it is the first 16 bytes of SHA-256 of `rematch:` and the old id, in the same base32 as any room id. Every run of the move (the second press, the alarm, a run that stopped half way) therefore names the same room, `Room.init` of it does nothing the second time, and the Room keeps no extra state for it. Both seats ready is the saved mark that the move is under way: the alarm's rematch case runs the move again instead of closing the room. A new room that cannot be set up after the retries closes this one and releases both users. A `User.moveRoom` that fails leaves the room `ended`, moves the rematch deadline 10 s on, and `room:moved` waits until both users have moved, so a user is never left `in_match` in a room that has closed. Only the run that closes the room sends `room:moved`. A `room:leave` once both seats are ready does nothing, because the other player has moved or is moving, so the result screen turns Back to lobby off while the move is starting. Closing the room empties `rematch_ready` and sends `room:rematch_state` with `ready` empty and `deadline` now, so a new room that failed to start never reads as "both ready". That makes "closed, with both seats in `rematch_ready`" mean "closed by a move" (a close that is not a move cannot leave both there): a socket that opens in such a room gets `room:moved` with the id `rematchRoomId` gives, right after its snapshot, so a player whose socket dropped as `room:moved` went out still follows the match. A player who is not connected when the move finishes is in the new room already, and its start deadline ends the match as aborted after 30 s if they never come.
 
 `summary.startedAt` is `meta.created_at`, up to 30 seconds before play started, because the Room stores no start time.
 
@@ -793,7 +798,7 @@ The D1 write is one `Db.batch`: an `INSERT OR IGNORE` into `matches` and two int
 
 Closing is one storage transaction (status `closed`, rematch row out, cleanup row in, release row in 10 s ahead), and then the `User.release` calls. Both calls are always made, and a call that fails or dies is logged and counted as not released. When one fails, the `release` row moves 10 seconds on, and the alarm calls both again, which is safe because `release` does nothing for a user who has already left the room.
 
-The players stay `in_match` until the rematch window closes. During those 15 seconds, nobody can invite them and they cannot queue, so a rematch never clashes with another match. A player who presses Back to lobby ends the window for both players.
+The players stay `in_match` until the rematch window closes or the move to the new room is done. During those 15 seconds, nobody can invite them and they cannot queue, so a rematch never clashes with another match. A player who presses Back to lobby ends the window for both players.
 
 `release` and `moveRoom` check that the user's current room is the one they name. A late call for an old room does nothing.
 

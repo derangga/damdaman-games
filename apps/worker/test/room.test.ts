@@ -233,16 +233,16 @@ describe("messages", () => {
 		expect(snapshots(a)).toHaveLength(2)
 	})
 
-	test("room:rematch and room:leave are left for Phase 5: they do nothing, and are not bad messages", async () => {
+	test("room:rematch while the match is on is RematchClosed to the sender, and room:leave does nothing", async () => {
 		const { room } = await started()
 		const a = await room.connect(alice)
-		const actions = [{ _tag: "room:rematch" as const }, { _tag: "room:leave" as const }]
+		const b = await room.connect(budi)
 		for (let i = 0; i < 3; i++) {
-			for (const action of actions) {
-				await room.send(a, action)
-			}
+			await room.send(a, client["room:rematch"].make({}))
+			await room.send(a, client["room:leave"].make({}))
 		}
-		expect(a.ws.sent).toHaveLength(1)
+		expect(errors(a).map((e) => e.tag)).toEqual(Array(3).fill("RematchClosed"))
+		expect(errors(b)).toEqual([])
 		expect(a.ws.closed).toBeNull()
 	})
 })

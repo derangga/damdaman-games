@@ -9,6 +9,8 @@ import {
 	canUndoAtom,
 	connectMatch,
 	damLitAtom,
+	movedAtom,
+	rematchAtom,
 	hintsAtom,
 	inputBlockedAtom,
 	localAtom,
@@ -18,7 +20,7 @@ import {
 	settledAtom,
 	settledResultAtom,
 } from "../src/match/store"
-import { IllegalDam, IllegalTurn, NotPlaying, StaleSeq } from "@damdaman/protocol"
+import { IllegalDam, IllegalTurn, NotPlaying, RoomId, StaleSeq } from "@damdaman/protocol"
 import { MatchEvent } from "../src/match/types"
 import type { MatchSource } from "../src/match/types"
 
@@ -300,6 +302,8 @@ describe("presence and a Room end the engine did not decide", () => {
 			},
 			submitTurn: () => {},
 			claimDam: () => {},
+			rematch: () => {},
+			leave: () => {},
 		}
 		connectMatch(registry, source)
 		return { registry, emit: (event: MatchEvent) => emit(event) }
@@ -346,5 +350,58 @@ describe("presence and a Room end the engine did not decide", () => {
 		expect(registry.get(settledResultAtom)).toEqual(result)
 		emit(MatchEvent.snapshot({ view: { ...view, seq: 1, status: "ended" } }))
 		expect(registry.get(settledResultAtom)).toEqual(result)
+	})
+})
+
+describe("rematch", () => {
+	const sourceWithCalls = () => {
+		const registry = AtomRegistry.make()
+		let emit: (event: MatchEvent) => void = () => {}
+		const calls: Array<string> = []
+		const actions = connectMatch(registry, {
+			subscribe: (onEvent) => {
+				emit = onEvent
+				return () => {}
+			},
+			submitTurn: () => {},
+			claimDam: () => {},
+			rematch: () => void calls.push("rematch"),
+			leave: () => void calls.push("leave"),
+		})
+		return { registry, actions, calls, emit: (event: MatchEvent) => emit(event) }
+	}
+
+	test("starts with nobody ready and no deadline", () => {
+		const { registry } = sourceWithCalls()
+		expect(registry.get(rematchAtom)).toEqual({ ready: [], deadline: null, closed: false })
+		expect(registry.get(movedAtom)).toBeNull()
+	})
+
+	test("rematch events fill the atom, and a closed window stays closed", () => {
+		const { registry, emit } = sourceWithCalls()
+		emit(MatchEvent.rematch({ ready: ["A"], deadline: 5000, closed: false }))
+		expect(registry.get(rematchAtom)).toEqual({ ready: ["A"], deadline: 5000, closed: false })
+		emit(MatchEvent.rematchClosed())
+		expect(registry.get(rematchAtom)).toEqual({ ready: ["A"], deadline: 5000, closed: true })
+		// The state that follows a reconnect says "open" again, but the Room has said it is over.
+		emit(MatchEvent.rematch({ ready: ["A"], deadline: 5000, closed: false }))
+		expect(registry.get(rematchAtom).closed).toBe(true)
+	})
+
+	test("moved sets the new room", () => {
+		const { registry, emit } = sourceWithCalls()
+		const roomId = RoomId.make(`rm_${"n".repeat(26)}`)
+		emit(MatchEvent.moved({ roomId }))
+		expect(registry.get(movedAtom)).toBe(roomId)
+	})
+
+	test("the actions ask the source, and connecting again clears the rematch", () => {
+		const { registry, actions, calls, emit } = sourceWithCalls()
+		actions.rematch()
+		actions.leave()
+		expect(calls).toEqual(["rematch", "leave"])
+		emit(MatchEvent.rematch({ ready: ["A", "B"], deadline: 5000, closed: false }))
+		connectMatch(registry, localSource(setupOf(presetRules("klasik", 10)), "A"))
+		expect(registry.get(rematchAtom)).toEqual({ ready: [], deadline: null, closed: false })
 	})
 })

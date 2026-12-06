@@ -94,9 +94,17 @@ export const roomSource = (roomId: RoomId, deps: RoomSocketDeps = browserDeps())
 			return emit(MatchEvent.snapshot({ view: accept(msg.view) }))
 		}
 		if (ServerMsg.guards.error(msg)) {
-			// The Room only sends `error` for a bug on one side. The console is where a developer looks for it.
+			// A rematch pressed too late is a normal answer. Any other `error` is a bug on one side, and the console is
+			// where a developer looks for it.
+			if (msg.tag === "RematchClosed") {
+				return emit(MatchEvent.rematchClosed())
+			}
 			// oxlint-disable-next-line no-console
 			return console.warn("The Room sent an error", msg)
+		}
+		if (ServerMsg.guards["room:moved"](msg)) {
+			// The match goes on in another room, so nothing is waited for: a resync would only show the old one.
+			return emit(MatchEvent.moved({ roomId: msg.newRoomId }))
 		}
 		if (waiting || view === null) {
 			return
@@ -193,6 +201,21 @@ export const roomSource = (roomId: RoomId, deps: RoomSocketDeps = browserDeps())
 						}),
 					)
 				},
+				"room:rematch_state": (state) => {
+					// The ready seats are not match state, so `seq` does not move: it is the one the match ended with.
+					// A client that is behind missed the end, and one that is ahead has this message from before.
+					if (state.seq > current.seq) {
+						return resync()
+					}
+					if (state.seq < current.seq) {
+						return undefined
+					}
+					// The Room's clock to ours, the same shift as the snapshot's `serverNow`.
+					const deadline = state.deadline - clockOffset
+					return emit(
+						MatchEvent.rematch({ ready: state.ready, deadline, closed: deadline <= deps.now() }),
+					)
+				},
 				"room:ended": (ended) => {
 					if (ended.seq !== current.seq + 1) {
 						return resync()
@@ -205,7 +228,7 @@ export const roomSource = (roomId: RoomId, deps: RoomSocketDeps = browserDeps())
 						: emit(MatchEvent.ended({ view: next, result: ended.summary.result }))
 				},
 			},
-			// shortcut: rematch and lobby messages are Phase 4 and 5. Ignoring one that bumps `seq` makes the next turn a gap, and the gap sends room:sync.
+			// Lobby messages are not the Room's. `room:snapshot` and `error` were handled above.
 			() => undefined,
 		)
 	}
@@ -312,5 +335,7 @@ export const roomSource = (roomId: RoomId, deps: RoomSocketDeps = browserDeps())
 				send(ClientMsg.cases["game:claim_dam"].make({ seq: view.seq, points }))
 			}
 		},
+		rematch: () => send(ClientMsg.cases["room:rematch"].make({})),
+		leave: () => send(ClientMsg.cases["room:leave"].make({})),
 	}
 }

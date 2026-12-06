@@ -4,22 +4,31 @@ import type { IllegalDam, IllegalTurn } from "@damdaman/protocol"
 import { ClientMsg, MatchSetup, NotPlaying, ServerMsg, StaleSeq, UserId } from "@damdaman/protocol"
 import type { MatchSummary, RoomId, Seat } from "@damdaman/protocol"
 import { Clock, Context, Effect, Layer, Match, Option, Predicate, Schema } from "effect"
+import { Digest } from "effect/crypto"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import { Profiles } from "../services/profiles.ts"
 import type { Profile } from "../services/profiles.ts"
 import { Alarm } from "../services/alarm.ts"
 import type { D1Failed } from "../services/db.ts"
 import { History } from "../services/history.ts"
+import { RoomNs } from "../services/room-ns.ts"
+import { retryRpc } from "../services/rpc-retry.ts"
 import { RoomStorage } from "../services/room-storage.ts"
 import type { RoomState, Seats } from "../services/room-storage.ts"
 import { UserNs } from "../services/user-ns.ts"
 import { Sockets } from "../services/sockets.ts"
 import type { Socket } from "../services/sockets.ts"
 import { applyTurnE, claimDamE } from "./engine.ts"
+import { rematchRoomId } from "./ids.ts"
 import { toMatchView } from "./view.ts"
 
 /** `init` was called again with a different setup, seats or first seat. The Room keeps its first match. */
 export class InitConflict extends Schema.TaggedError<InitConflict>()("InitConflict", {
+	message: Schema.String,
+}) {}
+
+/** `room:rematch` when the room is not `ended`, or the window has closed. The sender gets it as the protocol's `error` message. */
+export class RematchClosed extends Schema.TaggedError<RematchClosed>()("RematchClosed", {
 	message: Schema.String,
 }) {}
 
@@ -149,12 +158,32 @@ const sendSnapshot = Effect.fn("room.sendSnapshot")(
 			profileOf(memory, seated.seats.B),
 		])
 		const { meta, state } = yield* requireRoom
+		const held = (yield* (yield* RoomStorage).deadlines).find((d) => d.kind === "rematch")
 		const connected = {
 			A: (yield* sockets.bySeat("A")).length > 0,
 			B: (yield* sockets.bySeat("B")).length > 0,
 		}
 		const view = toMatchView(meta, state, { A, B }, connected, you, yield* Clock.currentTimeMillis)
 		yield* sockets.send(socket, ServerMsg.cases["room:snapshot"].make({ view }))
+		// A closed room with both seats in `rematch_ready` closed by a move (`close` empties it, and a room that cannot
+		// close with both ready runs the move instead), so `room:moved` is not lost with a socket that dropped as it went out.
+		if (meta.status === "closed" && state.rematchReady.length === 2) {
+			yield* sockets.send(
+				socket,
+				ServerMsg.cases["room:moved"].make({ newRoomId: yield* rematchRoomId(meta.roomId) }),
+			)
+		}
+		// The snapshot has no rematch state, so a socket that opens in the window is told who is ready and when it closes.
+		if (meta.status === "ended" && held !== undefined) {
+			yield* sockets.send(
+				socket,
+				ServerMsg.cases["room:rematch_state"].make({
+					seq: state.seq,
+					ready: state.rematchReady,
+					deadline: held.at,
+				}),
+			)
+		}
 	},
 	(effect, _memory, socket) =>
 		effect.pipe(
@@ -394,12 +423,14 @@ const releaseBoth = Effect.fn("room.releaseBoth")(function* () {
 
 /**
  * Closes an ended room: status `closed`, the rematch window over, the cleanup deadline 3 days away, and the users
- * released. Anything but `ended` does nothing, so the rematch deadline and a repeat can both call it (the `room:leave`
- * work of #48 will call it too).
+ * released. Anything but `ended` does nothing, so the rematch deadline, `room:leave` and a repeat can all call it.
+ * Both seats are told the window is over with a `room:rematch_state` whose `deadline` is now and `ready` empty (the
+ * storage empties `rematch_ready` too), so a player who stayed sees the Rematch button turn off at once, even after a
+ * new room that failed to start.
  */
 const closeRoom = Effect.fn("room.closeRoom")(function* () {
 	const storage = yield* RoomStorage
-	const { meta } = yield* requireRoom
+	const { meta, state } = yield* requireRoom
 	if (meta.status !== "ended") {
 		return
 	}
@@ -407,7 +438,119 @@ const closeRoom = Effect.fn("room.closeRoom")(function* () {
 	yield* storage.close(now + CLEANUP_SECONDS * 1000, now + RELEASE_RETRY_MS)
 	// The `release` row is one retry step ahead, so a crash before the calls below leaves an alarm that makes them.
 	yield* rearm()
+	yield* broadcast(
+		ServerMsg.cases["room:rematch_state"].make({
+			seq: state.seq,
+			ready: [],
+			deadline: now,
+		}),
+	)
 	yield* releaseBoth()
+})
+
+/**
+ * One seat's `User.moveRoom`. Answers whether it went through. Any failure, a defect included, is logged and answers
+ * false, so the other seat is still tried and the alarm tries this one again.
+ */
+const moveSeat = Effect.fn("room.moveSeat")(
+	function* (userId: UserId, oldId: RoomId, newId: RoomId) {
+		yield* UserNs.use((users) => retryRpc(users.moveRoom(userId, oldId, newId)))
+		return true
+	},
+	(effect, userId, oldId, newId) =>
+		effect.pipe(
+			Effect.catchCause((cause) =>
+				Effect.logWarning("moveRoom failed", { oldId, newId, userId, cause }).pipe(
+					Effect.as(false),
+				),
+			),
+		),
+)
+
+/**
+ * Both seats pressed Rematch. Safe to run twice, so a second press, the alarm and a first run that stopped half way
+ * can all run it:
+ * - the new room's id comes from the old one (`rematchRoomId`), so every run names the same room and `init` of it is
+ *   a no-op after the first;
+ * - `User.moveRoom` is a no-op for a user who has moved already;
+ * - only the run that closes the room sends `room:moved`.
+ * A new room that cannot be set up closes this one, which releases both users. A `moveRoom` that fails leaves the room
+ * `ended` with the rematch deadline set to the retry time, and the alarm runs this again. Both seats are always tried,
+ * and `room:moved` waits until both users have moved, because a user left behind would stay `in_match` here.
+ * shortcut: a User object that never answers is asked again every 10 s with no limit. Stop after the new room's start
+ * deadline (30 s) if that ever matters.
+ */
+const startRematch = Effect.fn("room.startRematch")(
+	function* () {
+		const storage = yield* RoomStorage
+		const { meta } = yield* requireRoom
+		if (meta.status !== "ended") {
+			return
+		}
+		const newId = yield* rematchRoomId(meta.roomId)
+		// The seat that moved second last time moves first now.
+		yield* RoomNs.use((rooms) =>
+			retryRpc(rooms.init(newId, meta.setup, meta.seats, other(meta.firstSeat))),
+		)
+		const moved = yield* Effect.forEach(["A", "B"] as const, (seat) =>
+			moveSeat(meta.seats[seat], meta.roomId, newId),
+		)
+		const now = yield* Clock.currentTimeMillis
+		if (!moved.every(Boolean)) {
+			yield* storage.putDeadline({ kind: "rematch", at: now + RELEASE_RETRY_MS })
+			return yield* rearm()
+		}
+		if (yield* storage.closeMoved(now + CLEANUP_SECONDS * 1000)) {
+			yield* rearm()
+			yield* broadcast(ServerMsg.cases["room:moved"].make({ newRoomId: newId }))
+		}
+	},
+	(effect) =>
+		effect.pipe(
+			Effect.catchTags({
+				RpcFailed: (e) =>
+					Effect.logWarning("rematch room not set up", e).pipe(Effect.andThen(closeRoom())),
+				StorageFailed: (e) => Effect.die(e),
+			}),
+		),
+)
+
+/**
+ * `room:leave`: Back to lobby ends the window for both players. Once both seats are ready the rematch is on its way,
+ * and a leave that came second would close the room after the users were moved, so it does nothing. A room that is not
+ * `ended` has nothing to close.
+ */
+const leave = Effect.fn("room.leave")(function* () {
+	const { state } = yield* requireRoom
+	if (state.rematchReady.length < 2) {
+		yield* closeRoom()
+	}
+})
+
+/**
+ * `room:rematch`: only while the room is `ended` and before the rematch deadline. The seat is marked ready (a repeat
+ * changes nothing) and both seats get `room:rematch_state`. The second seat to press starts the rematch. `seq` does not
+ * change, because the ready seats are not match state: the message carries the current `seq`, so a client that missed
+ * the end still finds the gap.
+ */
+const rematch = Effect.fn("room.rematch")(function* (seat: Seat) {
+	const storage = yield* RoomStorage
+	const { meta, state } = yield* requireRoom
+	const window = (yield* storage.deadlines).find((held) => held.kind === "rematch")
+	if (
+		meta.status !== "ended" ||
+		window === undefined ||
+		(yield* Clock.currentTimeMillis) >= window.at
+	) {
+		return yield* new RematchClosed({ message: "The rematch window is closed" })
+	}
+	const ready = yield* storage.markRematchReady(seat)
+	yield* broadcast(
+		ServerMsg.cases["room:rematch_state"].make({ seq: state.seq, ready, deadline: window.at }),
+	)
+	if (ready.length === 2) {
+		yield* startRematch()
+	}
 })
 
 /**
@@ -549,7 +692,7 @@ const reject = Effect.fn("room.reject")(
 // A client message the Room has no part in.
 const ignore = () => Effect.void
 
-/** `game:*` actions. `room:rematch` and `room:leave` come with the rematch work. */
+/** `game:*` actions, `room:rematch` and `room:leave`. */
 const routeToGame = Effect.fn("room.routeToGame")(
 	function* (
 		memory: RoomMemory,
@@ -563,9 +706,8 @@ const routeToGame = Effect.fn("room.routeToGame")(
 			"game:resign": (resignation) => resign(seat, resignation),
 			"game:offer_draw": (offer) => offerDraw(seat, offer),
 			"game:answer_draw": (answer) => answerDraw(memory, seat, answer),
-			// The rematch work
-			"room:rematch": ignore,
-			"room:leave": ignore,
+			"room:rematch": () => rematch(seat),
+			"room:leave": () => leave(),
 			// The User and the Matchmaker handle these, not the Room.
 			"queue:join": ignore,
 			"queue:leave": ignore,
@@ -582,6 +724,10 @@ const routeToGame = Effect.fn("room.routeToGame")(
 				StaleSeq: (e) => reject(socket, e),
 				IllegalTurn: (e) => reject(socket, e),
 				IllegalDam: (e) => reject(socket, e),
+				RematchClosed: (e) =>
+					Sockets.use((sockets) =>
+						sockets.send(socket, ServerMsg.cases.error.make({ tag: e._tag, message: e.message })),
+					),
 				StorageFailed: (e) => Effect.die(e),
 			}),
 		),
@@ -673,7 +819,7 @@ const webSocketClose = Effect.fn("room.webSocketClose")(
  * again for each one, because an earlier one may have ended it. A deadline that the saved state no longer backs
  * (a turn a move replaced, a reconnect the seat answered, a start after play began, anything after the end) is
  * dropped and changes nothing, so a late or repeated alarm is harmless. The end-of-match deadlines work the same way:
- * rematch closes an ended room, outbox writes the summary to D1, release calls `User.release` again, and cleanup
+ * rematch closes an ended room (or, with both seats ready, tries the move again), outbox writes the summary to D1, release calls `User.release` again, and cleanup
  * empties the storage of a closed room once D1 has the match and both users are released. Then the alarm is set to what
  * is left.
  */
@@ -707,7 +853,12 @@ const alarm = Effect.fn("room.alarm")(
 						: storage.dropDeadline(deadline)
 					break
 				case "rematch":
-					yield* meta.status === "ended" ? closeRoom() : storage.dropDeadline(deadline)
+					// Both seats ready: the move is stuck on a failed call, and this is its retry.
+					yield* meta.status !== "ended"
+						? storage.dropDeadline(deadline)
+						: state.rematchReady.length === 2
+							? startRematch()
+							: closeRoom()
 					break
 				case "outbox":
 					yield* Option.isSome(yield* storage.outbox)
@@ -761,6 +912,8 @@ const make = Effect.fn("room.make")(function* (options: {
 		Context.add(Profiles, yield* Profiles),
 		Context.add(History, yield* History),
 		Context.add(UserNs, yield* UserNs),
+		Context.add(RoomNs, yield* RoomNs),
+		Context.add(Digest.Digest, yield* Digest.Digest),
 	)
 	yield* storage.migrate.pipe(Effect.orDie)
 	const memory: RoomMemory = {
@@ -781,7 +934,7 @@ const make = Effect.fn("room.make")(function* (options: {
 	}
 })
 
-/** The Room's methods. `layerRoom` builds them over RoomStorage, Alarm, Sockets, Profiles, History and UserNs. */
+/** The Room's methods. `layerRoom` builds them over RoomStorage, Alarm, Sockets, Profiles, History, UserNs, RoomNs and Digest. */
 export class RoomMethods extends Context.Service<
 	RoomMethods,
 	Effect.Success<ReturnType<typeof make>>

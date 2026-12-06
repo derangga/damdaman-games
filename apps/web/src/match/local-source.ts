@@ -41,6 +41,9 @@ export const localSource = (setup: MatchSetup, first: Seat): MatchSource => {
 			onEvent(MatchEvent.snapshot({ view: view() }))
 			return () => void listeners.delete(onEvent)
 		},
+		// One device has no one to rematch with: the local screen starts a new game by itself.
+		rematch: () => undefined,
+		leave: () => undefined,
 		submitTurn: (path: ReadonlyArray<PointId>) => {
 			if (outcome(game).kind !== "ongoing") {
 				return emit(MatchEvent.rejected({ error: new NotPlaying({ status: "ended" }) }))

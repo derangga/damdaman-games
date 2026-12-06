@@ -2,7 +2,7 @@ import { Button } from "../ui/Button"
 import type { Over } from "./store"
 import type { MatchResult, MatchView } from "./types"
 
-const reasons = {
+export const reasons = {
 	no_stones: "has no stones left",
 	no_moves: "cannot move",
 	timeout: "ran out of time",
@@ -10,7 +10,7 @@ const reasons = {
 	resign: "resigned",
 } as const
 
-const drawReasons = {
+export const drawReasons = {
 	quiet_moves: "No capture for too long.",
 	repetition: "The same position came up three times.",
 	agreed: "Both players agreed to a draw.",

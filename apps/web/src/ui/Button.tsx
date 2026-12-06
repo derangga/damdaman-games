@@ -7,7 +7,10 @@ const Base = ({
 	variant,
 	children,
 	...props
-}: Props & { variant: "play" | "dam" | "undo" | "cancel" | "slate"; children: ReactNode }) => (
+}: Props & {
+	variant: "play" | "paper" | "dam" | "undo" | "cancel" | "slate" | "sun"
+	children: ReactNode
+}) => (
 	<button type="button" className={`gb gb-${variant}`} {...props}>
 		{children}
 	</button>
@@ -88,6 +91,34 @@ const Slate = ({ children, ...props }: Props & { children: ReactNode }) => (
 	</Base>
 )
 
+/** The yellow Rematch button, with the turning arrows. */
+const Rematch = ({ children, ...props }: Props & { children: ReactNode }) => (
+	<Base variant="sun" {...props}>
+		<svg
+			width="22"
+			height="22"
+			viewBox="0 0 24 24"
+			fill="none"
+			stroke="currentColor"
+			strokeWidth="2.2"
+			strokeLinecap="round"
+			strokeLinejoin="round"
+			aria-hidden="true"
+		>
+			<path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3" />
+			<path d="M18 3v4h-4M6 21v-4h4" />
+		</svg>
+		{children}
+	</Base>
+)
+
+/** A white button with a text label and no icon, for the quiet way out such as Back to lobby. */
+const Paper = ({ children, ...props }: Props & { children: ReactNode }) => (
+	<Base variant="paper" {...props}>
+		{children}
+	</Base>
+)
+
 /** A link that looks like a button, for a full-page navigation. `light` is white, `slate` is dark blue. */
 const PageLink = ({
 	tone,
@@ -103,4 +134,4 @@ const PageLink = ({
 	</a>
 )
 
-export const Button = { Play, Undo, DAM, Cancel, Slate, PageLink }
+export const Button = { Play, Undo, DAM, Cancel, Slate, Rematch, Paper, PageLink }

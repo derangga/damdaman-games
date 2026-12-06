@@ -3,6 +3,7 @@ import type { PointId, Seat } from "@damdaman/engine"
 import { Atom } from "effect/reactivity"
 import type { AtomRegistry } from "effect/reactivity"
 import { MatchEvent } from "./types"
+import type { RoomId } from "@damdaman/protocol"
 import type { AnimStep, Connection, MatchResult, MatchSource, MatchView, Rejection } from "./types"
 
 /** What only this client knows. `path` includes the start point. */
@@ -38,6 +39,18 @@ export const awayAtom = Atom.keepAlive(
 	Atom.make<Readonly<Record<Seat, number | null>>>({ A: null, B: null }),
 )
 
+/** Who pressed Rematch and when the window closes, from `room:rematch_state`. `deadline` is epoch ms on this client's clock, null until the Room has said. */
+export type Rematch = {
+	readonly ready: ReadonlyArray<Seat>
+	readonly deadline: number | null
+	/** The Room said the window is over: a Back to lobby, or a late Rematch. */
+	readonly closed: boolean
+}
+const noRematch: Rematch = { ready: [], deadline: null, closed: false }
+export const rematchAtom = Atom.keepAlive(Atom.make<Rematch>(noRematch))
+/** The room the rematch moved to, from `room:moved`. The screen follows it. */
+export const movedAtom = Atom.keepAlive(Atom.make<RoomId | null>(null))
+
 /** The match is over, but the Room's result never reached this client (it connected after the end). */
 export type Over = { readonly kind: "over" }
 
@@ -50,7 +63,11 @@ export const settledResultAtom = Atom.readable((get): MatchResult | Over | null 
 	if (verdict !== null && verdict.kind !== "ongoing") {
 		return verdict
 	}
-	return get(settledAtom)?.status === "ended" ? (get(roomResultAtom) ?? { kind: "over" }) : null
+	// A room that closed (the window passed, or a player left) is as over as an ended one.
+	const status = get(settledAtom)?.status
+	return status === "ended" || status === "closed"
+		? (get(roomResultAtom) ?? { kind: "over" })
+		: null
 })
 
 /** Legal turns of the player to move, only while this client may move. */
@@ -151,6 +168,10 @@ export const connectMatch = (registry: AtomRegistry.AtomRegistry, source: MatchS
 			registry.set(roomResultAtom, result)
 			showNow(view)
 		},
+		rematch: ({ ready, deadline, closed }) =>
+			registry.update(rematchAtom, (held) => ({ ready, deadline, closed: held.closed || closed })),
+		moved: ({ roomId }) => registry.set(movedAtom, roomId),
+		rematchClosed: () => registry.update(rematchAtom, (held) => ({ ...held, closed: true })),
 		// The path stays, so the player can fix it.
 		rejected: ({ error }) => setLocal((local) => ({ ...local, rejection: error, pending: false })),
 		connection: ({ state }) => registry.set(connectionAtom, state),
@@ -161,6 +182,8 @@ export const connectMatch = (registry: AtomRegistry.AtomRegistry, source: MatchS
 	registry.set(connectionAtom, { kind: "live" })
 	registry.set(roomResultAtom, null)
 	registry.set(awayAtom, { A: null, B: null })
+	registry.set(rematchAtom, noRematch)
+	registry.set(movedAtom, null)
 	const unsubscribe = source.subscribe(onEvent)
 
 	const setPath = (path: ReadonlyArray<PointId>) =>
@@ -214,6 +237,10 @@ export const connectMatch = (registry: AtomRegistry.AtomRegistry, source: MatchS
 				registry.set(settledAtom, registry.get(serverAtom))
 			}
 		},
+		/** Presses Rematch. */
+		rematch: () => source.rematch(),
+		/** Back to lobby. The caller leaves the screen. */
+		leave: () => source.leave(),
 		dispose: unsubscribe,
 	}
 }

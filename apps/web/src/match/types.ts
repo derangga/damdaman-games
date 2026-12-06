@@ -1,5 +1,5 @@
 import type { PointId, Seat } from "@damdaman/engine"
-import type { MatchSummary, MatchView, SocketError } from "@damdaman/protocol"
+import type { MatchSummary, MatchView, RoomId, SocketError } from "@damdaman/protocol"
 import { Data } from "effect"
 
 export type { MatchSetup, MatchView, PlayerCard } from "@damdaman/protocol"
@@ -44,6 +44,20 @@ export type MatchEvent = Data.TaggedEnum<{
 	}
 	/** `room:ended` for a match the engine did not finish itself: a timeout, a disconnect, an abort, a resign, a draw. */
 	ended: { readonly view: MatchView; readonly result: MatchResult }
+	/**
+	 * Who pressed Rematch and when the window closes (`room:rematch_state`). `deadline` is epoch ms on this client's
+	 * clock. `closed` is true when the Room says the window is over: it moved the deadline to now, which is how a Back
+	 * to lobby from the other player arrives.
+	 */
+	rematch: {
+		readonly ready: ReadonlyArray<Seat>
+		readonly deadline: number
+		readonly closed: boolean
+	}
+	/** Both pressed Rematch and the Room made the new room (`room:moved`): the match goes on there. */
+	moved: { readonly roomId: RoomId }
+	/** The Room answered a Rematch with `RematchClosed`: the room is not ended, or the window has passed. */
+	rematchClosed: Record<never, never>
 	rejected: { readonly error: Rejection }
 	connection: { readonly state: Connection }
 }>
@@ -55,4 +69,8 @@ export type MatchSource = {
 	subscribe: (onEvent: (event: MatchEvent) => void) => () => void
 	submitTurn: (path: ReadonlyArray<PointId>) => void
 	claimDam: (points: ReadonlyArray<PointId>) => void
+	/** Presses Rematch. The Room answers with `rematch` events, then `moved`. */
+	rematch: () => void
+	/** Back to lobby: ends the rematch window for both players. */
+	leave: () => void
 }

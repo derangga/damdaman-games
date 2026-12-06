@@ -156,10 +156,23 @@ export class RoomStorage extends Context.Service<
 		/** One transaction: `attempts` saved on the `outbox` row, and the `outbox` deadline moved to `at`. */
 		readonly retryOutbox: (attempts: number, at: number) => Effect.Effect<void, StorageFailed>
 		/**
-		 * One transaction: status `closed`, the `rematch` deadline removed, and the `cleanup` and `release` deadlines
-		 * saved. Does nothing unless the status is `ended`.
+		 * One transaction: status `closed`, `rematch_ready` emptied, the `rematch` deadline removed, and the `cleanup` and
+		 * `release` deadlines saved. Does nothing unless the status is `ended`. Emptying `rematch_ready` is what keeps
+		 * "closed with both seats ready" for a room that closed by a move (`closeMoved`).
 		 */
 		readonly close: (cleanupAt: number, releaseAt: number) => Effect.Effect<void, StorageFailed>
+		/**
+		 * One transaction: `seat` added to `rematch_ready`, which a repeat leaves as it is. Answers the seats that are
+		 * ready, in the order they pressed. `seq` stays: the ready seats are not match state.
+		 */
+		readonly markRematchReady: (seat: Seat) => Effect.Effect<ReadonlyArray<Seat>, StorageFailed>
+		/**
+		 * `close` for a rematch: status `closed`, `rematch_ready` left as it is (both seats: that is how a closed room
+		 * says it moved), the `rematch` deadline removed, the `cleanup` deadline saved, and no `release` deadline,
+		 * because the users moved to the new room. Answers whether it closed the room, so the one call
+		 * that did is the one that tells the sockets. Does nothing unless the status is `ended`.
+		 */
+		readonly closeMoved: (cleanupAt: number) => Effect.Effect<boolean, StorageFailed>
 		/** Empties the Durable Object's storage, tables included. Call `migrate` after it if the instance goes on. */
 		readonly deleteAll: Effect.Effect<void, StorageFailed>
 		/** Every deadline, earliest first. */
@@ -425,6 +438,7 @@ export const layerSql = (sql: SqlRunner) => {
 						return
 					}
 					sql.exec("UPDATE meta SET status = 'closed'")
+					sql.exec("UPDATE state SET rematch_ready = '[]' WHERE id = 1")
 					sql.exec("DELETE FROM deadlines WHERE kind = 'rematch'")
 					sql.exec("INSERT OR REPLACE INTO deadlines (kind, seat, at) VALUES ('cleanup', '', ?)", [
 						cleanupAt,
@@ -432,6 +446,38 @@ export const layerSql = (sql: SqlRunner) => {
 					sql.exec("INSERT OR REPLACE INTO deadlines (kind, seat, at) VALUES ('release', '', ?)", [
 						releaseAt,
 					])
+				}),
+			),
+		markRematchReady: (seat) =>
+			attempt(() =>
+				sql.transaction(() => {
+					const [row] = sql.exec("SELECT rematch_ready FROM state WHERE id = 1")
+					if (row === undefined) {
+						throw new Error("markRematchReady on a Room with no state")
+					}
+					const ready = Schema.decodeUnknownSync(SeatList)(row.rematch_ready)
+					if (ready.includes(seat)) {
+						return ready
+					}
+					const next = [...ready, seat]
+					sql.exec("UPDATE state SET rematch_ready = ? WHERE id = 1", [
+						Schema.encodeSync(SeatList)(next),
+					])
+					return next
+				}),
+			),
+		closeMoved: (cleanupAt) =>
+			attempt(() =>
+				sql.transaction(() => {
+					if (sql.exec("SELECT 1 FROM meta WHERE status = 'ended'").length === 0) {
+						return false
+					}
+					sql.exec("UPDATE meta SET status = 'closed'")
+					sql.exec("DELETE FROM deadlines WHERE kind = 'rematch'")
+					sql.exec("INSERT OR REPLACE INTO deadlines (kind, seat, at) VALUES ('cleanup', '', ?)", [
+						cleanupAt,
+					])
+					return true
 				}),
 			),
 		deleteAll: Effect.tryPromise({

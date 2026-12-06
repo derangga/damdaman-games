@@ -34,6 +34,17 @@ export const newRoomId = Effect.gen(function* () {
 	return RoomId.make(`rm_${base32(yield* random.randomBytes(16))}`)
 })
 
+/**
+ * The room a rematch of `roomId` moves to: `rm_` and the first 16 bytes of SHA-256 of the old id. The same old room
+ * always gives the same new id, so a retried or racing rematch finds the room it already made and the Room needs
+ * nowhere to keep the id.
+ */
+export const rematchRoomId = Effect.fn("ids.rematchRoomId")(function* (roomId: RoomId) {
+	const digest = yield* Digest.Digest
+	const bytes = yield* digest.digest(Digest.sha256, new TextEncoder().encode(`rematch:${roomId}`))
+	return RoomId.make(`rm_${base32(bytes.slice(0, 16))}`)
+})
+
 /** `iv_` and 16 random bytes: an invite link's id. */
 export const newInviteId = Effect.gen(function* () {
 	const random = yield* SecureRandom.SecureRandom

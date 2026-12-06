@@ -1,0 +1,180 @@
+/* The result screen of an online match. Phone first, from Result.dc.html. Desktop: the same column, centred. */
+.result {
+	box-sizing: border-box;
+	min-height: 100dvh;
+	max-width: 440px;
+	margin: 0 auto;
+	padding: max(12px, env(safe-area-inset-top, 0px)) var(--space-4)
+		max(16px, env(safe-area-inset-bottom, 0px));
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+}
+.result-head {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 2px;
+	padding-top: var(--space-3);
+	text-align: center;
+}
+.result-head h1 {
+	margin: 6px 0 0;
+	font-size: var(--text-hero);
+	line-height: 1;
+}
+.result-head p {
+	margin: 4px 0 0;
+}
+.result-cheer {
+	font-size: var(--text-xl);
+	font-weight: 600;
+	color: var(--color-sun);
+}
+.result-reason {
+	font-size: var(--text-md);
+	color: var(--color-text-muted);
+}
+.result-card {
+	padding: var(--space-3) var(--space-3) 0;
+	border-radius: var(--radius-xl);
+	background: var(--color-sky-card);
+}
+.result-row {
+	display: grid;
+	grid-template-columns: 1fr 72px 72px;
+	align-items: center;
+	padding: 10px 0;
+	border-bottom: 1px solid var(--color-line);
+	font-size: var(--text-md);
+	font-variant-numeric: tabular-nums;
+}
+.result-row:last-child {
+	border-bottom: 0;
+}
+.result-row span:not(:first-child) {
+	font-weight: 700;
+	text-align: center;
+	overflow-wrap: anywhere;
+}
+.result-row span:first-child {
+	color: var(--color-text-muted);
+}
+.result-names {
+	align-items: end;
+	font-size: var(--text-xs);
+}
+.result-names span:not(:first-child) {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 2px;
+	font-weight: 400;
+}
+.result-line {
+	margin: 0;
+	text-align: center;
+	font-size: 15px;
+	color: var(--color-text-muted);
+	font-variant-numeric: tabular-nums;
+}
+.result-actions {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	margin-top: auto;
+}
+.result-zone {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--space-2);
+	min-height: 44px;
+	margin: 0;
+	font-weight: 600;
+	font-size: var(--text-md);
+	text-align: center;
+}
+
+.celebration {
+	overflow: visible;
+}
+.burst {
+	transform-box: fill-box;
+	transform-origin: center;
+	animation:
+		burst var(--dur-burst) var(--ease-out) both,
+		drift 2.8s var(--ease-in-out) 700ms infinite alternate;
+}
+.burst-0 {
+	--fx: 56px;
+	--fy: 30px;
+	animation-delay: 0ms, 700ms;
+}
+.burst-1 {
+	--fx: -60px;
+	--fy: 36px;
+	animation-delay: 40ms, 740ms;
+}
+.burst-2 {
+	--fx: 66px;
+	--fy: -40px;
+	animation-delay: 70ms, 770ms;
+}
+.burst-3 {
+	--fx: -68px;
+	--fy: -34px;
+	animation-delay: 110ms, 810ms;
+}
+.burst-4 {
+	--fx: 28px;
+	--fy: 66px;
+	animation-delay: 140ms, 840ms;
+}
+.burst-5 {
+	--fx: -32px;
+	--fy: 70px;
+	animation-delay: 190ms, 890ms;
+}
+.burst-6 {
+	--fx: -2px;
+	--fy: -68px;
+	animation-delay: 230ms, 930ms;
+}
+@keyframes burst {
+	from {
+		opacity: 0;
+		transform: translate(var(--fx), var(--fy)) scale(0.3);
+	}
+}
+@keyframes drift {
+	to {
+		transform: translateY(-5px);
+	}
+}
+.crown {
+	transform-box: fill-box;
+	transform-origin: center bottom;
+	animation: crown 560ms var(--ease-spring) 260ms both;
+}
+@keyframes crown {
+	from {
+		opacity: 0;
+		transform: translateY(-28px) scale(0.8);
+	}
+}
+.king {
+	animation: bob 2.6s var(--ease-in-out) 900ms infinite alternate;
+}
+@keyframes bob {
+	to {
+		transform: translateY(-6px);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.burst,
+	.crown,
+	.king {
+		animation: none;
+	}
+}

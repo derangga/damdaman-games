@@ -671,3 +671,111 @@ describe("room socket: visibility and cleanup", () => {
 		expect(events).toHaveLength(count)
 	})
 })
+
+describe("room socket: rematch", () => {
+	const endedBy = (seq: number) =>
+		server["room:ended"].make({
+			seq,
+			summary: {
+				roomId,
+				setup,
+				seats: { A: id("a"), B: id("b") },
+				firstSeat: "A",
+				result: { kind: "win", winner: "B", reason: "resign" },
+				turns: 0,
+				startedAt: 0,
+				endedAt: 1,
+			},
+		})
+	/** A socket that has the snapshot and the end of a match, at seq 1. */
+	const afterEnd = () => {
+		const t = rig()
+		const opened = open(t.deps)
+		opened.ws.receive(server["room:snapshot"].make({ view: viewOf(start(), 0) }))
+		opened.ws.receive(endedBy(1))
+		return { t, ...opened }
+	}
+
+	test("room:rematch_state with the seq of the end is passed on, the deadline on this client's clock", () => {
+		const { events, ws } = afterEnd()
+		ws.receive(server["room:rematch_state"].make({ seq: 1, ready: ["B"], deadline: 1_015_000 }))
+		expect(events.at(-1)).toEqual(
+			MatchEvent.rematch({ ready: ["B"], deadline: 1_015_000, closed: false }),
+		)
+	})
+
+	test("the deadline shifts by the clock offset of the snapshot", () => {
+		const t = rig()
+		const { events, ws } = open(t.deps)
+		// The Room's clock is 2 s ahead of this one.
+		ws.receive(
+			server["room:snapshot"].make({ view: { ...viewOf(start(), 0), serverNow: 1_002_000 } }),
+		)
+		ws.receive(endedBy(1))
+		ws.receive(server["room:rematch_state"].make({ seq: 1, ready: [], deadline: 1_017_000 }))
+		expect(events.at(-1)).toEqual(
+			MatchEvent.rematch({ ready: [], deadline: 1_015_000, closed: false }),
+		)
+	})
+
+	test("a deadline that is already now says the window is closed: that is how a Back to lobby arrives", () => {
+		const { events, ws } = afterEnd()
+		ws.receive(server["room:rematch_state"].make({ seq: 1, ready: ["A"], deadline: 1_000_000 }))
+		expect(events.at(-1)).toEqual(
+			MatchEvent.rematch({ ready: ["A"], deadline: 1_000_000, closed: true }),
+		)
+	})
+
+	test("a rematch_state from before the end is ignored, and one from the future asks for a snapshot", () => {
+		const { events, ws } = afterEnd()
+		const before = events.length
+		ws.receive(server["room:rematch_state"].make({ seq: 0, ready: ["A"], deadline: 1_015_000 }))
+		expect(events).toHaveLength(before)
+		expect(ws.sentMsgs).toEqual([])
+		ws.receive(server["room:rematch_state"].make({ seq: 2, ready: ["A"], deadline: 1_015_000 }))
+		expect(events).toHaveLength(before)
+		expect(ws.sentMsgs).toEqual([client["room:sync"].make({})])
+	})
+
+	test("the state that follows a snapshot of an ended match is applied", () => {
+		const t = rig()
+		const { events, ws } = open(t.deps)
+		ws.receive(server["room:snapshot"].make({ view: { ...viewOf(start(), 4), status: "ended" } }))
+		ws.receive(server["room:rematch_state"].make({ seq: 4, ready: ["A"], deadline: 1_009_000 }))
+		expect(events.at(-1)).toEqual(
+			MatchEvent.rematch({ ready: ["A"], deadline: 1_009_000, closed: false }),
+		)
+	})
+
+	test("room:moved passes the new room on, even while a resync waits for its snapshot", () => {
+		const { events, ws } = afterEnd()
+		ws.receive(
+			server["game:presence"].make({
+				seq: 9,
+				seat: "B",
+				connected: false,
+				reconnectDeadline: null,
+			}),
+		)
+		expect(ws.sentMsgs).toEqual([client["room:sync"].make({})])
+		const next = `rm_${"n".repeat(26)}` as RoomId
+		ws.receive(server["room:moved"].make({ newRoomId: next }))
+		expect(events.at(-1)).toEqual(MatchEvent.moved({ roomId: next }))
+	})
+
+	test("an error RematchClosed is an event, not a console warning; any other error is still warned", () => {
+		const { events, ws } = afterEnd()
+		ws.receive(server.error.make({ tag: "RematchClosed", message: "closed" }))
+		expect(events.at(-1)).toEqual(MatchEvent.rematchClosed())
+		expect(warn).not.toHaveBeenCalled()
+		ws.receive(server.error.make({ tag: "ParseError", message: "bad" }))
+		expect(warn).toHaveBeenCalledTimes(1)
+	})
+
+	test("rematch() and leave() send room:rematch and room:leave", () => {
+		const { source, ws } = afterEnd()
+		source.rematch()
+		source.leave()
+		expect(ws.sentMsgs).toEqual([client["room:rematch"].make({}), client["room:leave"].make({})])
+	})
+})

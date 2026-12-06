@@ -119,7 +119,7 @@ Domain errors are expected. The user sees a message.
 | `StaleSeq`       | Room                     | `expected`, `got`                                                                                                                 |
 | `NotPlaying`     | Room                     | `status`                                                                                                                          |
 | `InitConflict`   | Room                     | `message`. `init` was called again with another setup, seats or first seat.                                                       |
-| `RematchClosed`  | Room                     |                                                                                                                                   |
+| `RematchClosed`  | Room                     | `message`. `room:rematch` when the room is not `ended`, or the window has closed. The sender gets it as the `error` message.      |
 | `StatusConflict` | User object              | `current` and `wanted`: a `UserStatus`, or `accepting`                                                                            |
 | `InviteClosed`   | User object              | `inviteId`, `reason: InviteClosedReason`                                                                                          |
 | `InvalidTarget`  | User object              | `userId`. The opener of an invite link is its own inviter.                                                                        |
@@ -249,7 +249,7 @@ The player who opens an invite link calls this route after signing in. The Worke
 | Room   | `game:draw_offered`  | `seq`, `by`                                                                 |
 | Room   | `game:presence`      | `seq` (bumped), `seat`, `connected`, `reconnectDeadline` (null when back)   |
 | Room   | `room:ended`         | `seq`, `summary: MatchSummary`                                              |
-| Room   | `room:rematch_state` | `seq`, `ready: Seat[]`, `deadline`                                          |
+| Room   | `room:rematch_state` | `seq` (not bumped), `ready: Seat[]`, `deadline`                             |
 | Room   | `room:moved`         | `newRoomId`                                                                 |
 | Room   | `game:rejected`      | `seq`, `error`: `IllegalTurn`, `IllegalDam`, `StaleSeq` or `NotPlaying`     |
 
@@ -261,6 +261,8 @@ The player who opens an invite link calls this route after signing in. The Worke
 | 1011 | The Room could not read a player's profile after one retry, or a socket message hit a bug |
 | 4001 | The same seat opened a newer socket, for example in another tab                           |
 | 4003 | The user holds no seat in this room                                                       |
+
+The Room closes no socket for a rematch or a Back to lobby. It sends `room:moved` and `room:rematch_state` instead.
 
 ### Calls between objects
 
@@ -294,7 +296,7 @@ Each object sets its one alarm to its earliest deadline.
 | Room  | Start                                  | 30 s after `init`                                            | The match ends as aborted if a player never connected.                                                    |
 | Room  | Turn                                   | `TURN_SECONDS`, 30 s by default, for each turn               | The player whose turn it is loses by timeout.                                                             |
 | Room  | Reconnect, one for each seat           | `RECONNECT_SECONDS`, 60 s by default, after the close        | That player loses by disconnect.                                                                          |
-| Room  | Rematch                                | 15 s after the match ends                                    | The room closes and releases both users.                                                                  |
+| Room  | Rematch                                | 15 s after the match ends                                    | The room closes and releases both users. With both seats ready, the move to the new room runs again.      |
 | Room  | History outbox                         | At once, then 10 s, 20 s, 40 s and so on, up to 1 h          | The Room writes the summary to D1. A failed write is tried again.                                         |
 | Room  | Release                                | 10 s after the room closes, if the calls made at once failed | The Room calls `User.release` for both players until both calls have answered.                            |
 | Room  | Cleanup                                | 3 days after the room closes                                 | The Room deletes all its storage. While D1 has no summary or a player is not released, it waits 1 h more. |
@@ -331,7 +333,8 @@ Calls between objects are not decoded again. Both sides ship in the same deploym
 | Service                            | Used by                                    | Production                     | Test                                   |
 | ---------------------------------- | ------------------------------------------ | ------------------------------ | -------------------------------------- |
 | `Clock`                            | All                                        | Effect `Clock`                 | `TestClock`                            |
-| `Random`                           | Worker, User, Matchmaker, Room             | Web Crypto                     | Web Crypto                             |
+| `Random`                           | Worker, User, Matchmaker                   | Web Crypto                     | Web Crypto                             |
+| `Digest`                           | Worker, Room                               | Web Crypto                     | Web Crypto                             |
 | `Db`                               | Worker, Room and User (through `Profiles`) | D1 binding                     | SQLite in memory                       |
 | `Profiles`                         | Room, User                                 | `Db`: "Load a profile"         | In-memory map                          |
 | `History`                          | Room                                       | `Db`: "Save a finished match"  | `Db` on SQLite in memory               |
@@ -384,18 +387,25 @@ interface Renderer {
 
 `net/room-socket.ts` is the store's `MatchSource` over the room socket (`/ws/room?id=`). It decodes each frame with `ServerMsg` and folds it into the store's events. It keeps the `seq` of the last message it applied.
 
-| Message                                       | The client                                                                                                                                                  |
-| --------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `room:snapshot`                               | Replaces the view and the `seq`. Always accepted.                                                                                                           |
-| `game:turn_played`, `seq` is last + 1         | Runs the engine's `applyTurn` on its own game and plays the step. It sends `room:sync` if the engine refuses or disagrees on `captured`, `promoted` or DAM. |
-| `game:dam_claimed`, `seq` is last + 1         | Runs `claimDam` and plays the step.                                                                                                                         |
-| `game:draw_offered`, `seq` is last + 1        | Sets `drawOffer` (an `updated` event: the player's path and the animation queue stay).                                                                      |
-| `room:ended`, `seq` is last + 1               | Sets the status `ended`. A match the engine already finished shows no second event. Another end (resign, agreed draw) is an `updated` event.                |
-| `game:rejected`                               | Passes the error on. A `StaleSeq` whose `expected` is ahead of the client sends `room:sync`.                                                                |
-| `error`                                       | Logged with `console.warn`.                                                                                                                                 |
-| Any other `seq`, or a frame that won't decode | Logs the frame, sends `room:sync`, and ignores every message until the next snapshot.                                                                       |
+| Message                                       | The client                                                                                                                                                                     |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `room:snapshot`                               | Replaces the view and the `seq`. Always accepted.                                                                                                                              |
+| `game:turn_played`, `seq` is last + 1         | Runs the engine's `applyTurn` on its own game and plays the step. It sends `room:sync` if the engine refuses or disagrees on `captured`, `promoted` or DAM.                    |
+| `game:dam_claimed`, `seq` is last + 1         | Runs `claimDam` and plays the step.                                                                                                                                            |
+| `game:draw_offered`, `seq` is last + 1        | Sets `drawOffer` (an `updated` event: the player's path and the animation queue stay).                                                                                         |
+| `room:ended`, `seq` is last + 1               | Sets the status `ended`. A match the engine already finished shows no second event. Another end (resign, agreed draw) is an `updated` event.                                   |
+| `game:rejected`                               | Passes the error on. A `StaleSeq` whose `expected` is ahead of the client sends `room:sync`.                                                                                   |
+| `room:rematch_state`                          | `seq` equal to the last: a `rematch` event with `ready` and the `deadline` on this clock; `closed` when the deadline is not in the future. Older: ignored. Newer: `room:sync`. |
+| `room:moved`                                  | A `moved` event with the new room id, at once, even while a resync waits. The match screen follows it.                                                                         |
+| `error` with `tag: "RematchClosed"`           | A `rematchClosed` event: the Rematch button turns off.                                                                                                                         |
+| `error`                                       | Logged with `console.warn`.                                                                                                                                                    |
+| Any other `seq`, or a frame that won't decode | Logs the frame, sends `room:sync`, and ignores every message until the next snapshot.                                                                                          |
 
-A turn by the seat that did not offer a draw drops the offer, as the Room does. Presence, rematch and lobby messages are ignored until the phases that send them. The socket also tells the store its connection state: `live`, `reconnecting`, or `closed` for good (4001 replaced, 4003 no seat, or the 60 s window passed). The retry schedule and the 60 s window reset on a socket's first snapshot, not when it opens: the Room may accept a socket and close it with 1011. A tab that becomes visible sends `room:sync` on an open socket and reconnects at once on a closed one.
+A turn by the seat that did not offer a draw drops the offer, as the Room does. Lobby messages are ignored. The socket also tells the store its connection state: `live`, `reconnecting`, or `closed` for good (4001 replaced, 4003 no seat, or the 60 s window passed). The retry schedule and the 60 s window reset on a socket's first snapshot, not when it opens: the Room may accept a socket and close it with 1011. A tab that becomes visible sends `room:sync` on an open socket and reconnects at once on a closed one.
+
+### Result screen
+
+An online match that has ended shows `app/Result.tsx` in place of the board, on the same `/match?room=` route and the same socket, so the rematch buttons can talk to the Room. The `result` route in the router stays an empty stub for that reason. The screen shows the headline (a crowned stone with sparks when the player won, still under reduced motion), stones captured and left for each player, and the setup and move count. Kings made, DAM calls and the match length from the mockup are not shown: the client has no count of them, and `summary.startedAt` is the room's creation, up to 30 s early. The rematch zone follows `rematchStatus` (`match/rematch.ts`): `open` with a 15 s ring counted down from the Room's `deadline` on this client's clock, `waiting` after this player pressed, `starting` once both did, `closed` when the deadline passes, the Room says so, or the room is `closed`, and `pending` until the Room has said anything. Rematch is on only in `open` with a live socket. Back to lobby sends `room:leave` and goes to the lobby. `room:moved` replaces the URL with the new room and opens its socket in the same screen. The local game keeps its banner and its own Play again.
 
 ### Lobby socket
 
