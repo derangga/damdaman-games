@@ -1,12 +1,32 @@
+/* Phone: Back at the left, the title centred in the row. The empty third column keeps it centred. */
 .setup-header {
-	display: flex;
+	display: grid;
+	grid-template-columns: 44px 1fr 44px;
 	align-items: center;
-	gap: var(--space-3);
+	min-height: 48px;
 }
 .setup-header h1 {
+	margin: 0;
 	padding: 0;
 	font-size: var(--text-xl);
 	font-weight: 700;
+	text-align: center;
+}
+.setup-back {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 44px;
+	height: 44px;
+	border-radius: 14px;
+	background: var(--color-sky-card);
+	color: var(--color-text);
+}
+.setup-columns,
+.setup-side {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
 }
 .setup-group,
 .custom {
@@ -28,10 +48,46 @@
 }
 .setup-modes {
 	display: flex;
-	gap: var(--space-3);
+	gap: 10px;
 }
-.setup-modes .choice {
+
+/* A stone card: the board picture, the label and the line centred under it, a check badge at the top right. */
+.choice-mode {
 	flex: 1;
+	flex-direction: column;
+	gap: var(--space-2);
+	padding: var(--space-3);
+	border-radius: 20px;
+}
+.choice-mode .choice-text {
+	align-items: center;
+	text-align: center;
+}
+.choice-picture {
+	display: block;
+	height: 92px;
+}
+.choice-mode-16 .choice-picture {
+	aspect-ratio: 255 / 455;
+}
+.choice-mode-10 .choice-picture {
+	aspect-ratio: 1;
+}
+.choice-check {
+	position: absolute;
+	top: 10px;
+	right: 10px;
+	display: none;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	border-radius: 50%;
+	background: var(--color-sun);
+	color: var(--color-on-sun);
+}
+.choice-mode:has(input:checked) .choice-check {
+	display: flex;
 }
 
 /* A radio drawn as a card: the input is visually hidden but stays focusable. */
@@ -94,9 +150,9 @@
 }
 
 .custom {
-	padding: var(--space-3) var(--space-4);
+	padding: 10px 14px;
 	border-radius: var(--radius-lg);
-	background: var(--color-sky-deep);
+	background: var(--color-sky-card);
 }
 .option {
 	display: flex;
@@ -115,19 +171,21 @@
 	justify-content: flex-start;
 }
 .option select,
-.option input[type="number"] {
+.option input[type="text"] {
 	min-height: 44px;
 	max-width: 55%;
 	padding: 0 var(--space-3);
 	border: 1px solid var(--color-line);
 	border-radius: var(--radius-sm);
-	background: var(--color-sky-card);
+	background: var(--color-sky-deep);
 	color: var(--color-text);
 	font: inherit;
 	font-size: var(--text-sm);
 }
-.option input[type="number"] {
+.option input[type="text"] {
 	width: 88px;
+	box-sizing: border-box;
+	text-align: right;
 }
 .option select:focus-visible,
 .option input:focus-visible {
@@ -141,8 +199,69 @@
 	gap: var(--space-3);
 	margin-top: var(--space-2);
 }
+.setup-actions .gb {
+	min-height: 60px;
+}
+.setup-actions .gb-sun {
+	font-size: 20px;
+}
+.setup-actions .gb-paper {
+	font-size: var(--text-lg);
+}
 .option-error {
 	margin: 0;
 	color: var(--color-sun);
 	font-size: var(--text-sm);
+}
+
+/* Desktop: a 1100px container, Stones left and Rules right, the actions side by side under the rules. */
+@media (min-width: 900px) {
+	.setup {
+		max-width: 1100px;
+		gap: var(--space-5);
+		padding: var(--space-7);
+	}
+	.setup-header {
+		display: flex;
+		gap: var(--space-4);
+	}
+	.setup-header h1 {
+		font-size: 36px;
+		text-align: left;
+	}
+	.setup-columns {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+		align-items: start;
+		gap: var(--space-7);
+	}
+	.setup-group legend {
+		font-size: var(--text-lg);
+	}
+	.setup-modes {
+		gap: var(--space-4);
+	}
+	.choice-mode-16 .choice-picture {
+		height: 220px;
+	}
+	.choice-mode-10 .choice-picture {
+		height: 160px;
+	}
+	/* Find a match is first in the page, so the row reverses to put Invite on the left. */
+	.setup-actions {
+		flex-direction: row-reverse;
+		gap: var(--space-3);
+		margin-top: var(--space-3);
+	}
+	.setup-actions .gb {
+		min-height: 64px;
+	}
+	.setup-actions .gb-paper {
+		flex: 1;
+		font-size: 19px;
+	}
+	.setup-actions .gb-sun {
+		flex: 1.2;
+		font-size: 21px;
+	}
 }
