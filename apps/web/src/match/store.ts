@@ -6,6 +6,8 @@ import { playSound } from "../audio/engine"
 import type { Play } from "../audio/engine"
 import { panOf } from "../audio/pan"
 import { semitones } from "../audio/pitch"
+import { moveEntry } from "./moves"
+import type { MoveEntry } from "./moves"
 import { MatchEvent } from "./types"
 import type { RoomId } from "@damdaman/protocol"
 import type { AnimStep, Connection, MatchResult, MatchSource, MatchView, Rejection } from "./types"
@@ -34,6 +36,9 @@ export const settledOutcomeAtom = Atom.readable((get) => {
 	const settled = get(settledAtom)
 	return settled ? outcome(settled.game) : null
 })
+
+/** The moves this client has seen since it connected, oldest first. A reload starts the list empty. */
+export const movesAtom = Atom.keepAlive(Atom.make<ReadonlyArray<MoveEntry>>([]))
 
 /** How the match ended, from `room:ended`. Null while it runs, and after a snapshot of a match that ended earlier. */
 const roomResultAtom = Atom.keepAlive(Atom.make<MatchResult | null>(null))
@@ -172,6 +177,10 @@ export const connectMatch = (
 		},
 		played: ({ view, step }) => {
 			registry.set(serverAtom, view)
+			registry.update(movesAtom, (moves) => [
+				...moves,
+				moveEntry(moves.length + 1, step, view.game),
+			])
 			setLocal((local) => ({
 				path: [],
 				queue: [...local.queue, step],
@@ -206,6 +215,7 @@ export const connectMatch = (
 	registry.set(connectionAtom, { kind: "live" })
 	registry.set(roomResultAtom, null)
 	registry.set(awayAtom, { A: null, B: null })
+	registry.set(movesAtom, [])
 	registry.set(rematchAtom, noRematch)
 	registry.set(movedAtom, null)
 	const unsubscribe = source.subscribe(onEvent)
@@ -272,6 +282,9 @@ export const connectMatch = (
 				registry.set(settledAtom, registry.get(serverAtom))
 			}
 		},
+		resign: () => source.resign(),
+		offerDraw: () => source.offerDraw(),
+		answerDraw: (accept: boolean) => source.answerDraw(accept),
 		/** Presses Rematch. */
 		rematch: () => source.rematch(),
 		/** Back to lobby. The caller leaves the screen. */

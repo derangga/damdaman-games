@@ -44,6 +44,10 @@ export const localSource = (setup: MatchSetup, first: Seat): MatchSource => {
 		// One device has no one to rematch with: the local screen starts a new game by itself.
 		rematch: () => undefined,
 		leave: () => undefined,
+		// One device has no draw or resign: the local screen hides those controls.
+		resign: () => undefined,
+		offerDraw: () => undefined,
+		answerDraw: () => undefined,
 		submitTurn: (path: ReadonlyArray<PointId>) => {
 			if (outcome(game).kind !== "ongoing") {
 				return emit(MatchEvent.rejected({ error: new NotPlaying({ status: "ended" }) }))

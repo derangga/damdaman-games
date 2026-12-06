@@ -779,3 +779,43 @@ describe("room socket: rematch", () => {
 		expect(ws.sentMsgs).toEqual([client["room:rematch"].make({}), client["room:leave"].make({})])
 	})
 })
+
+describe("room socket: resign and draw offers", () => {
+	/** A socket that has a snapshot at seq 3. */
+	const seated = () => {
+		const t = rig()
+		const opened = open(t.deps)
+		opened.ws.receive(server["room:snapshot"].make({ view: viewOf(start(), 3) }))
+		return opened
+	}
+
+	test("resign, offer and answer send their messages with the last seq", () => {
+		const { source, ws } = seated()
+		source.resign()
+		source.offerDraw()
+		source.answerDraw(true)
+		source.answerDraw(false)
+		expect(ws.sentMsgs).toEqual([
+			client["game:resign"].make({ seq: 3 }),
+			client["game:offer_draw"].make({ seq: 3 }),
+			client["game:answer_draw"].make({ seq: 3, accept: true }),
+			client["game:answer_draw"].make({ seq: 3, accept: false }),
+		])
+	})
+
+	test("the seq follows the view: after a draw offer it is one more", () => {
+		const { source, ws } = seated()
+		ws.receive(server["game:draw_offered"].make({ seq: 4, by: "B" }))
+		source.answerDraw(true)
+		expect(ws.sentMsgs).toEqual([client["game:answer_draw"].make({ seq: 4, accept: true })])
+	})
+
+	test("nothing is sent before the first snapshot", () => {
+		const t = rig()
+		const { source, ws } = open(t.deps)
+		source.resign()
+		source.offerDraw()
+		source.answerDraw(true)
+		expect(ws.sentMsgs).toEqual([])
+	})
+})

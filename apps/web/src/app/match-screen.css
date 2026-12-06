@@ -12,34 +12,192 @@
 	grid-template-areas: "head" "top" "board" "bottom" "actions";
 	gap: var(--space-2);
 }
+/* Header: phone is menu, title, sound. Desktop is wordmark, one title line, sound, menu. */
 .match-head {
 	grid-area: head;
 	display: flex;
 	align-items: center;
 	gap: var(--space-3);
-	min-height: 44px;
+	min-height: 48px;
 }
-.match-head a {
-	display: inline-flex;
-	align-items: center;
-	min-height: 44px;
-	padding: 0 var(--space-3);
-	border: 1px solid var(--color-line);
-	border-radius: var(--radius-sm);
-	background: var(--color-sky-card);
-	text-decoration: none;
-	font-weight: 600;
-	font-size: var(--text-sm);
+.match-wordmark {
+	display: none;
 }
-.match-head h1 {
+.match-menu-btn {
+	order: 0;
+}
+.match-title {
+	order: 1;
+	flex: 1;
+	min-width: 0;
+	text-align: center;
+}
+.match-sound {
+	order: 2;
+	display: flex;
+}
+.match-title h1 {
 	margin: 0;
 	padding: 0;
 	font-size: 15px;
 	letter-spacing: 0.01em;
 }
-.match-head p {
+.match-title p {
 	margin: 0;
 	font-size: 12px;
+	color: var(--color-text-muted);
+}
+.icon-btn {
+	flex: none;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	width: 44px;
+	height: 44px;
+	padding: 0;
+	border: 1px solid var(--color-line);
+	border-radius: var(--radius-sm);
+	background: var(--color-sky-card);
+	color: var(--color-text);
+	cursor: pointer;
+	touch-action: manipulation;
+}
+.icon-btn:focus-visible,
+.ghost-btn:focus-visible {
+	outline: 3px solid var(--color-sun);
+	outline-offset: 2px;
+}
+.ghost-btn {
+	box-sizing: border-box;
+	min-height: 44px;
+	padding: 0 var(--space-3);
+	border: 1px solid var(--color-line);
+	border-radius: var(--radius-sm);
+	background: var(--color-sky-card);
+	color: var(--color-text);
+	font: inherit;
+	font-weight: 600;
+	font-size: var(--text-sm);
+	cursor: pointer;
+	touch-action: manipulation;
+}
+.ghost-btn:disabled {
+	opacity: 0.55;
+	cursor: default;
+}
+.ghost-btn.danger {
+	border-color: var(--color-kite);
+}
+
+/* The match menu and the Resign confirm. */
+.match-sheet {
+	box-sizing: border-box;
+	width: min(360px, calc(100vw - 2 * var(--space-4)));
+	padding: var(--space-4);
+	border: 1px solid var(--color-line);
+	border-radius: var(--radius-lg);
+	background: var(--color-sky-deep);
+	color: var(--color-text);
+}
+.match-sheet[open] {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+}
+.match-sheet::backdrop {
+	background: rgba(11, 46, 102, 0.6);
+}
+.match-sheet h2 {
+	margin: 0;
+	font-size: var(--text-lg);
+}
+.match-sheet p {
+	margin: 0;
+	font-size: var(--text-sm);
+	line-height: 1.5;
+	color: var(--color-text-muted);
+}
+
+/* The other seat offered a draw, or this seat's offer waits. */
+.draw-prompt {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	padding: var(--space-3);
+	margin-bottom: var(--space-2);
+	border: 2px solid var(--color-sun);
+	border-radius: var(--radius-md);
+	background: var(--color-sky-card);
+}
+.draw-prompt p,
+.draw-note {
+	margin: 0;
+	font-weight: 600;
+	font-size: var(--text-sm);
+}
+.draw-note {
+	margin-bottom: var(--space-2);
+	color: var(--color-text-muted);
+	text-align: center;
+}
+.draw-prompt-buttons {
+	display: flex;
+	gap: var(--space-2);
+}
+.draw-prompt-buttons .ghost-btn {
+	flex: 1;
+}
+
+/* Desktop only: the rules hint, the move list and the foot buttons. */
+.rules-hint,
+.moves,
+.match-foot {
+	display: none;
+}
+.moves h2 {
+	margin: 0 0 var(--space-2);
+	font-size: var(--text-md);
+}
+.moves ol {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+.moves li {
+	display: grid;
+	grid-template-columns: 28px 52px 1fr;
+	gap: var(--space-2);
+	align-items: center;
+	padding: 10px 0;
+	border-top: 1px solid var(--color-line);
+	font-size: var(--text-sm);
+}
+.moves .num {
+	font-variant-numeric: tabular-nums;
+}
+.moves li > .num:first-child {
+	color: var(--color-text-muted);
+}
+.moves-who {
+	font-weight: 700;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.moves-note {
+	display: inline-block;
+	margin-left: var(--space-2);
+	padding: 2px 8px;
+	border-radius: var(--radius-full);
+	background: rgba(240, 180, 41, 0.14);
+	color: var(--color-sun);
+	font-size: 12px;
+	font-weight: 700;
+}
+.moves-empty {
+	margin: 0;
+	font-size: var(--text-sm);
 	color: var(--color-text-muted);
 }
 .card-slot[data-slot="top"] {
@@ -55,8 +213,8 @@
 	.match {
 		padding: 0 var(--space-6) var(--space-5);
 		grid-template-columns: 320px minmax(0, 1fr) 340px;
-		grid-template-rows: 64px minmax(0, 1fr);
-		grid-template-areas: "head head head" "side board actions";
+		grid-template-rows: 64px auto minmax(0, 1fr) auto;
+		grid-template-areas: "head head head" "top board actions" "hint board actions" "bottom board actions";
 		gap: 0 var(--space-6);
 	}
 	.match-head {
@@ -64,26 +222,89 @@
 		margin: 0 calc(var(--space-6) * -1);
 		padding: 0 var(--space-6);
 	}
-	.match-head h1 {
+	.match-wordmark {
+		display: block;
+		order: -1;
+		font-weight: 700;
 		font-size: var(--text-xl);
+		letter-spacing: -0.01em;
 	}
-	.match-head p {
+	.match-title {
+		flex: 1;
+		display: flex;
+		align-items: baseline;
+		justify-content: center;
+		flex-wrap: wrap;
+		gap: 0 var(--space-1);
+		text-align: center;
+		font-size: var(--text-sm);
+		color: var(--color-text-muted);
+	}
+	.match-title h1,
+	.match-title p {
+		display: inline-block;
 		font-size: var(--text-sm);
 	}
+	.match-title h1 {
+		color: var(--color-text);
+	}
+	.match-title h1::after {
+		content: " ·";
+		font-weight: 400;
+		color: var(--color-text-muted);
+	}
+	.match-title h1 + p::first-letter {
+		text-transform: lowercase;
+	}
+	.match-title p[role="status"] {
+		flex-basis: 100%;
+	}
+	.match-menu-btn {
+		order: 3;
+	}
 	.card-slot[data-slot="top"] {
-		grid-area: side;
-		align-self: start;
+		grid-area: top;
 		margin-top: var(--space-5);
 	}
+	.rules-hint {
+		display: block;
+		grid-area: hint;
+		align-self: center;
+		margin: var(--space-4) 0;
+		font-size: var(--text-xs);
+		line-height: 1.6;
+		color: var(--color-text-muted);
+	}
 	.card-slot[data-slot="bottom"] {
-		grid-area: side;
+		grid-area: bottom;
 		align-self: end;
 	}
 	.board {
 		margin-top: var(--space-5);
 	}
 	.match-actions {
-		align-self: start;
+		display: flex;
+		flex-direction: column;
+		min-height: 0;
 		margin-top: var(--space-5);
+	}
+	.moves {
+		display: block;
+		flex: 1;
+		min-height: 0;
+		overflow-y: auto;
+		margin-top: var(--space-4);
+		padding: var(--space-4);
+		border: 1px solid var(--color-line);
+		border-radius: var(--radius-lg);
+		background: var(--color-sky-card);
+	}
+	.match-foot {
+		display: flex;
+		gap: var(--space-2);
+		margin-top: var(--space-4);
+	}
+	.match-foot .ghost-btn {
+		flex: 1;
 	}
 }

@@ -335,6 +335,21 @@ export const roomSource = (roomId: RoomId, deps: RoomSocketDeps = browserDeps())
 				send(ClientMsg.cases["game:claim_dam"].make({ seq: view.seq, points }))
 			}
 		},
+		resign: () => {
+			if (view) {
+				send(ClientMsg.cases["game:resign"].make({ seq: view.seq }))
+			}
+		},
+		offerDraw: () => {
+			if (view) {
+				send(ClientMsg.cases["game:offer_draw"].make({ seq: view.seq }))
+			}
+		},
+		answerDraw: (accept) => {
+			if (view) {
+				send(ClientMsg.cases["game:answer_draw"].make({ seq: view.seq, accept }))
+			}
+		},
 		rematch: () => send(ClientMsg.cases["room:rematch"].make({})),
 		leave: () => send(ClientMsg.cases["room:leave"].make({})),
 	}

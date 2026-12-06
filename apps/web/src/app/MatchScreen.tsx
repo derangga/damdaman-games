@@ -11,8 +11,12 @@ import { capturedBy, stonesLeft } from "../match/captured"
 import { CapturedStones } from "../match/CapturedStones"
 import { useMatchClock } from "../match/clock"
 import { damCandidates, pickDam } from "../match/dam"
+import { DrawControls } from "../match/DrawControls"
+import { DrawPrompt } from "../match/DrawPrompt"
 import { GameEndBanner } from "../match/GameEndBanner"
+import { rulesHint } from "../match/hint"
 import { defaultSetup, localSource } from "../match/local-source"
+import { MoveList } from "../match/MoveList"
 import {
 	awayAtom,
 	connectMatch,
@@ -20,6 +24,7 @@ import {
 	damLitAtom,
 	localAtom,
 	movedAtom,
+	movesAtom,
 	rematchAtom,
 	serverAtom,
 	settledAtom,
@@ -31,6 +36,10 @@ import { roomSource } from "../net/room-socket"
 import { PlayerCard } from "../ui/PlayerCard"
 import { useReducedMotion } from "../ui/useReducedMotion"
 import { Link } from "./Link"
+import { setupLabel } from "./lobby-messages"
+import { MatchHeader } from "./MatchHeader"
+import { MatchMenu } from "./MatchMenu"
+import type { Panel } from "./MatchMenu"
 import { Result, resultSound } from "./Result"
 import { lastRoomAtom } from "./room"
 import { useNavigate } from "./router"
@@ -140,6 +149,8 @@ const Match = ({ room, onMoved }: { room: RoomId | null; onMoved: (roomId: RoomI
 	const connection = useAtomValue(connectionAtom)
 	const rematch = useAtomValue(rematchAtom)
 	const moved = useAtomValue(movedAtom)
+	const moves = useAtomValue(movesAtom)
+	const [panel, setPanel] = useState<Panel>(null)
 	const { queue, pending } = useAtomValue(localAtom)
 	const animating = queue.length > 0
 	const clock = useMatchClock(settled, animating)
@@ -221,6 +232,13 @@ const Match = ({ room, onMoved }: { room: RoomId | null; onMoved: (roomId: RoomI
 	const { game, seats } = settled
 	const top = bottom === "A" ? "B" : "A"
 	const ended = result !== null
+	const online = room !== null
+	const opponent = seats[top].name
+	// "Draw offers": `drawOffer` is the seat that offered. Draw and Resign exist only in a Room.
+	const offered = online && view.drawOffer === view.you
+	const locked = online && view.drawOffer !== null
+	const incoming = online && view.drawOffer !== null && view.drawOffer !== view.you
+	const hint = online ? rulesHint(bottom, opponent, view.setup.rules) : null
 	// An online match gets the result screen, which holds the rematch. The local game keeps its banner.
 	if (room && ended) {
 		return (
@@ -253,15 +271,11 @@ const Match = ({ room, onMoved }: { room: RoomId | null; onMoved: (roomId: RoomI
 
 	return (
 		<div className="match" data-ended={ended}>
-			<header className="match-head">
-				<Link to="lobby">‹ Leave</Link>
-				<div>
-					<h1>Klasik · {view.setup.rules.mode} stones</h1>
-					<p>{room ? "Online" : "Two players, one screen"} · 30 s a turn</p>
-					{notice && <p role="status">{notice}</p>}
-				</div>
-			</header>
+			<MatchHeader title={setupLabel(view.setup)} online={online} onMenu={() => setPanel("menu")}>
+				{notice && <p role="status">{notice}</p>}
+			</MatchHeader>
 			{card(top, "top")}
+			{hint && <p className="rules-hint">{hint}</p>}
 			<BoardView
 				key={round}
 				view={view}
@@ -272,6 +286,18 @@ const Match = ({ room, onMoved }: { room: RoomId | null; onMoved: (roomId: RoomI
 			/>
 			{card(bottom, "bottom")}
 			<div className="match-actions">
+				{incoming && !ended && (
+					<DrawPrompt
+						key={view.seq}
+						name={seats[view.drawOffer ?? top].name}
+						onAnswer={actions.answerDraw}
+					/>
+				)}
+				{offered && !ended && (
+					<p className="draw-note" role="status">
+						Draw offered. Waiting for {opponent}.
+					</p>
+				)}
 				{ended ? (
 					<GameEndBanner
 						outcome={result}
@@ -290,7 +316,33 @@ const Match = ({ room, onMoved }: { room: RoomId | null; onMoved: (roomId: RoomI
 						onCancelDam={() => setPicks(null)}
 					/>
 				)}
+				<MoveList
+					moves={moves}
+					you={online ? bottom : null}
+					names={{ A: seats.A.name, B: seats.B.name }}
+				/>
+				{online && !ended && (
+					<div className="match-foot">
+						<DrawControls
+							offered={offered}
+							locked={locked}
+							onOffer={actions.offerDraw}
+							onResign={() => setPanel("resign")}
+						/>
+					</div>
+				)}
 			</div>
+			<MatchMenu
+				panel={panel}
+				onPanel={setPanel}
+				online={online}
+				offered={offered}
+				locked={locked}
+				hint={hint}
+				opponent={opponent}
+				actions={actions}
+				onLeave={() => navigate("lobby")}
+			/>
 		</div>
 	)
 }

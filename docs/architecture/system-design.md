@@ -925,7 +925,7 @@ The match screen reads one store with two parts:
 
 The hints come from `Engine.legalTurns(server.game)`, filtered to the paths that start with `local.path`. The Play button is active when `local.path` is a full legal turn. The DAM button lights up on this player's turn when `server.game.pendingDam.against` is the other seat.
 
-Whenever the landing page shows, the client asks `GET /api/me`, and a signed-in player goes to `/lobby`. This holds for in-app navigation too, not only the first load. The one exception is a first load with `signin_error`, which stays to show the message. A signed-in player on an invite link also goes to `/lobby`, which opens the link. **‹ Leave** on the match screen goes to the lobby and does not send `room:leave`. The seat goes away and the reconnect window runs, and the lobby offers the way back.
+Whenever the landing page shows, the client asks `GET /api/me`, and a signed-in player goes to `/lobby`. This holds for in-app navigation too, not only the first load. The one exception is a first load with `signin_error`, which stays to show the message. A signed-in player on an invite link also goes to `/lobby`, which opens the link. **Leave match** in the match screen's menu goes to the lobby and does not send `room:leave`. The seat goes away and the reconnect window runs, and the lobby offers the way back.
 
 The room socket (`net/room-socket.ts`) checks `seq` before anything reaches the store: a message applies only when its `seq` is the last plus one. Any other `seq`, or a frame that fails to decode, sends `room:sync`, and the socket ignores messages until the snapshot comes. The turn itself is applied on the client with the same engine function the Room ran.
 
