@@ -1,6 +1,6 @@
 import { board } from "@damdaman/engine"
 import type { PointId, Seat } from "@damdaman/engine"
-import { createCanvas2DRenderer } from "@damdaman/renderer"
+import { createRenderer } from "@damdaman/renderer"
 import type { AnimStep as RenderStep, Renderer, StoneInstance } from "@damdaman/renderer"
 import { useAtomValue } from "@effect/atom-react"
 import { useEffect, useRef, useState } from "react"
@@ -52,7 +52,7 @@ export const BoardView = ({
 		if (!target) {
 			return
 		}
-		const created = createCanvas2DRenderer()
+		const created = createRenderer()
 		let live = true
 		const start = async () => {
 			try {

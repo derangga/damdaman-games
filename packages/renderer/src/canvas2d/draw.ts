@@ -1,7 +1,8 @@
 import type { Layout } from "../shared/layout"
 import { toScreen } from "../shared/layout"
 import type { BoardData, PointId, Seat, StoneInstance } from "../renderer"
-import { stoneLook } from "../shared/look"
+import { LOOK, STONE_R, SUN, stoneLook } from "../shared/look"
+import type { Fx } from "../shared/look"
 
 type Ctx = CanvasRenderingContext2D
 
@@ -11,10 +12,8 @@ const FRAME_EDGE = "#C9861F"
 const TRIANGLE = "#FFD27A"
 const LINE = "#E39A2C"
 const DOT = "#B8700E"
-const SUN = "#FFD60A"
 const INK = "#14110B"
 const NAVY = "#1D3E8A"
-const STONE_R = 0.34 // of a grid step
 // A crown on a stone of radius 1, centred on the stone.
 const CROWN: ReadonlyArray<readonly [number, number]> = [
 	[-0.55, 0.19],
@@ -140,11 +139,6 @@ export const drawPath = (c: Ctx, l: Layout, path: ReadonlyArray<PointId>) => {
 	})
 }
 
-const LOOK = {
-	you: { shadow: "#B9C6DC", crown: SUN, crownEdge: "#B38F00" },
-	opponent: { shadow: "#9E2414", crown: "#FFFFFF", crownEdge: "#9E2414" },
-}
-
 const drawCrown = (c: Ctx, x: number, y: number, r: number, look: typeof LOOK.you) => {
 	c.beginPath()
 	CROWN.forEach(([dx, dy], i) =>
@@ -157,16 +151,6 @@ const drawCrown = (c: Ctx, x: number, y: number, r: number, look: typeof LOOK.yo
 	c.lineJoin = "round"
 	c.fill()
 	c.stroke()
-}
-
-/** How one stone differs from resting on its point. */
-export type Fx = {
-	alpha?: number
-	scale?: number
-	/** CSS pixels the stone floats above its shadow. */
-	rise?: number
-	/** The turn-yellow ring of a selected stone, 0..1. */
-	ring?: number
 }
 
 /** You are white with a navy ring and dot, the opponent is solid red, so the sides differ in shape too. */

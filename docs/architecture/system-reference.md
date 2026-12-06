@@ -406,11 +406,15 @@ interface Renderer {
 }
 ```
 
-| Backend                                        | Phase |
-| ---------------------------------------------- | ----- |
-| Canvas 2D                                      | 1     |
-| WebGL2                                         | 6     |
-| WebGPU, in a Web Worker with `OffscreenCanvas` | 7     |
+| Backend                                        | Phase | Made by                    |
+| ---------------------------------------------- | ----- | -------------------------- |
+| Canvas 2D                                      | 1     | `createCanvas2DRenderer()` |
+| WebGL2                                         | 6     | `createWebGL2Renderer()`   |
+| WebGPU, in a Web Worker with `OffscreenCanvas` | 7     |                            |
+
+`createRenderer()` is what the client calls. In `init` it tries a WebGL2 context on a throwaway canvas, because a canvas keeps the first context type it gets. It uses the WebGL2 backend when that works and Canvas 2D when it does not, and every other method goes to the backend it chose. Call `init` first, because the other methods do nothing before it.
+
+The WebGL2 backend draws the same picture from a camera that looks straight down on the board. World units are CSS pixels, so every point lands on the pixel the 2D layout gives it, and only the stones show the perspective. The board and its path are drawn by the Canvas 2D code and uploaded as one texture under the stones. The hints go on a second texture drawn over the stones, and are hidden while a step plays, as in Canvas 2D. The stones are one instanced draw of a lathe mesh, and their shadows and the lift ring are one more instanced draw. The stone colours and crowns come from the Canvas 2D `drawStone`, painted once into a small texture. It uses the same timeline as Canvas 2D, draws only while something moves, and `pick` casts a ray through the tap and takes the nearest point to where it meets the board, within half a step. When the context is lost it stops drawing and resolves any pending `animate`, and it rebuilds every GL object and redraws when the context comes back.
 
 ### Room socket
 
