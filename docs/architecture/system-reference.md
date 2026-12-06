@@ -119,7 +119,7 @@ Domain errors are expected. The user sees a message.
 | `Busy`           | User object              | `userId`                                                                                                                          |
 | `NotSignedIn`    | Worker                   |                                                                                                                                   |
 | `BadOrigin`      | Worker                   | `origin`                                                                                                                          |
-| `OAuthFailed`    | Worker                   | `step`: `state_mismatch`, `token_exchange`, `profile`, `email_not_verified`                                                       |
+| `OAuthFailed`    | Worker                   | `step`: `state_mismatch`, `token_exchange`, `profile`, `email_not_verified`, `denied`                                             |
 | `ParseError`     | Any boundary             | The Schema issue                                                                                                                  |
 
 Platform errors are usually short-lived:
@@ -132,6 +132,8 @@ Platform errors are usually short-lived:
 | `ProviderUnavailable` | Google or GitHub                                                                                              |
 
 [Error policy](system-design.md#error-policy) gives the action for each error.
+
+The sign-in callback answers a failure with a redirect to `/?signin_error=<value>`. The value is one of `state_mismatch`, `token_exchange`, `profile`, `email_not_verified`, `denied` (the `OAuthFailed` steps) or `provider_unavailable`. `SignInError` in `apps/worker/src/domain/oauth.ts` lists them, and the web client reads that list.
 
 ## Engine
 
@@ -275,20 +277,20 @@ Each object sets its one alarm to its earliest deadline.
 
 Outside data is decoded with `Schema` where it enters. Inside the system, the types are trusted.
 
-| Where data enters                     | Schema                                                    | When decoding fails                                                                                                                       |
-| ------------------------------------- | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| WebSocket message from a client       | `ClientMsg`                                               | The sender gets `error` with `tag: "ParseError"` (`game:rejected` cannot carry one). Close with 1008 after 10 bad messages in one minute. |
-| OAuth callback query and state cookie | `CallbackQuery`, `StateCookie`                            | Back to the landing page with an error                                                                                                    |
-| Provider token and profile responses  | `GoogleToken`, `GoogleUser`, `GitHubUser`, `GitHubEmails` | `OAuthFailed` with step `profile`                                                                                                         |
-| HTTP query parameters                 | `RoomId`, `HistoryCursor`                                 | 400                                                                                                                                       |
-| Dev sign-in body (local only)         | `DevSignInBody`                                           | 400                                                                                                                                       |
-| Dev match body (local only)           | `DevMatchBody`                                            | 400                                                                                                                                       |
-| Session cookie on a request           | `SessionToken`                                            | `NotSignedIn`, 401                                                                                                                        |
-| D1 rows                               | One row schema for each query                             | Die                                                                                                                                       |
-| Durable Object storage JSON           | `GameState`, `MatchSetup`                                 | Die                                                                                                                                       |
-| Server message on the client          | `ServerMsg`                                               | Log it, then send `room:sync`                                                                                                             |
-| Dev match response on the client      | `{ roomId: RoomId }`                                      | The dev panel shows that the match could not start                                                                                        |
-| `localStorage` settings on the client | `Settings`                                                | Use the default settings                                                                                                                  |
+| Where data enters                     | Schema                                                      | When decoding fails                                                                                                                       |
+| ------------------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| WebSocket message from a client       | `ClientMsg`                                                 | The sender gets `error` with `tag: "ParseError"` (`game:rejected` cannot carry one). Close with 1008 after 10 bad messages in one minute. |
+| OAuth callback query and state cookie | `CallbackQuery`, `StateCookie`                              | `OAuthFailed` with step `state_mismatch`, back on the landing page. A query with `error` is step `denied`.                                |
+| Provider token and profile responses  | `TokenResponse`, `GoogleUser`, `GitHubUser`, `GitHubEmails` | `OAuthFailed` with step `profile`                                                                                                         |
+| HTTP query parameters                 | `RoomId`, `HistoryCursor`                                   | 400                                                                                                                                       |
+| Dev sign-in body (local only)         | `DevSignInBody`                                             | 400                                                                                                                                       |
+| Dev match body (local only)           | `DevMatchBody`                                              | 400                                                                                                                                       |
+| Session cookie on a request           | `SessionToken`                                              | `NotSignedIn`, 401                                                                                                                        |
+| D1 rows                               | One row schema for each query                               | Die                                                                                                                                       |
+| Durable Object storage JSON           | `GameState`, `MatchSetup`                                   | Die                                                                                                                                       |
+| Server message on the client          | `ServerMsg`                                                 | Log it, then send `room:sync`                                                                                                             |
+| Dev match response on the client      | `{ roomId: RoomId }`                                        | The dev panel shows that the match could not start                                                                                        |
+| `localStorage` settings on the client | `Settings`                                                  | Use the default settings                                                                                                                  |
 
 Calls between objects are not decoded again. Both sides ship in the same deployment, and TypeScript checks the call.
 

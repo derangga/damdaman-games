@@ -15,7 +15,7 @@ const ProfileRow = Schema.Struct({
 })
 
 // D1 rows are our own data, so a row that does not decode is a bug: die.
-const firstRow = <S extends Schema.Constraint>(schema: S, rows: ReadonlyArray<unknown>) =>
+export const firstRow = <S extends Schema.Constraint>(schema: S, rows: ReadonlyArray<unknown>) =>
 	rows.length === 0
 		? Effect.succeed(undefined)
 		: Schema.decodeUnknownEffect(schema)(rows[0]).pipe(Effect.orDie)
@@ -42,6 +42,20 @@ export const createUserWithSession = Effect.fn("auth.createUserWithSession")(fun
 		},
 	])
 	return { userId, token }
+})
+
+/** A session for a user who signed in with a provider. Returns the token for the cookie; D1 keeps only its hash. */
+export const createSession = Effect.fn("auth.createSession")(function* (userId: UserId) {
+	const db = yield* Db
+	const token = yield* newSessionToken
+	const now = yield* Clock.currentTimeMillis
+	yield* db.batch([
+		{
+			sql: "INSERT INTO sessions (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)",
+			params: [yield* hashToken(token), userId, now + SESSION_MS, now],
+		},
+	])
+	return token
 })
 
 /** "Find a session": the user, if the token's hash is stored and has not expired. */

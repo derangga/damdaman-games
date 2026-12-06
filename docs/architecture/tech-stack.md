@@ -69,10 +69,11 @@ damdaman-games/
 │       ├── migrations/       D1 migrations: 0001_init.sql and later
 │       ├── src/
 │       │   ├── index.ts      Worker entry: routes to auth, api and sockets
-│       │   ├── http/         routes.ts, auth.ts, dev-match.ts, history.ts, socket.ts, respond.ts
+│       │   ├── http/         routes.ts, auth.ts, oauth.ts, dev-match.ts, history.ts, socket.ts, respond.ts
 │       │   ├── objects/      user.ts, matchmaker.ts, room.ts
-│       │   ├── services/     db.ts and db-d1.ts (Db), profiles.ts (Profiles), room-storage.ts (RoomStorage), sockets.ts and sockets-do.ts (Sockets), room-ns.ts (RoomNs), History, Alarm, OAuthConfig
-│       │   └── domain/       auth.ts, engine.ts (the Effect wrapper around the engine), ids.ts, room.ts, view.ts
+│       │   ├── oauth/        one module per provider: github.ts, google.ts
+│       │   ├── services/     db.ts and db-d1.ts (Db), profiles.ts (Profiles), room-storage.ts (RoomStorage), sockets.ts and sockets-do.ts (Sockets), room-ns.ts (RoomNs), History, Alarm
+│       │   └── domain/       auth.ts, oauth.ts (the provider-generic flow and OAuthConfig), engine.ts (the Effect wrapper around the engine), ids.ts, room.ts, view.ts
 │       └── test/             service fakes (db-sqlite.ts, room-fakes.ts) and handler checks, run by bun test
 ├── packages/
 │   ├── engine/               the rules, pure functions

@@ -189,16 +189,22 @@ Failure handling:
 
 ```
 -> GET /auth/:provider/callback
-  -> decode the query { code, state }           E: ParseError -> escape, error page
-  -> compare state with the cookie              E: OAuthFailed state_mismatch -> escape, landing page
-  -> exchange the code for a token              R: HttpClient, OAuthConfig   E: ProviderUnavailable -> retry x2, then escape
-  -> fetch and decode the profile               R: HttpClient                E: ParseError -> escape as OAuthFailed profile
+  -> decode the query { code, state }           E: `error` param -> OAuthFailed denied; ParseError -> OAuthFailed state_mismatch
+  -> compare state and provider with the cookie                              E: OAuthFailed state_mismatch -> escape, landing page
+  -> exchange the code for a token              R: HttpClient, OAuthConfig   E: ProviderUnavailable (network, timeout after 10 s, 429, 5xx) -> retry x2, then escape
+                                                                             E: OAuthFailed token_exchange -> escape
+  -> fetch and decode the profile               R: HttpClient                E: ProviderUnavailable -> retry x2, then escape
+                                                                             E: ParseError -> escape as OAuthFailed profile
   -> require a verified email                                                E: OAuthFailed email_not_verified -> escape
   -> find or create the user by provider id     R: Db                        E: D1Failed -> retry x2, then escape 503
   -> create the session, store the token hash   R: Db, Random, Clock         E: D1Failed -> retry x2, then escape 503
 ```
 
-The user is found by provider and provider user id, never by email alone.
+Every escape to the landing page is a redirect to `/?signin_error=<step>` that also clears the state cookie. The step is one of the `OAuthFailed` steps, or `provider_unavailable`. The state cookie is `Lax`, not `Strict`, because the callback is a redirect from another site. It lives 10 minutes and is cleared when the sign-in ends in a redirect.
+
+The code is good once, so a D1 failure retries the last two steps and never the code exchange. Those two steps are safe to run again: a repeat finds the account the first run made.
+
+The user is found by provider and provider user id, never by email alone. If the provider id is new and the request carries a valid session cookie, the callback links that provider to the signed-in user, adding an `accounts` row and no `users` row. Otherwise it creates a user and an account in one batch. The provider's access token is used to read the profile and is never stored.
 
 ### Open a socket
 
@@ -531,7 +537,7 @@ The flows above each say how a step fails. This table collects the decisions in 
 | `OAuthFailed`                           | Worker      | Escape to the landing page with a plain message                                                                                                                                     |
 | `ProviderUnavailable`                   | Worker      | Retry twice with 200 ms between tries, then escape with "Try again"                                                                                                                 |
 | `RpcFailed`                             | Any object  | Retry twice with 100 ms between tries, then the escape that the flow names                                                                                                          |
-| `D1Failed` during a request             | Worker      | Retry once, then escape 503                                                                                                                                                         |
+| `D1Failed` during a request             | Worker      | Retry once, then escape 503. The sign-in callback retries twice.                                                                                                                    |
 | `D1Failed` in the history write         | Room        | Escape to the outbox. The alarm retries with a backoff of up to 1 hour.                                                                                                             |
 | `D1Failed` loading a profile            | Room        | Retry once, then close that socket with code 1011. The client reconnects and gets a snapshot.                                                                                       |
 | `StorageFailed`                         | Any object  | Die. The object may keep running. On a socket message, the Room closes the sender's socket with code 1011, as it does for any bug there. The client reconnects and gets a snapshot. |

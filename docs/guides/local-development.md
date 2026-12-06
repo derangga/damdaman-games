@@ -110,6 +110,8 @@ To test the real OAuth flow, create one OAuth app with each provider, only for l
 
 Put the client IDs and secrets in `.env`. Never use the production OAuth apps locally, because their callback URLs point to production.
 
+A provider with an empty or unset client ID or secret has no routes: `GET /auth/github/start` answers 404, and the Worker boots as before. The callback URL the Worker sends is the first `APP_ORIGIN` entry plus `/auth/<provider>/callback`. Vite proxies `/auth` to the Worker, so the browser sees the origin on port 5173. The Worker reads the values in its init, and Alchemy binds them as Worker secrets.
+
 ## Play a match with two players
 
 Each player needs their own session cookie, so use two separate browser sessions. The Matchmaker comes in Phase 4, so until then a dev match starts from the landing page's dev panel (`DEV_AUTH=true` and `bun run dev`):
@@ -132,7 +134,7 @@ To test a disconnect, close the match tab in one window and reopen the same addr
 | `DEV_AUTH`                                 | `true`                           | Turns on the dev sign-in route, under `alchemy dev` only                                                                             |
 | `APP_ORIGIN`                               | `http://localhost:5173`          | The Origin the Worker accepts for sockets, and the base for OAuth callback URLs                                                      |
 | `SESSION_COOKIE_SECURE`                    | `false`                          | Local cookies are `session`, without the `__Host-` prefix and the `Secure` flag. Deployed stages use `__Host-session` with `Secure`. |
-| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | From your local GitHub OAuth app | Real GitHub sign-in                                                                                                                  |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | From your local GitHub OAuth app | Real GitHub sign-in. Empty means no GitHub routes.                                                                                   |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | From your local Google OAuth app | Real Google sign-in                                                                                                                  |
 | `TURN_SECONDS`                             | `30`                             | Turn length, a whole number above 0. Set it lower to test timeouts faster.                                                           |
 | `RECONNECT_SECONDS`                        | `60`                             | Reconnect window, a whole number above 0                                                                                             |

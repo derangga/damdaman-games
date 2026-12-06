@@ -2,11 +2,13 @@ import * as Cloudflare from "@alchemy.run/cloudflare"
 import type { D1Database } from "@cloudflare/workers-types"
 import * as Effect from "effect/Effect"
 import { Digest, SecureRandom } from "effect/crypto"
+import * as FetchHttpClient from "effect/http/FetchHttpClient"
 import * as HttpRouter from "effect/http/HttpRouter"
 import * as Layer from "effect/Layer"
-import { AppConfig } from "./config.ts"
+import { AppConfig, OAuthEnv, oauthClients } from "./config.ts"
 import { Database } from "./database.ts"
-import { layerRoutes } from "./http/routes.ts"
+import { OAuthConfig } from "./domain/oauth.ts"
+import { layerOAuthRoutes, layerRoutes } from "./http/routes.ts"
 import RoomLive, { Room } from "./objects/room.ts"
 import { layerD1 } from "./services/db-d1.ts"
 import { RoomNs, RpcFailed } from "./services/room-ns.ts"
@@ -40,13 +42,19 @@ export default class Worker extends Cloudflare.Worker<Worker>()(
 		const config = yield* AppConfig
 		const d1 = yield* Cloudflare.D1.QueryDatabase(yield* Database)
 		const rooms = yield* Room
-		const routes = layerRoutes(config).pipe(
+		const oauth = oauthClients(config.appOrigin, yield* OAuthEnv)
+		const routes = Layer.mergeAll(
+			layerRoutes(config),
+			layerOAuthRoutes({ sessionCookieSecure: config.sessionCookieSecure, oauth }),
+		).pipe(
 			HttpRouter.provideRequest(
 				Layer.mergeAll(
 					// `raw` only reads the Worker env. Its RuntimeContext requirement is a type artifact, so the cast is safe.
 					// oxlint-disable-next-line typescript/no-unsafe-type-assertion
 					layerD1(d1.raw as Effect.Effect<D1Database>),
 					Layer.succeed(RoomNs, roomNs(rooms)),
+					Layer.succeed(OAuthConfig, oauth),
+					FetchHttpClient.layer,
 					SecureRandom.layerWebCrypto,
 					Digest.layerWebCrypto,
 				),

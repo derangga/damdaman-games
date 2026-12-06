@@ -1,8 +1,11 @@
 import * as HttpRouter from "effect/http/HttpRouter"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import * as Layer from "effect/Layer"
+import type { OAuthClients } from "../domain/oauth.ts"
+import { github } from "../oauth/github.ts"
 import { devSignIn, me, sessionCookie } from "./auth.ts"
 import { devMatch } from "./dev-match.ts"
+import { callback, start } from "./oauth.ts"
 import { roomSocket } from "./socket.ts"
 
 /**
@@ -27,5 +30,31 @@ export const layerRoutes = (options: {
 					HttpRouter.add("POST", "/api/dev/match", devMatch(cookie)()),
 				]
 			: []),
+	)
+}
+
+/** One line for each provider: Google adds `google` here and a module in `src/oauth`. */
+const providers = [github]
+
+/**
+ * The sign-in routes, for each provider that has an OAuth app. A provider without one has no routes and gets 404,
+ * so a Worker with empty `GITHUB_CLIENT_ID` still boots. Apart from `layerRoutes` because these need `HttpClient` and
+ * `OAuthConfig` from the request layer.
+ */
+export const layerOAuthRoutes = (options: {
+	sessionCookieSecure: boolean
+	oauth: OAuthClients
+}) => {
+	const cookie = sessionCookie(options.sessionCookieSecure)
+	return Layer.mergeAll(
+		Layer.empty,
+		...providers.flatMap((provider) =>
+			options.oauth[provider.name] === undefined
+				? []
+				: [
+						HttpRouter.add("GET", `/auth/${provider.name}/start`, start(provider, cookie)()),
+						HttpRouter.add("GET", `/auth/${provider.name}/callback`, callback(provider, cookie)()),
+					],
+		),
 	)
 }
