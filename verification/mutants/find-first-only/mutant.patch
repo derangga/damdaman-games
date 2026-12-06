@@ -1,0 +1,17 @@
+--- a/model.bend
++++ b/model.bend
+@@ -566,12 +566,13 @@
+     case Turn{seat, path}:
+       whySeat(U32.is_ne(seat, turnOfState(s)), ls, s, path)
+ 
++# mutant: only the first candidate is ever compared with the turn
+ def findCand(cs: List<&2, Cand>, +t: Turn) -> Maybe<&2, Cand>:
+   match cs:
+     case Nil{}:
+       None{}
+     case Con{+c, rest}:
+-      Bool.pick(Maybe<&2, Cand>, eqTurn(t, turnOf(c)), Some{c}, findCand(rest, t))
++      Bool.pick(Maybe<&2, Cand>, eqTurn(t, turnOf(c)), Some{c}, None{})
+ 
+ def applyFound(+ls: List<&2, List<&2, U32>>, +s: State, +t: Turn, m: Maybe<&2, Cand>) -> Applied:
+   match m:

@@ -10,6 +10,7 @@ A Bend 2 model of the rules, next to the TypeScript engine in `packages/engine`,
 | `LEMMAS.bend`    | Lemmas the proofs use, each a law with its own proof: counts, `removeAll`, `relocate`, the search, equality of points                      |
 | `PROOF.bend`     | A proof for each law. `bend PROOF.bend` is the gate.                                                                                       |
 | `conformance.ts` | Runs the TypeScript engine and the compiled model side by side, and asserts laws 3, 5 and 6 on the engine                                  |
+| `mutants/`       | One-bug patches of the model, and `run.sh`, which shows the gate still rejects each one and scans for shortcuts                            |
 | `model.d.ts`     | Types for the compiled model, so `tsc` passes before it is built                                                                           |
 | `moves.bend`     | The spike model of single steps. Superseded by `model.bend`, kept for `spike/bench.ts`.                                                    |
 | `spike/bench.ts` | Calls the compiled spike model from TypeScript and times `legalSteps`                                                                      |
@@ -22,11 +23,14 @@ bend verification/PROOF.bend             # only the proofs: prints ALL PROOFS CH
 bend verification/PROOF.bend --verdict   # the same, rechecked by the small proven kernel (what verify runs)
 ```
 
-`bun run verify` runs three steps and stops at the first one that fails:
+`bun run verify` runs four steps and stops at the first one that fails:
 
 1. `bend verification/PROOF.bend --verdict` checks every law about the model.
 2. `bend verification/model.bend -o verification/build/model.mjs` compiles the model to JavaScript. `build/` is git-ignored, so a clean checkout builds it.
 3. `bun verification/conformance.ts` plays the engine and the model side by side. It is not a `*.test.ts` file, so `bun test` does not run it.
+4. `sh verification/mutants/run.sh` applies each mutant patch to a temp copy and checks that the gate fails at the `Location:` in its `EXPECT`. It also checks that no proof file uses `@unsafe`, a hole or a foreign import, and that `LAWS.bend` and `PROOF.bend` have the same number of laws and proofs.
+
+The [verify-engine-rules skill](../.claude/skills/verify-engine-rules/SKILL.md) has the coverage record, the sync commit and the triage of failures.
 
 ## What each law rests on
 

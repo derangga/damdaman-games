@@ -1,0 +1,11 @@
+--- a/board.bend
++++ b/board.bend
+@@ -20,7 +20,7 @@
+     # the middle column runs through both triangles
+     [2, 12, 22, 32, 42, 52, 62, 72, 82],
+     # triangle cross bars
+-    [11, 12, 13],
++    [11, 12, 14],
+     [0, 2, 4],
+     [71, 72, 73],
+     [80, 82, 84],

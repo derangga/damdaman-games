@@ -1,0 +1,26 @@
+--- a/model.bend
++++ b/model.bend
+@@ -598,6 +598,14 @@
+       True{}
+     case Con{p, rest}:
+       Bool.and(U32.is_eq(occ(stones, p, 0), (against + 1 : U32)), allOpp(rest, stones, against))
++
++# mutant: the claimed stones change sides instead of leaving the board
++def flipAll(+ps: List<&2, U32>, stones: List<&2, Stone>) -> List<&2, Stone>:
++  match stones:
++    case Nil{}:
++      Nil{}
++    case Con{Stone{+at, +owner, +k}, rest}:
++      Stone{at, Bool.pick(U32, B.has(ps, at, False{}), other(owner), owner), k} <> flipAll(ps, rest)
+ 
+ def claimOk(ok: Bool, +s: State, +ps: List<&2, U32>) -> DamRes:
+   match ok:
+@@ -606,7 +614,7 @@
+     case True{}:
+       match s:
+         case State{r, turn, stones, dam}:
+-          DamOk{State{r, turn, removeAll(ps, stones), None{}}}
++          DamOk{State{r, turn, flipAll(ps, stones), None{}}}
+ 
+ def claimCount(bad: Bool, +s: State, +ps: List<&2, U32>, +against: U32) -> DamRes:
+   match bad:

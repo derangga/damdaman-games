@@ -1,0 +1,18 @@
+--- a/model.bend
++++ b/model.bend
+@@ -156,13 +156,13 @@
+     case Con{+s, rest}:
+       keepStone(B.has(ps, stoneAt(s), False{}), s, removeAll(ps, rest))
+ 
+-# the stone on src moves to dst, and is a king when `king`
++# mutant: the stone appears on dst but also stays on src
+ def relocate(stones: List<&2, Stone>, +src: U32, +dst: U32, +king: Bool) -> List<&2, Stone>:
+   match stones:
+     case Nil{}:
+       Nil{}
+     case Con{Stone{+at, +owner, +k}, rest}:
+-      Bool.pick(Stone, U32.is_eq(at, src), Stone{dst, owner, king}, Stone{at, owner, k}) <> relocate(rest, src, dst, king)
++      List.append(&2, Stone, Bool.pick(List<&2, Stone>, U32.is_eq(at, src), [Stone{dst, owner, king}, Stone{at, owner, k}], [Stone{at, owner, k}]), relocate(rest, src, dst, king))
+ 
+ # ---- steps ----
+ 
