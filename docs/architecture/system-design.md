@@ -402,7 +402,7 @@ sequenceDiagram
   UB-->>B: match:found
 ```
 
-If B is signed out when the link opens, B lands on the landing page and signs in. Before the client sends a signed-out player to `/auth/:provider/start`, it saves the `/i/...` path in `sessionStorage`. After sign-in lands on `/lobby`, the client reads the path and clears it. It navigates there only if the path is a same-origin path that matches `/i/<UserId>/<InviteId>`, so the saved value can never become an open redirect. The OAuth flow does not change. The `POST` happens only after B is signed in, so the Worker never sees an unsigned open.
+If B is signed out when the link opens, B lands on the landing page and signs in. The landing page saves the `/i/...` path in `sessionStorage` when it opens, before the player signs in by OAuth or by the dev sign-in. After sign-in lands on `/lobby`, the client reads the path and clears it. It navigates there only if the path is a same-origin path that matches `/i/<UserId>/<InviteId>`, so the saved value can never become an open redirect. The OAuth flow does not change. The `POST` happens only after B is signed in, so the Worker never sees an unsigned open.
 
 Failure handling:
 

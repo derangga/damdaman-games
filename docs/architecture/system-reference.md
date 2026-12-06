@@ -396,6 +396,21 @@ interface Renderer {
 
 A turn by the seat that did not offer a draw drops the offer, as the Room does. Presence, rematch and lobby messages are ignored until the phases that send them. The socket also tells the store its connection state: `live`, `reconnecting`, or `closed` for good (4001 replaced, 4003 no seat, or the 60 s window passed). The retry schedule and the 60 s window reset on a socket's first snapshot, not when it opens: the Room may accept a socket and close it with 1011. A tab that becomes visible sends `room:sync` on an open socket and reconnects at once on a closed one.
 
+### Lobby socket
+
+`net/lobby-socket.ts` is the lobby store's `LobbySource` over `/ws/lobby`. It decodes each frame with `ServerMsg`, passes it on, and sends `ClientMsg`. `lobby/store.ts` folds the frames into `lobbyAtom`, and `useLobby()` opens one socket for the whole app, however often it renders.
+
+| Message           | The client                                                                                                                              |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `lobby:status`    | Replaces `status`, `invitesIn` and `inviteOut`. The server sends it after every change, so it settles anything below.                   |
+| `invite:received` | Adds the invite, or replaces the one with the same `inviteId`. Plays the invite sound for a new one, unless sound is off.               |
+| `invite:closed`   | Drops the invite, clears `inviteOut` if it was that one, and sets a notice with the reason and whether the invite was the player's own. |
+| `match:found`     | Sets `matchFound`. The server sends it again on a reconnect while the player is in a match.                                             |
+| `error`           | Sets an error notice with `tag` and `message`.                                                                                          |
+| Room messages     | Ignored.                                                                                                                                |
+
+The socket reconnects after 0.5, 1, 2, then every 4 s, and never gives up: the lobby stays open while the app is open. The schedule resets on a socket's first frame. It stops for good on close code 1008, and when a socket that never opened is followed by a 401 from `/api/me` (a browser does not show the status of a refused upgrade). `useLobby()` opens the socket in an effect when the first lobby screen mounts, and leaves it open when the screen unmounts, so a match does not close it. A lobby screen that mounts after the socket stopped for good, or after `disconnectLobby()`, opens a new one. Sign-out calls `disconnectLobby()`, which closes the socket and clears the state. `openInvite` in `lobby/api.ts` calls `POST /api/invites/open` and maps its answers: 204 delivered, 404 with `InviteClosedBody` closed with its reason, 409 taken, 400 your own invite, 401 signed out. Anything else, a body that does not decode, or a network error is unavailable.
+
 ### Resources and cleanup
 
 | Resource              | Kind                                                                | Cleanup                                                                     |

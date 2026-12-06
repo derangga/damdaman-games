@@ -1,12 +1,16 @@
+import { useAtom } from "@effect/atom-react"
 import { useEffect, useRef, useState } from "react"
+import { mutedAtom } from "../audio/sound"
 import { logout } from "../auth/api"
+import { disconnectLobby } from "../lobby/store"
 import { Button } from "../ui/Button"
 import { useNavigate } from "./router"
 import "./settings.css"
 
-/** Placeholder except for sign out. The rest of the mockup comes with its own issue. */
+/** Placeholder except for the mute switch and sign out. The volume sliders and the rest of the mockup come with their own issues. */
 export const Settings = () => {
 	const navigate = useNavigate()
+	const [muted, setMuted] = useAtom(mutedAtom)
 	const [busy, setBusy] = useState(false)
 	const [failed, setFailed] = useState(false)
 
@@ -23,6 +27,8 @@ export const Settings = () => {
 		const ok = await logout()
 		setBusy(false)
 		if (ok) {
+			// Close the lobby socket, or it stays open on the old session.
+			disconnectLobby()
 			// Replace, so Back does not return to a screen that needs a session.
 			navigate("landing", { replace: true })
 		} else {
@@ -33,6 +39,16 @@ export const Settings = () => {
 	return (
 		<>
 			<h1>Settings</h1>
+			<section className="settings-account">
+				<label className="settings-switch">
+					<input
+						type="checkbox"
+						checked={muted}
+						onChange={(event) => setMuted(event.target.checked)}
+					/>
+					Mute everything
+				</label>
+			</section>
 			<section className="settings-account">
 				<Button.Slate disabled={busy} onClick={() => void signOut()}>
 					Sign out

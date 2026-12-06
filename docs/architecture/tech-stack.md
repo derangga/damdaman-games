@@ -143,6 +143,8 @@ Each package exports TypeScript source through `exports` in its `package.json`. 
 | Services from [the system reference](system-reference.md#services) | `apps/worker/src/services`                     |
 | D1 tables                                                          | `apps/worker/migrations`                       |
 | Match store and hints                                              | `apps/web/src/match`                           |
+| Lobby store, invite links and the open-invite call                 | `apps/web/src/lobby`                           |
+| Lobby socket                                                       | `apps/web/src/net/lobby-socket.ts`             |
 | Renderer interface and backends                                    | `packages/renderer/src`                        |
 | Sounds                                                             | `apps/web/src/audio`, `apps/web/public/sounds` |
 | Design tokens                                                      | `apps/web/src/tokens.css`                      |

@@ -1,0 +1,148 @@
+.setup-header {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+}
+.setup-header h1 {
+	padding: 0;
+	font-size: var(--text-xl);
+	font-weight: 700;
+}
+.setup-group,
+.custom {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+.setup-group legend,
+.custom legend {
+	padding: 0;
+	margin-bottom: var(--space-2);
+	font-size: 15px;
+	font-weight: 600;
+	letter-spacing: 0.02em;
+	color: var(--color-text-muted);
+}
+.setup-modes {
+	display: flex;
+	gap: var(--space-3);
+}
+.setup-modes .choice {
+	flex: 1;
+}
+
+/* A radio drawn as a card: the input is visually hidden but stays focusable. */
+.choice {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	min-height: 60px;
+	box-sizing: border-box;
+	padding: 10px 14px;
+	border-radius: var(--radius-lg);
+	background: var(--color-sky-card);
+	cursor: pointer;
+	touch-action: manipulation;
+}
+.choice input {
+	position: absolute;
+	opacity: 0;
+	inset: 0;
+	margin: 0;
+	cursor: pointer;
+}
+.choice:has(input:focus-visible) {
+	outline: 3px solid var(--color-sun);
+	outline-offset: 3px;
+}
+.choice:has(input:checked) {
+	background: var(--color-paper);
+	color: var(--color-navy);
+}
+.choice-mark {
+	flex: none;
+	box-sizing: border-box;
+	width: 28px;
+	height: 28px;
+	border: 2px solid var(--color-line);
+	border-radius: 50%;
+}
+.choice:has(input:checked) .choice-mark {
+	border-color: var(--color-sun);
+	background: var(--color-sun) radial-gradient(circle, var(--color-on-sun) 0 4px, transparent 5px);
+}
+.choice-text {
+	display: flex;
+	flex-direction: column;
+}
+.choice-label {
+	font-size: var(--text-lg);
+	font-weight: 700;
+}
+.choice-line {
+	font-size: var(--text-sm);
+	opacity: 0.8;
+}
+@media (hover: hover) and (pointer: fine) {
+	.choice:not(:has(input:checked)):hover {
+		background: var(--color-sky-deep);
+	}
+}
+
+.custom {
+	padding: var(--space-3) var(--space-4);
+	border-radius: var(--radius-lg);
+	background: var(--color-sky-deep);
+}
+.option {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-3);
+	min-height: 44px;
+}
+.option input[type="checkbox"] {
+	order: -1;
+	width: 24px;
+	height: 24px;
+	accent-color: var(--color-sun);
+}
+.option:has(input[type="checkbox"]) {
+	justify-content: flex-start;
+}
+.option select,
+.option input[type="number"] {
+	min-height: 44px;
+	max-width: 55%;
+	padding: 0 var(--space-3);
+	border: 1px solid var(--color-line);
+	border-radius: var(--radius-sm);
+	background: var(--color-sky-card);
+	color: var(--color-text);
+	font: inherit;
+	font-size: var(--text-sm);
+}
+.option input[type="number"] {
+	width: 88px;
+}
+.option select:focus-visible,
+.option input:focus-visible {
+	outline: 3px solid var(--color-sun);
+	outline-offset: 2px;
+}
+
+.setup-actions {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	margin-top: var(--space-2);
+}
+.option-error {
+	margin: 0;
+	color: var(--color-sun);
+	font-size: var(--text-sm);
+}

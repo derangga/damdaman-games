@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react"
 import { signInMessage, signInProblemOf } from "../auth/signin"
+import { savePendingInvite } from "../lobby/link"
 import { Button } from "../ui/Button"
 import { DevSignIn } from "./DevSignIn"
 import "./landing.css"
@@ -22,6 +23,8 @@ export const Landing = () => {
 	// An alert already in the page is often not announced, so move focus to it.
 	const alert = useRef<HTMLParagraphElement>(null)
 	useEffect(() => {
+		// An invite link (`/i/...`) lands here. Keep it across sign-in, and the lobby opens it.
+		savePendingInvite(window.location.pathname)
 		alert.current?.focus()
 		const url = new URL(window.location.href)
 		if (url.searchParams.has("signin_error")) {

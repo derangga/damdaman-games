@@ -8,3 +8,15 @@
 .settings-account p {
 	margin: 0;
 }
+.settings-switch {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	min-height: 44px;
+	font-weight: 600;
+}
+.settings-switch input {
+	width: 24px;
+	height: 24px;
+	accent-color: var(--color-sun);
+}

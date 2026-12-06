@@ -116,7 +116,28 @@ The Worker limits the sign-in routes to 10 requests in 60 seconds for each clien
 
 ## Play a match with two players
 
-Each player needs their own session cookie, so use two separate browser sessions. To queue for a match, sign in as two players and send `queue:join` on both lobby sockets with the same mode and preset: both get `match:found` with the same room. To start a match by hand instead, use the dev panel on the lobby page (`DEV_AUTH=true` and `bun run dev`). A signed-in player who opens the landing page goes straight to the lobby, so the panel is not on the landing page:
+Each player needs their own session cookie, so use two separate browser sessions: a normal window and a private window, or two browser profiles. Sign in with the dev sign-in form, `alice` in one and `budi` in the other. A signed-in player who opens the landing page goes straight to the lobby.
+
+### Queue
+
+1. In both windows press Play in the lobby, pick the same stones and the same rules (Klasik, Wajib makan or Raja terbang), and press "Find a match". Custom rules cannot be queued.
+2. The first window shows "Looking for a player" with a "Leave the queue" button. The second window pairs with it at once.
+3. Both windows go to `/match?room=rm_...`: the Matchmaker puts them in the same room.
+
+Players who picked different stones or rules wait for each other and never pair.
+
+### Invite with a link
+
+1. In alice's window press Play, pick the rules (Custom shows every option), and press "Invite a friend". The lobby shows the invite with its link `http://localhost:5173/i/us_.../iv_...`, a Share button where the browser has one, Copy, and Cancel. An unopened link lasts 10 minutes.
+2. Copy the link and open it in budi's window. If budi is signed out, the landing page keeps the link, and the lobby opens it after sign-in.
+3. Alice's invite now shows "budi opened your invite", with 60 seconds to answer. Budi's lobby shows the invite with a countdown and Accept and Decline.
+4. Press Accept: both windows go to the match. Decline, Cancel, letting the time run out, or opening the link in a third window each show a plain message in the window it concerns.
+
+Opening your own link shows "This is your own invite link".
+
+### Without the lobby
+
+To start a match by hand, use the dev panel at the bottom of the lobby page (`DEV_AUTH=true` and `bun run dev`):
 
 1. Open `http://localhost:5173` in a normal window and sign in as `alice` with the dev sign-in form. The app goes to the lobby, and the panel shows alice's user id with a Copy button.
 2. Open the same address in a private window, or in a second browser profile, and sign in as `budi` the same way. Copy budi's user id from budi's lobby.
