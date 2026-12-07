@@ -6,6 +6,7 @@ import { Button } from "../ui/Button"
 import { LanguageSwitch } from "../ui/LanguageSwitch"
 import { MiniBoard } from "../ui/MiniBoard"
 import { DevSignIn } from "./DevSignIn"
+import { Link } from "./Link"
 import "./landing.css"
 
 const GoogleMark = () => (
@@ -86,6 +87,9 @@ export const Landing = () => {
 							{m.landing_github()}
 						</Button.PageLink>
 						{import.meta.env.DEV && <DevSignIn />}
+						<Link to="rules" className="landing-rules">
+							{m.rules_link()}
+						</Link>
 					</div>
 				</div>
 			</div>

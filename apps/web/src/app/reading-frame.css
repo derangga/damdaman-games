@@ -1,0 +1,54 @@
+/* A page that is read: wordmark, Back and the language toggle in a row, then one column of text. */
+.reading {
+	display: flex;
+	flex-direction: column;
+	min-height: 100dvh;
+}
+.reading-header,
+.reading-main {
+	box-sizing: border-box;
+	width: 100%;
+	max-width: 760px;
+	margin-inline: auto;
+}
+.reading-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-3);
+	padding: max(var(--space-3), env(safe-area-inset-top, 0px)) var(--space-4) var(--space-3);
+}
+.reading-back {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+	min-height: 44px;
+	padding: 0 var(--space-3) 0 var(--space-2);
+	border-radius: var(--radius-full);
+	background: var(--color-sky-card);
+	font-weight: 600;
+	text-decoration: none;
+}
+.reading-wordmark {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: var(--text-lg);
+	font-weight: 700;
+}
+.reading-main {
+	flex: 1;
+	padding: var(--space-3) var(--space-4) max(var(--space-6), env(safe-area-inset-bottom, 0px));
+}
+@media (min-width: 900px) {
+	.reading-header {
+		padding-inline: var(--space-7);
+	}
+	.reading-wordmark {
+		font-size: 26px;
+	}
+	.reading-main {
+		padding-inline: var(--space-7);
+	}
+}

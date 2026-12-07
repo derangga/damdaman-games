@@ -1,0 +1,121 @@
+/* The rules page: one column of text. Sections are plain headings, cards hold one preset or one option. */
+.rules {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-5);
+	line-height: 1.5;
+}
+.rules h1 {
+	padding: 0;
+	font-size: var(--text-3xl);
+	line-height: 1.1;
+}
+.rules h2 {
+	margin: 0 0 var(--space-2);
+	font-size: var(--text-2xl);
+}
+.rules h3 {
+	margin: 0;
+	font-size: var(--text-xl);
+}
+.rules h4 {
+	margin: var(--space-2) 0 0;
+	font-size: var(--text-md);
+	color: var(--color-text-muted);
+}
+.rules p {
+	margin: var(--space-2) 0 0;
+}
+.rules ul,
+.rules ol {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.rules-muted {
+	color: var(--color-text-muted);
+}
+
+.rules-steps {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-5);
+	margin-top: var(--space-4);
+	counter-reset: step;
+}
+.rules-steps > li {
+	position: relative;
+	padding-left: 44px;
+	counter-increment: step;
+}
+.rules-steps > li::before {
+	content: counter(step);
+	position: absolute;
+	top: 0;
+	left: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 32px;
+	height: 32px;
+	border-radius: 50%;
+	background: var(--color-sun);
+	color: var(--color-on-sun);
+	font-weight: 700;
+}
+
+.rules-figure {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	margin: var(--space-3) 0 0;
+	padding: var(--space-3);
+	border-radius: var(--radius-lg);
+	background: var(--color-sky-card);
+}
+.rules-boards {
+	display: flex;
+	justify-content: center;
+	gap: var(--space-4);
+}
+.rules-board {
+	height: 180px;
+}
+.rules-board-16 {
+	aspect-ratio: 255 / 455;
+	height: 240px;
+}
+.rules-board-10 {
+	aspect-ratio: 1;
+}
+.rules-figure figcaption {
+	color: var(--color-text-muted);
+	font-size: var(--text-sm);
+}
+
+.rules-card {
+	margin-top: var(--space-3);
+	padding: var(--space-3) var(--space-4);
+	border-radius: var(--radius-lg);
+	background: var(--color-sky-card);
+}
+.rules-card ul {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	margin-top: var(--space-2);
+}
+.rules-card li {
+	padding-left: var(--space-4);
+	position: relative;
+}
+.rules-card li::before {
+	content: "";
+	position: absolute;
+	top: 0.6em;
+	left: 0;
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--color-sun);
+}

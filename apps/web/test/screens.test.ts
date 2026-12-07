@@ -37,7 +37,9 @@ const { Lobby } = await import("../src/app/Lobby")
 const { MatchHeader } = await import("../src/app/MatchHeader")
 const { MatchMenu } = await import("../src/app/MatchMenu")
 const { OtherTab, Skeleton } = await import("../src/app/MatchScreen")
+const { ReadingFrame } = await import("../src/app/ReadingFrame")
 const { Result } = await import("../src/app/Result")
+const { RulesPage } = await import("../src/app/RulesPage")
 const { CustomOptions, Setup } = await import("../src/app/Setup")
 const { ActionBar } = await import("../src/match/ActionBar")
 const { BoardView } = await import("../src/match/BoardView")
@@ -199,6 +201,10 @@ const screens: ReadonlyArray<readonly [string, () => ReactNode]> = [
 	],
 	["Alert", () => createElement(Alert, { message: "x", onDismiss: noop })],
 	["Setup", () => createElement(Setup)],
+	[
+		"Rules page in the reading frame",
+		() => createElement(ReadingFrame, null, createElement(RulesPage)),
+	],
 	[
 		"Setup, custom options",
 		() =>

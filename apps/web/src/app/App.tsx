@@ -11,7 +11,9 @@ import { MatchScreen } from "./MatchScreen"
 import { useInviteNotifications } from "../pwa/notify"
 import { inviteAnnouncement, noticeMessage } from "./lobby-messages"
 import { landingRedirect } from "./redirect"
+import { ReadingFrame } from "./ReadingFrame"
 import { lastRoomAtom, useOpenMatch } from "./room"
+import { RulesPage } from "./RulesPage"
 import { routeAtom, screens, useNavigate, useRouteSync } from "./router"
 import type { Route } from "./router"
 import { Settings } from "./Settings"
@@ -121,6 +123,14 @@ export const App = () => {
 	}
 	if (route === "landing") {
 		return <Landing />
+	}
+	// Read, not played: no shell, and no lobby socket, so it works signed in or out.
+	if (route === "rules") {
+		return (
+			<ReadingFrame>
+				<RulesPage />
+			</ReadingFrame>
+		)
 	}
 	return (
 		<Shell route={route}>

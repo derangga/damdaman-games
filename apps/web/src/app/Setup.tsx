@@ -1,12 +1,12 @@
 import { customRules, presetRules } from "@damdaman/engine"
-import type { MatchSetup, Mode, PresetName } from "@damdaman/protocol"
-import { useAtomValue } from "@effect/atom-react"
-import { useState } from "react"
+import type { MatchSetup, Mode } from "@damdaman/protocol"
+import { useAtom, useAtomValue } from "@effect/atom-react"
 import type { ReactNode } from "react"
 import { playSound } from "../audio/engine"
 import { useLobby } from "../lobby/store"
 import { m } from "../paraglide/messages.js"
-import { PRESET_LABELS } from "../presets"
+import { PRESET_LABELS, PRESET_LINES, PRESET_ORDER } from "../presets"
+import { DAM_PENALTIES, KINGS, MODES, PROMOTIONS } from "../rule-choices"
 import { settingsAtom } from "../settings/settings"
 import { Button } from "../ui/Button"
 import { MiniBoard } from "../ui/MiniBoard"
@@ -14,11 +14,12 @@ import { acceptingAtom } from "./accepting"
 import { can, connectionMessage } from "./lobby-messages"
 import { Link } from "./Link"
 import { useNavigate } from "./router"
+import { setupAtom } from "./setup-choices"
+import type { Choice, SetupChoices } from "./setup-choices"
 import { SunButton } from "./SunButton"
 import "./lobby.css"
 import "./setup.css"
 
-type Choice = PresetName | "custom"
 type Rules = MatchSetup["rules"]
 
 /** The moves before a draw, or null while the field is not a whole number from 1 to 999. */
@@ -26,18 +27,6 @@ const drawOf = (text: string): number | null => {
 	const value = /^\d{1,3}$/.test(text.trim()) ? Number(text) : Number.NaN
 	return value >= 1 && value <= 999 ? value : null
 }
-
-/** A `line` is a message: call it. The names come from `PRESET_LABELS`. */
-const MODES: ReadonlyArray<{ mode: Mode; line: () => string }> = [
-	{ mode: 16, line: m.setup_mode_16_line },
-	{ mode: 10, line: m.setup_mode_10_line },
-]
-
-const PRESETS: ReadonlyArray<{ preset: PresetName; line: () => string }> = [
-	{ preset: "klasik", line: m.setup_preset_klasik_line },
-	{ preset: "wajib-makan", line: m.setup_preset_wajib_makan_line },
-	{ preset: "raja-terbang", line: m.setup_preset_raja_terbang_line },
-]
 
 const Icon = ({
 	children,
@@ -201,16 +190,17 @@ export const CustomOptions = ({
 			<select
 				value={rules.damPenalty}
 				onChange={(event) => {
-					const value = Number(event.target.value)
-					if (value === 0 || value === 1 || value === 2 || value === 3) {
-						onChange({ ...rules, damPenalty: value })
+					const picked = DAM_PENALTIES.find((c) => String(c.value) === event.target.value)
+					if (picked) {
+						onChange({ ...rules, damPenalty: picked.value })
 					}
 				}}
 			>
-				<option value={0}>{m.setup_dam_off()}</option>
-				<option value={1}>{m.stones_count({ count: 1 })}</option>
-				<option value={2}>{m.stones_count({ count: 2 })}</option>
-				<option value={3}>{m.stones_count({ count: 3 })}</option>
+				{DAM_PENALTIES.map((c) => (
+					<option key={c.value} value={c.value}>
+						{c.label()}
+					</option>
+				))}
 			</select>
 		</label>
 		<label className="option">
@@ -218,15 +208,17 @@ export const CustomOptions = ({
 			<select
 				value={rules.king}
 				onChange={(event) => {
-					const value = event.target.value
-					if (value === "oddSteps" || value === "flying" || value === "none") {
-						onChange({ ...rules, king: value })
+					const picked = KINGS.find((c) => c.value === event.target.value)
+					if (picked) {
+						onChange({ ...rules, king: picked.value })
 					}
 				}}
 			>
-				<option value="oddSteps">{m.setup_king_odd_steps()}</option>
-				<option value="flying">{m.setup_king_flying()}</option>
-				<option value="none">{m.setup_king_none()}</option>
+				{KINGS.map((c) => (
+					<option key={c.value} value={c.value}>
+						{c.label()}
+					</option>
+				))}
 			</select>
 		</label>
 		<label className="option">
@@ -235,14 +227,17 @@ export const CustomOptions = ({
 				value={mode === 10 ? "farRow" : rules.promotionTarget}
 				disabled={mode === 10}
 				onChange={(event) => {
-					const value = event.target.value
-					if (value === "apex" || value === "farRow") {
-						onChange({ ...rules, promotionTarget: value })
+					const picked = PROMOTIONS.find((c) => c.value === event.target.value)
+					if (picked) {
+						onChange({ ...rules, promotionTarget: picked.value })
 					}
 				}}
 			>
-				<option value="apex">{m.setup_promotion_apex()}</option>
-				<option value="farRow">{m.setup_promotion_far_row()}</option>
+				{PROMOTIONS.map((c) => (
+					<option key={c.value} value={c.value}>
+						{c.label()}
+					</option>
+				))}
 			</select>
 		</label>
 		<label className="option">
@@ -267,19 +262,18 @@ export const CustomOptions = ({
 export const Setup = () => {
 	const { state, actions } = useLobby()
 	const navigate = useNavigate()
-	const [mode, setMode] = useState<Mode>(16)
-	const [choice, setChoice] = useState<Choice>("klasik")
-	const [custom, setCustom] = useState<Rules>(() => presetRules("klasik", 16))
-	const [draw, setDraw] = useState(() => String(presetRules("klasik", 16).drawAfterQuietMoves))
+	const [{ mode, choice, custom, draw }, setChoices] = useAtom(setupAtom)
+	const change = (patch: Partial<SetupChoices>) =>
+		setChoices((previous) => ({ ...previous, ...patch }))
 
 	// Custom starts from the preset the player had picked.
 	const pick = (next: Choice) => {
 		if (next === "custom" && choice !== "custom") {
 			const start = presetRules(choice, mode)
-			setCustom(start)
-			setDraw(String(start.drawAfterQuietMoves))
+			change({ choice: next, custom: start, draw: String(start.drawAfterQuietMoves) })
+		} else {
+			change({ choice: next })
 		}
-		setChoice(next)
 	}
 
 	const accepting = useAtomValue(acceptingAtom) !== null
@@ -318,7 +312,7 @@ export const Setup = () => {
 								label={m.stones_count({ count: item.mode })}
 								line={item.line()}
 								checked={mode === item.mode}
-								onChange={() => setMode(item.mode)}
+								onChange={() => change({ mode: item.mode })}
 							/>
 						))}
 					</div>
@@ -327,14 +321,14 @@ export const Setup = () => {
 				<div className="setup-side">
 					<fieldset className="setup-group">
 						<legend>{m.setup_rules_legend()}</legend>
-						{PRESETS.map((item) => (
+						{PRESET_ORDER.map((preset) => (
 							<Radio
-								key={item.preset}
+								key={preset}
 								name="rules"
-								label={PRESET_LABELS[item.preset]()}
-								line={item.line()}
-								checked={choice === item.preset}
-								onChange={() => pick(item.preset)}
+								label={PRESET_LABELS[preset]()}
+								line={PRESET_LINES[preset]()}
+								checked={choice === preset}
+								onChange={() => pick(preset)}
 							/>
 						))}
 						<Radio
@@ -346,13 +340,17 @@ export const Setup = () => {
 						/>
 					</fieldset>
 
+					<Link to="rules" className="setup-rules-link">
+						{m.rules_link()}
+					</Link>
+
 					{choice === "custom" && (
 						<CustomOptions
 							mode={mode}
 							rules={custom}
 							draw={draw}
-							onChange={setCustom}
-							onDrawChange={setDraw}
+							onChange={(rules) => change({ custom: rules })}
+							onDrawChange={(text) => change({ draw: text })}
 						/>
 					)}
 

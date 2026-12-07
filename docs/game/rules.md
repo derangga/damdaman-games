@@ -6,14 +6,14 @@ Dam-daman follows the wikibooks rules (Katalog Permainan Tradisional Jawa Barat/
 
 ## How to play
 
-This is the short version shown in the game. It describes the default rules.
+This is the short version. The game shows it, with pictures and the presets and options, on the public page `/rules` in English and Bahasa Indonesia (`apps/web/src/app/RulesPage.tsx`). A match itself shows only a one-line hint at its start (`rulesHint`). The page and this version describe the default rules.
 
 1. Each player has 16 stones (or 10 in the small game). The middle row starts empty.
 2. Take turns, with 30 seconds for each turn. On your turn, move one stone one step along a line to an empty point. Stones move forward or sideways, never backward.
 3. To capture, jump over an opponent's stone next to you and land on the empty point right behind it, on the same line. The jumped stone leaves the board.
 4. If your stone can jump again after a capture, it must keep jumping in the same turn.
-5. If you could capture but did not, your opponent can call DAM. They then remove 3 of your stones and still take their own turn.
-6. A stone that reaches the tip of your opponent's triangle becomes a king. A king slides 1, 3 or 5 points in a straight line.
+5. If you could capture but did not, your opponent can call DAM. They then remove 3 of your stones (the default `damPenalty`) and still take their own turn.
+6. A stone that reaches the tip of your opponent's triangle becomes a king (on the 10-stone board, any point on the opponent's back row). A king slides an odd number of points in a straight line, over empty points.
 7. You win when your opponent has no stones left or cannot move.
 
 ## Board and setup
@@ -57,9 +57,9 @@ These rules use the default options. Each rule that an option changes names that
 ### DAM
 
 - A player misses a capture when they could have captured at the start of their turn but made a plain step instead. Stopping a multi-jump early also counts, when that is allowed.
-- After a missed capture, the next player may call DAM before they make their own move. They then remove up to 3 of the other player's stones, any they choose (`damPenalty`, 0 to 3, default 3). After that they still make their move.
+- After a missed capture, the next player may call DAM before they make their own move. They then remove exactly `damPenalty` of the other player's stones (0 to 3, default 3), any they choose. After that they still make their move.
 - Only the next player can call DAM, and only before they move. Once they move, the chance is gone. The game lights up the DAM button for the next player whenever DAM can be called.
-- If the player who missed has 3 stones or fewer, DAM removes them all, and that player loses.
+- If the player who missed has no more stones than `damPenalty`, DAM removes them all, and that player loses. The engine caps the count at the stones that player has left.
 - DAM is off when `damPenalty` is 0 or `mustCapture` is true.
 
 ### Kings (raja)
@@ -103,12 +103,12 @@ Three repeats of the same position always end in a draw. It is not an option. Th
 
 ## Presets
 
-The queue only pairs players who chose the same settings, so the lobby offers three named presets. Each works with 16 or 10 stones. Names are Indonesian, with an English line under each.
+The queue only pairs players who chose the same settings, so the lobby offers three named presets. Each works with 16 or 10 stones. Names are Indonesian in both languages, with a line under each that is translated. Setup and `/rules` read the same names and lines, and `/rules` lists each preset's changes from the engine (`presetRules`).
 
-| Preset       | Shown as                 | Changes from the defaults          | For                                |
-| ------------ | ------------------------ | ---------------------------------- | ---------------------------------- |
-| Klasik       | Classic, as on wikibooks | None                               | Most players. This is the default. |
-| Wajib makan  | You must capture         | `mustCapture` true, so no DAM      | Players who know checkers          |
-| Raja terbang | Flying kings             | `king` flying, `backwardMove` true | Faster, open games                 |
+| Preset       | Line under the name in Setup | Changes from the defaults          | For                                |
+| ------------ | ---------------------------- | ---------------------------------- | ---------------------------------- |
+| Klasik       | Classic rules, DAM is on     | None                               | Most players. This is the default. |
+| Wajib makan  | You must capture. No DAM.    | `mustCapture` true, so no DAM      | Players who know checkers          |
+| Raja terbang | Kings fly, stones step back  | `king` flying, `backwardMove` true | Faster, open games                 |
 
 "Wajib makan" is the name punyasurya/dam-daman uses for its forced-capture mode. In an invite, players can also change single options. The match then shows as Custom.

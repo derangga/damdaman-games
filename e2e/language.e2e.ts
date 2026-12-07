@@ -145,3 +145,40 @@ test("the lobby, setup, match, result and history screens read in Indonesian", a
 	await expect(page.locator(".history-outcome:visible").first()).toBeVisible()
 	await expectNoEnglish(page)
 })
+
+test("opening /rules cold, signed out, shows the page in English and then in Bahasa Indonesia", async ({
+	page,
+}) => {
+	await page.goto("/rules")
+	await expect(page).toHaveURL(/\/rules$/)
+	await expect(page.getByRole("heading", { name: "Rules", level: 1 })).toBeVisible()
+	await expect(page.getByRole("heading", { name: "How to play", level: 2 })).toBeVisible()
+	await expect(page.getByRole("heading", { name: "Rule sets", level: 2 })).toBeVisible()
+	await expect(page.getByRole("heading", { name: "Options for a match", level: 2 })).toBeVisible()
+	for (const preset of ["Klasik", "Wajib makan", "Raja terbang"]) {
+		await expect(page.getByRole("heading", { name: preset, level: 3 })).toBeVisible()
+	}
+	// A reading page: Back, the wordmark and the language toggle, and no tab bar.
+	await expect(page.getByRole("link", { name: "Back" })).toBeVisible()
+	await expect(page.getByRole("navigation")).toHaveCount(0)
+	// Every picture has a caption the screen reader reads, since the board is hidden from it.
+	await expect(page.getByText("A white stone steps one point forward")).toBeVisible()
+	await expect(page.locator(".rules-figure svg").first()).toHaveAttribute("aria-hidden", "true")
+
+	await page.getByRole("radio", { name: "Bahasa Indonesia" }).check()
+	await expect(page.locator("html")).toHaveAttribute("lang", "id")
+	await expect(page.getByRole("heading", { name: "Aturan", level: 1 })).toBeVisible()
+	await expect(page.getByRole("heading", { name: "Cara bermain", level: 2 })).toBeVisible()
+	await expect(page.getByRole("heading", { name: "Raja terbang", level: 3 })).toBeVisible()
+	await expect(page.getByRole("link", { name: "Kembali" })).toBeVisible()
+	await expectNoEnglish(page)
+})
+
+test("an Indonesian browser opens /rules cold in Bahasa Indonesia", async ({ browser }) => {
+	const context = await browser.newContext({ locale: "id-ID" })
+	const page = await context.newPage()
+	await page.goto("/rules")
+	await expect(page.getByRole("heading", { name: "Aturan", level: 1 })).toBeVisible()
+	await expectNoEnglish(page)
+	await context.close()
+})

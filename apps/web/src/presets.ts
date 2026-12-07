@@ -11,3 +11,17 @@ export const PRESET_LABELS: Record<MatchSetup["preset"], () => string> = {
 	"raja-terbang": () => "Raja terbang",
 	custom: m.preset_custom,
 }
+
+/** The line under a preset's name. Setup and the rules page both read it, so the two cannot say different things. */
+export const PRESET_LINES: Record<Exclude<MatchSetup["preset"], "custom">, () => string> = {
+	klasik: m.setup_preset_klasik_line,
+	"wajib-makan": m.setup_preset_wajib_makan_line,
+	"raja-terbang": m.setup_preset_raja_terbang_line,
+}
+
+/** The named presets in the order Setup and the rules page list them. */
+export const PRESET_ORDER: ReadonlyArray<Exclude<MatchSetup["preset"], "custom">> = [
+	"klasik",
+	"wajib-makan",
+	"raja-terbang",
+]

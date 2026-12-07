@@ -212,3 +212,10 @@
 		gap: var(--space-3);
 	}
 }
+.landing-rules {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 44px;
+	font-weight: 600;
+}

@@ -265,3 +265,11 @@
 		font-size: 21px;
 	}
 }
+
+.setup-rules-link {
+	display: inline-flex;
+	align-items: center;
+	align-self: flex-start;
+	min-height: 44px;
+	font-weight: 600;
+}

@@ -343,6 +343,22 @@
 	font-weight: 600;
 	color: var(--color-text-muted);
 }
+/* The About links, in a card of their own. */
+.settings-about {
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+	padding: 4px 14px;
+	list-style: none;
+	border-radius: var(--radius-xl);
+	background: var(--color-sky-card);
+}
+.settings-about a {
+	display: flex;
+	align-items: center;
+	min-height: 48px;
+	font-weight: 600;
+}
 .settings-account {
 	display: flex;
 	align-items: center;

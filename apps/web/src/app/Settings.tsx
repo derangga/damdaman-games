@@ -15,7 +15,9 @@ import { Button } from "../ui/Button"
 import { LanguageSwitch } from "../ui/LanguageSwitch"
 import { MiniBoard } from "../ui/MiniBoard"
 import { Avatar } from "./Avatar"
+import { Link } from "./Link"
 import { useNavigate } from "./router"
+import type { Route } from "./router"
 import "./settings.css"
 
 const STONE_STYLES: ReadonlyArray<{ style: StoneStyle; label: () => string }> = [
@@ -33,6 +35,11 @@ const THEME_LABELS: Record<BoardTheme, () => string> = {
 	sand: m.settings_theme_sand,
 	terrazzo: m.settings_theme_terrazzo,
 }
+
+/** The pages about the game, one link each. A new page adds one entry here. `label` is a message: call it. */
+export const ABOUT_LINKS: ReadonlyArray<{ to: Route; label: () => string }> = [
+	{ to: "rules", label: m.rules_link },
+]
 
 const PROVIDER_LABELS = { google: "Google", github: "GitHub" } as const
 
@@ -289,6 +296,18 @@ export const Settings = () => {
 						{m.language_label()}
 					</h2>
 					<LanguageSwitch />
+				</section>
+				<section className="settings-block" aria-labelledby="settings-about-heading">
+					<h2 id="settings-about-heading" className="settings-heading">
+						{m.settings_about()}
+					</h2>
+					<ul className="settings-about">
+						{ABOUT_LINKS.map(({ to, label }) => (
+							<li key={to}>
+								<Link to={to}>{label()}</Link>
+							</li>
+						))}
+					</ul>
 				</section>
 				<section className="settings-block" aria-labelledby="settings-account-heading">
 					<h2 id="settings-account-heading" className="settings-heading">
