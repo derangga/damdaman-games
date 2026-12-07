@@ -11,6 +11,7 @@
 		{ "path": "apps/web/test" },
 		{ "path": "apps/worker" },
 		{ "path": "apps/worker/test" },
+		{ "path": "e2e" },
 		{ "path": "tsconfig.alchemy.json" },
 		{ "path": "verification" }
 	]

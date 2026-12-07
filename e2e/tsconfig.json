@@ -1,0 +1,12 @@
+{
+	"extends": "../tsconfig.base.json",
+	"compilerOptions": {
+		"composite": true,
+		"outDir": "dist",
+		"rootDir": ".",
+		"lib": ["ES2022", "DOM"],
+		"types": ["bun"]
+	},
+	"include": ["*.ts"],
+	"references": [{ "path": "../packages/engine" }, { "path": "../packages/renderer" }]
+}

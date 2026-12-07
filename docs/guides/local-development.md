@@ -245,6 +245,12 @@ The icons in `apps/web/public/icons` come from `bun apps/web/scripts/make-icons.
 
 Run `bun run build:web` before `alchemy deploy`. A deploy with no `dist/client` ships a site with no files. `alchemy dev` only logs "Could not read assets directory" and works as before, because Vite serves the client there.
 
+## Run the end-to-end tests
+
+Stop `bun run dev` first. `bun run test:e2e` starts its own stack with a 10 second turn clock, and it fails when the dev ports are taken. Run it inside `nix develop`, which provides the browsers. The tests sign in their own players with new names, so they need no reset, but each run leaves its players and matches in the local D1.
+
+To use a stack that is already running, set `E2E_REUSE=true` and `TURN_SECONDS` to the value that stack uses (30 by default). Leftover waiting players on a long-running stack can pair with a test player, so a clean stack is the reliable way.
+
 ## Reset local data
 
 Alchemy keeps local D1 data and Durable Object storage under `.alchemy/local`. To start from an empty database:

@@ -6,3 +6,6 @@ node_modules/
 !.env.example
 dist/
 *.tsbuildinfo
+
+test-results/
+playwright-report/
