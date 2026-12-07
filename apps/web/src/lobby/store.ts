@@ -70,6 +70,8 @@ const msg = ClientMsg.cases
 export const connectLobby = (registry: AtomRegistry.AtomRegistry, source: LobbySource) => {
 	const update = (f: (state: LobbyState) => LobbyState) => registry.update(lobbyAtom, f)
 	const state = () => registry.get(lobbyAtom)
+	// The invite this tab asked to cancel. The server also closes an invite as `cancelled` when the room fails to start, and that one must still be told.
+	let cancelling: InviteId | null = null
 
 	const fold = (message: ServerMsg) =>
 		ServerMsg.matchOrElse(
@@ -98,7 +100,11 @@ export const connectLobby = (registry: AtomRegistry.AtomRegistry, source: LobbyS
 							...s,
 							invitesIn: s.invitesIn.filter((i) => i.inviteId !== inviteId),
 							inviteOut: mine ? null : s.inviteOut,
-							notice: { kind: "closed", inviteId, reason, mine },
+							// The player pressed Cancel here: the card going away says enough.
+							notice:
+								mine && reason === "cancelled" && inviteId === cancelling
+									? s.notice
+									: { kind: "closed", inviteId, reason, mine },
 						}
 					}),
 				"match:found": ({ roomId, opponent }) =>
@@ -120,7 +126,10 @@ export const connectLobby = (registry: AtomRegistry.AtomRegistry, source: LobbyS
 		joinQueue: (mode, preset) => source.send(msg["queue:join"].make({ mode, preset })),
 		leaveQueue: () => source.send(msg["queue:leave"].make({})),
 		sendInvite: (setup) => source.send(msg["invite:send"].make({ setup })),
-		cancelInvite: (inviteId) => source.send(msg["invite:cancel"].make({ inviteId })),
+		cancelInvite: (inviteId) => {
+			cancelling = inviteId
+			source.send(msg["invite:cancel"].make({ inviteId }))
+		},
 		acceptInvite: (inviteId) => source.send(msg["invite:accept"].make({ inviteId })),
 		declineInvite: (inviteId) => source.send(msg["invite:decline"].make({ inviteId })),
 		dismissNotice: () => update((s) => ({ ...s, notice: null })),

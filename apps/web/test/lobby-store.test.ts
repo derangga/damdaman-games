@@ -195,6 +195,26 @@ describe("lobby store fold", () => {
 		})
 	})
 
+	test("cancelling the player's own invite clears inviteOut and sets no notice", () => {
+		const { fake, lobby, state } = rig()
+		fake.receive(
+			server["lobby:status"].make({ status: "inviting", invitesIn: [], inviteOut: out("o") }),
+		)
+		lobby.actions.cancelInvite(inviteId("o"))
+		fake.receive(server["invite:closed"].make({ inviteId: inviteId("o"), reason: "cancelled" }))
+		expect(state().inviteOut).toBeNull()
+		expect(state().notice).toBeNull()
+	})
+
+	test("a cancel this tab did not ask for, such as a room that failed to start, is still a notice", () => {
+		const { fake, state } = rig()
+		fake.receive(
+			server["lobby:status"].make({ status: "inviting", invitesIn: [], inviteOut: out("o") }),
+		)
+		fake.receive(server["invite:closed"].make({ inviteId: inviteId("o"), reason: "cancelled" }))
+		expect(state().notice).toMatchObject({ kind: "closed", reason: "cancelled", mine: true })
+	})
+
 	test("invite:closed for another invite leaves inviteOut alone", () => {
 		const { fake, state } = rig()
 		fake.receive(
@@ -204,7 +224,7 @@ describe("lobby store fold", () => {
 		expect(state().inviteOut).toEqual(out("o"))
 	})
 
-	test("every close reason becomes a notice", () => {
+	test("every close reason of a received invite becomes a notice", () => {
 		const { fake, state } = rig()
 		for (const reason of [
 			"declined",
