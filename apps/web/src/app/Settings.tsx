@@ -21,6 +21,8 @@ const STONE_STYLES: ReadonlyArray<{ style: StoneStyle; label: string }> = [
 	{ style: "random", label: "Random" },
 ]
 
+const PROVIDER_LABELS = { google: "Google", github: "GitHub" } as const
+
 const Check = () => (
 	<svg
 		width="18"
@@ -221,7 +223,14 @@ export const Settings = () => {
 						{me && (
 							<>
 								<Avatar name={me.name} />
-								<span className="settings-account-name">{me.name}</span>
+								<span className="settings-account-who">
+									<span className="settings-account-name">{me.name}</span>
+									{me.provider && (
+										<span className="settings-account-provider">
+											Signed in with {PROVIDER_LABELS[me.provider]}
+										</span>
+									)}
+								</span>
 							</>
 						)}
 						<Button.Slate disabled={busy} onClick={() => void signOut()}>

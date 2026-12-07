@@ -254,8 +254,10 @@ describe("GET /auth/github/callback", () => {
 		const me = (await (await app.get("/api/me", sessionJar(response))).json()) as {
 			userId: string
 			name: string
+			provider: string
 		}
 		expect(me.name).toBe("The Octocat")
+		expect(me.provider).toBe("github")
 		expect(
 			(app.sqlite.query("SELECT user_id FROM accounts").get() as { user_id: string }).user_id,
 		).toBe(me.userId)

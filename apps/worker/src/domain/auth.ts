@@ -16,6 +16,7 @@ const ProfileRow = Schema.Struct({
 	display_name: Schema.String,
 	avatar_url: Schema.NullOr(Schema.String),
 })
+const ProviderRow = Schema.Struct({ provider: Schema.Literals(["google", "github"]) })
 
 // D1 rows are our own data, so a row that does not decode is a bug: die.
 export const firstRow = <S extends Schema.Constraint>(schema: S, rows: ReadonlyArray<unknown>) =>
@@ -125,4 +126,14 @@ export const loadProfile = Effect.fn("auth.loadProfile")(function* (userId: User
 		return yield* new NotSignedIn()
 	}
 	return { name: row.display_name, avatarUrl: row.avatar_url }
+})
+
+/** "Load a sign-in provider": for the account card only. A dev user has no account row, so null. With two linked providers the older one shows. */
+export const loadProvider = Effect.fn("auth.loadProvider")(function* (userId: UserId) {
+	const db = yield* Db
+	const rows = yield* db.query(
+		"SELECT provider FROM accounts WHERE user_id = ? ORDER BY created_at LIMIT 1",
+		[userId],
+	)
+	return (yield* firstRow(ProviderRow, rows))?.provider ?? null
 })

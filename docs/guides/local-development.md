@@ -95,7 +95,7 @@ Two ways to sign in work locally.
 
 ### Dev sign-in, for most work
 
-Set `DEV_AUTH=true` in `.env`. The landing page then shows a dev sign-in form, under the Google and GitHub buttons, that takes any display name. After it signs you in, the app goes to the lobby. The form calls `POST /auth/dev`, which creates a new user (with no account row) and a session the same way as a real sign-in, then sets the session cookie. `GET /api/me` returns the signed-in user's `userId`, `name` and `avatarUrl`, or 401. Signing in twice with one name makes two users.
+Set `DEV_AUTH=true` in `.env`. The landing page then shows a dev sign-in form, under the Google and GitHub buttons, that takes any display name. After it signs you in, the app goes to the lobby. The form calls `POST /auth/dev`, which creates a new user (with no account row) and a session the same way as a real sign-in, then sets the session cookie. `GET /api/me` returns the signed-in user's `userId`, `name`, `avatarUrl` and `provider` (`google`, `github`, or `null` for a dev user), or 401. Signing in twice with one name makes two users.
 
 `alchemy deploy` loads `.env` for every stage, so `DEV_AUTH` alone does not open the route. The Worker registers `/auth/dev` and `/api/dev/match` only when `DEV_AUTH` is `true` and the stack runs under `alchemy dev` (Alchemy's `ALCHEMY_DEV`). A deployed stage has no such route even with `DEV_AUTH=true` in `.env`. A test in `apps/worker/test` checks that the routes built for a deployed stage answer `POST /auth/dev` and `POST /api/dev/match` with 404. The form itself shows only under Vite's dev server (`import.meta.env.DEV`).
 

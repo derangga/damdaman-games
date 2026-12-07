@@ -66,7 +66,12 @@ const setup = (options: {
 
 // What a browser sends back: `name=value` of the Set-Cookie header.
 const profile = async (response: Response) =>
-	(await response.json()) as { userId: string; name: string; avatarUrl: string | null }
+	(await response.json()) as {
+		userId: string
+		name: string
+		avatarUrl: string | null
+		provider: string | null
+	}
 
 const jar = (response: Response) => response.headers.get("set-cookie")!.split(";")[0]!
 
@@ -81,8 +86,9 @@ describe("dev sign-in", () => {
 
 		const asAlice = await profile(await app.me(aliceJar))
 		const asBudi = await profile(await app.me(budiJar))
-		expect(asAlice).toMatchObject({ name: "alice", avatarUrl: null })
-		expect(asBudi).toMatchObject({ name: "budi", avatarUrl: null })
+		// A dev user has no account row, so no provider.
+		expect(asAlice).toMatchObject({ name: "alice", avatarUrl: null, provider: null })
+		expect(asBudi).toMatchObject({ name: "budi", avatarUrl: null, provider: null })
 		expect(asAlice.userId).not.toBe(asBudi.userId)
 		expect(Schema.is(UserId)(asAlice.userId)).toBe(true)
 	})

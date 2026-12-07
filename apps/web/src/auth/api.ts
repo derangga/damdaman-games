@@ -5,6 +5,8 @@ const Me = Schema.Struct({
 	userId: UserId,
 	name: Schema.String,
 	avatarUrl: Schema.NullOr(Schema.String),
+	/** How the player signed in. Null for a dev user, who has no account. */
+	provider: Schema.NullOr(Schema.Literals(["google", "github"])),
 })
 export type Me = typeof Me.Type
 

@@ -198,6 +198,15 @@ describe("GET /auth/google/callback", () => {
 		expect(count(app.sqlite, "sessions")).toBe(1)
 	})
 
+	test("/api/me names the provider the player signed in with", async () => {
+		const app = setup()
+		const response = await app.signIn("google")
+		const me = (await (await app.get("/api/me", sessionJar(response))).json()) as {
+			provider: string
+		}
+		expect(me.provider).toBe("google")
+	})
+
 	test("copies the profile from D1 into the player's User object after the session", async () => {
 		const app = setup()
 		const response = await app.signIn("google")

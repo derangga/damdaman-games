@@ -288,8 +288,17 @@
 	height: 48px;
 	font-size: var(--text-md);
 }
-.settings-account-name {
+.settings-account-who {
+	display: flex;
 	flex: 1;
+	flex-direction: column;
+	min-width: 0;
+}
+.settings-account-provider {
+	font-size: var(--text-sm);
+	color: var(--color-text-muted);
+}
+.settings-account-name {
 	min-width: 0;
 	font-size: 18px;
 	font-weight: 600;

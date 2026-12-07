@@ -9,6 +9,7 @@ import {
 	deleteSession,
 	findSession,
 	loadProfile,
+	loadProvider,
 } from "../domain/auth.ts"
 import { failed, onlyD1, unavailable } from "./respond.ts"
 
@@ -68,7 +69,8 @@ export const me = (cookie: SessionCookie) =>
 		function* () {
 			const { userId, token, extended } = yield* authenticateSession(cookie)
 			const profile = yield* loadProfile(userId)
-			const response = HttpServerResponse.jsonUnsafe({ userId, ...profile })
+			const provider = yield* loadProvider(userId)
+			const response = HttpServerResponse.jsonUnsafe({ userId, ...profile, provider })
 			// The cookie must not die before the row it points at, so an extended session gets a fresh Max-Age.
 			return extended
 				? response.pipe(HttpServerResponse.setCookieUnsafe(cookie.name, token, cookie.options))
