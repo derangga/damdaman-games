@@ -11,10 +11,12 @@
 	display: none;
 }
 
-/* Phone: the bar stays at the foot of the screen. Rules start with a class so they beat the bare `nav` rules in tokens.css. */
+/* Phone: the bar stays at the foot of the screen. Rules start with a class so they beat the bare `nav` rules in tokens.css.
+   A stuck sticky box ignores its margin, so `bottom` repeats the gap: a long page holds the bar where a short one does. */
 .shell-tabs {
 	position: sticky;
-	bottom: 0;
+	bottom: calc(var(--space-3) + env(safe-area-inset-bottom));
+	z-index: 1;
 	flex-wrap: nowrap;
 	gap: 6px;
 	margin: 0 var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom));
