@@ -142,13 +142,22 @@ export const BoardView = ({
 				aria-busy={animating || pending}
 				onPointerDown={onPointerDown}
 			/>
-			{failure ? (
-				<p className="board-note" role="alert">
-					The board could not start: {failure}
-				</p>
-			) : renderer ? null : (
-				<div className="board-skeleton" aria-hidden="true" />
-			)}
+			<BoardNote failure={failure} ready={renderer !== null} />
 		</div>
 	)
+}
+
+/** Why the board failed to start, or a skeleton until it is ready, or nothing. */
+const BoardNote = ({ failure, ready }: { failure: string | null; ready: boolean }) => {
+	if (failure) {
+		return (
+			<p className="board-note" role="alert">
+				The board could not start: {failure}
+			</p>
+		)
+	}
+	if (ready) {
+		return null
+	}
+	return <div className="board-skeleton" aria-hidden="true" />
 }

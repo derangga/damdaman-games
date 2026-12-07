@@ -76,8 +76,15 @@ type RoomMemory = {
 	readonly badMessages: WeakMap<object, Array<number>>
 }
 
-const seatOf = (seats: Seats, userId: UserId): Option.Option<Seat> =>
-	seats.A === userId ? Option.some("A") : seats.B === userId ? Option.some("B") : Option.none()
+const seatOf = (seats: Seats, userId: UserId): Option.Option<Seat> => {
+	if (seats.A === userId) {
+		return Option.some("A")
+	}
+	if (seats.B === userId) {
+		return Option.some("B")
+	}
+	return Option.none()
+}
 
 const sameSetup = Schema.toEquivalence(MatchSetup)
 
@@ -863,11 +870,13 @@ const alarm = Effect.fn("room.alarm")(
 					break
 				case "rematch":
 					// Both seats ready: the move is stuck on a failed call, and this is its retry.
-					yield* meta.status !== "ended"
-						? storage.dropDeadline(deadline)
-						: state.rematchReady.length === 2
-							? startRematch()
-							: closeRoom()
+					if (meta.status !== "ended") {
+						yield* storage.dropDeadline(deadline)
+					} else if (state.rematchReady.length === 2) {
+						yield* startRematch()
+					} else {
+						yield* closeRoom()
+					}
 					break
 				case "outbox":
 					yield* Option.isSome(yield* storage.outbox)

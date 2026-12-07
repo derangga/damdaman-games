@@ -16,10 +16,21 @@ export const pickDam = (
 	candidates: ReadonlyArray<PointId>,
 	count: number,
 ) => {
-	const next = picked.includes(point)
-		? picked.filter((p) => p !== point)
-		: candidates.includes(point) && picked.length < count
-			? [...picked, point]
-			: picked
+	const next = toggle(picked, point, candidates, count)
 	return { picked: next, done: next.length === count }
+}
+
+const toggle = (
+	picked: ReadonlyArray<PointId>,
+	point: PointId,
+	candidates: ReadonlyArray<PointId>,
+	count: number,
+): ReadonlyArray<PointId> => {
+	if (picked.includes(point)) {
+		return picked.filter((p) => p !== point)
+	}
+	if (candidates.includes(point) && picked.length < count) {
+		return [...picked, point]
+	}
+	return picked
 }

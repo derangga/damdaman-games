@@ -157,12 +157,19 @@ export const authorizeUrl = (
 }
 
 /** The query must carry a code, and its state must be the one this browser was sent off with, for this provider. */
-export const verifyCallback = (provider: ProviderName, query: CallbackQuery, saved: StateCookie) =>
-	"error" in query
-		? Effect.fail(new OAuthFailed({ step: "denied" }))
-		: saved.provider !== provider || saved.state !== query.state
-			? Effect.fail(new OAuthFailed({ step: "state_mismatch" }))
-			: Effect.succeed({ code: query.code, verifier: saved.verifier })
+export const verifyCallback = (
+	provider: ProviderName,
+	query: CallbackQuery,
+	saved: StateCookie,
+) => {
+	if ("error" in query) {
+		return Effect.fail(new OAuthFailed({ step: "denied" }))
+	}
+	if (saved.provider !== provider || saved.state !== query.state) {
+		return Effect.fail(new OAuthFailed({ step: "state_mismatch" }))
+	}
+	return Effect.succeed({ code: query.code, verifier: saved.verifier })
+}
 
 /**
  * Send a request and decode the JSON answer. Provider bodies are untrusted ("Trust boundaries"): a body that

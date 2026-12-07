@@ -43,6 +43,7 @@ import {
 } from "./user-lobby.ts"
 import type { UserMemory } from "./user-lobby.ts"
 import { transition } from "./user-status.ts"
+import type { StatusEvent } from "./user-status.ts"
 
 const findOut = (inviteId: InviteId) =>
 	UserStorage.use((storage) => storage.invitesOut).pipe(
@@ -440,6 +441,17 @@ export const declineInvite = Effect.fn("user.declineInvite")(
 	(effect) => effect.pipe(Effect.catchTag("StorageFailed", Effect.die)),
 )
 
+/** How B settles: leaving `accepting` keeps `invited` while another invite remains, otherwise B was `invited` with none. */
+const settleEvent = (leaves: boolean, othersKept: boolean): StatusEvent => {
+	if (!leaves) {
+		return "declineInvites"
+	}
+	if (othersKept) {
+		return "inviteGoneKeep"
+	}
+	return "inviteGone"
+}
+
 /**
  * B drops its copy of an invite and settles its status, which is the one place that does it. B goes `idle` when it
  * is `invited` and no invite remains. B that is `accepting` this invite leaves `accepting`: for `invited` while it holds
@@ -460,7 +472,7 @@ const dropHeld = Effect.fn("user.dropHeld")(
 		const leaves = current.status === "accepting" && current.inviteId === inviteId
 		const settles = current.status === "invited" && kept.length === 0
 		if (leaves || settles) {
-			const event = leaves ? (kept.length > 0 ? "inviteGoneKeep" : "inviteGone") : "declineInvites"
+			const event = settleEvent(leaves, kept.length > 0)
 			yield* storage.setStatus({
 				status: yield* Effect.fromResult(transition(current.status, event)),
 			})

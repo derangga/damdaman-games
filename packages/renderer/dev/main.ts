@@ -114,8 +114,16 @@ const show = async (id: string, b: BoardData, you: Seat) => {
 	})
 	const caption = canvas.parentElement?.querySelector("figcaption")
 	if (caption) {
-		caption.textContent += `, ${size ? backend : frames ? "worker" : "main thread"}`
+		caption.textContent += `, ${drawnBy(size !== null, frames !== null)}`
 	}
+}
+
+/** Where a renderer draws, for its caption: the forced backend, else a worker or the main thread. */
+const drawnBy = (forcedBackend: boolean, inWorker: boolean) => {
+	if (forcedBackend) {
+		return backend
+	}
+	return inWorker ? "worker" : "main thread"
 }
 
 await show("b16", board16, "B")

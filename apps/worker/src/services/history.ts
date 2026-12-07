@@ -31,8 +31,12 @@ export class History extends Context.Service<
 	{ readonly save: (summary: MatchSummary) => Effect.Effect<void, D1Failed> }
 >()("History") {}
 
-const outcomeOf = (result: MatchSummary["result"], seat: Seat) =>
-	result.kind === "win" ? (result.winner === seat ? "win" : "loss") : result.kind
+const outcomeOf = (result: MatchSummary["result"], seat: Seat) => {
+	if (result.kind !== "win") {
+		return result.kind
+	}
+	return result.winner === seat ? "win" : "loss"
+}
 
 export const layerHistoryDb = Layer.effect(
 	History,

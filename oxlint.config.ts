@@ -32,6 +32,9 @@ export default defineConfig({
 		"anti-slop-effect/no-manual-tagged-construction": "error",
 		"anti-slop-effect/no-service-constructor-imports": "error",
 		"anti-slop-effect/prefer-effect-match": "error",
+		// One ternary level at most, and every `if` body in braces. code-conventions.md says how to rewrite a chain.
+		"no-nested-ternary": "error",
+		curly: "error",
 		// Effect and Alchemy modules are designed for `import * as Effect from "effect/Effect"`.
 		"import/no-namespace": "off",
 		// role="img" labels drawings built from divs, SVG and canvas, which cannot be an <img>.
@@ -39,6 +42,11 @@ export default defineConfig({
 		"jsx-a11y/prefer-tag-over-role": "off",
 	},
 	overrides: [
+		{
+			// Vendored ZzFX, kept close to upstream so it can be diffed against a new release.
+			files: ["apps/web/src/audio/zzfx.ts"],
+			rules: { "no-nested-ternary": "off" },
+		},
 		{
 			// Only apps/web uses React. Elsewhere `use` is an Effect service method, not a hook.
 			files: ["apps/worker/**", "packages/**", "verification/**", "alchemy.run.ts"],

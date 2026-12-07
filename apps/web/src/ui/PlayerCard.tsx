@@ -42,6 +42,17 @@ export const PlayerCard = ({
 			{away && <AwayNote deadline={away.deadline} />}
 			{captured}
 		</div>
-		{clock ? <TimerRing {...clock} /> : label ? <span className="pill">{label}</span> : null}
+		<CardBadge clock={clock} label={label} />
 	</section>
 )
+
+/** The mover's clock, or the other seat's label, or nothing. */
+const CardBadge = ({ clock, label }: { clock: Clock | null; label: string | null }) => {
+	if (clock) {
+		return <TimerRing {...clock} />
+	}
+	if (label) {
+		return <span className="pill">{label}</span>
+	}
+	return null
+}

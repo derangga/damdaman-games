@@ -13,7 +13,10 @@ const paeth = (a: number, b: number, c: number) => {
 	const pa = Math.abs(p - a)
 	const pb = Math.abs(p - b)
 	const pc = Math.abs(p - c)
-	return pa <= pb && pa <= pc ? a : pb <= pc ? b : c
+	if (pa <= pb && pa <= pc) {
+		return a
+	}
+	return pb <= pc ? b : c
 }
 
 const predict = (filter: number | undefined, left: number, up: number, upLeft: number) => {

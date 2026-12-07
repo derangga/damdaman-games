@@ -4,7 +4,35 @@ import { jumpCount } from "./path"
 import { rejectionText } from "./rejection"
 import { canPlayAtom, canUndoAtom, damLitAtom, inputBlockedAtom, localAtom } from "./store"
 import type { MatchActions } from "./store"
-import type { MatchView } from "./types"
+import type { MatchView, Rejection } from "./types"
+
+/** The status line. A rejection wins, then picking for DAM, a move in flight, a missed capture, and whose turn it is. */
+const statusOf = (s: {
+	rejection: Rejection | null
+	picked: number | null
+	blocked: boolean
+	damLit: boolean
+	count: number
+	against: string
+	mover: string
+}) => {
+	if (s.rejection) {
+		return { text: rejectionText(s.rejection), tone: "problem" }
+	}
+	if (s.picked !== null) {
+		return {
+			text: `Tap ${s.count} of ${s.against}'s stones (${s.picked} of ${s.count})`,
+			tone: "dam",
+		}
+	}
+	if (s.blocked) {
+		return { text: "Moving…", tone: "quiet" }
+	}
+	if (s.damLit) {
+		return { text: `${s.against} missed a capture!`, tone: "dam" }
+	}
+	return { text: `${s.mover} to move`, tone: "quiet" }
+}
 
 /** Say what is going on, then the three buttons. Input is off while the board animates or a turn is pending. */
 export const ActionBar = ({
@@ -29,23 +57,15 @@ export const ActionBar = ({
 	const { game, seats } = view
 	const picking = picked !== null
 	const count = game.pendingDam?.count ?? 3
-	const mover = seats[game.turn].name
-
-	const status = rejection
-		? { text: rejectionText(rejection), tone: "problem" }
-		: picking
-			? {
-					text: `Tap ${count} of ${seats[game.pendingDam?.against ?? game.turn].name}'s stones (${picked} of ${count})`,
-					tone: "dam",
-				}
-			: blocked
-				? { text: "Moving…", tone: "quiet" }
-				: damLit
-					? {
-							text: `${seats[game.pendingDam?.against ?? game.turn].name} missed a capture!`,
-							tone: "dam",
-						}
-					: { text: `${mover} to move`, tone: "quiet" }
+	const status = statusOf({
+		rejection,
+		picked,
+		blocked,
+		damLit,
+		count,
+		against: seats[game.pendingDam?.against ?? game.turn].name,
+		mover: seats[game.turn].name,
+	})
 
 	return (
 		<div className="actions">

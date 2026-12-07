@@ -58,6 +58,20 @@ const between = (a: PointId, b: PointId) => {
 	return { n, inner }
 }
 
+/** How one edge of `n` points moves: a crossfade when reduced, a hop over a capture, otherwise a slide. */
+const edge = (reduced: boolean, jumps: boolean, n: number): Pick<Segment, "kind" | "duration"> => {
+	if (reduced) {
+		return { kind: "fade", duration: MS.crossfade }
+	}
+	if (jumps) {
+		return { kind: "hop", duration: MS.hop }
+	}
+	return {
+		kind: "slide",
+		duration: Math.min(MS.slideMax, MS.slide + MS.slidePerExtraPoint * (n - 1)),
+	}
+}
+
 /**
  * Lays one step on a timeline. A step is a slide of 200 ms and a jump a hop of 260 ms, 60 ms apart, then a 100 ms land
  * after the last one. With `reduced` every edge is a 120 ms crossfade, with no pause and no land.
@@ -76,12 +90,7 @@ export const plan = (step: AnimStep, reduced: boolean): Plan => {
 		const { n, inner } = between(from, to)
 		const jumped = left.filter((point) => inner.includes(point))
 		left = left.filter((point) => !jumped.includes(point))
-		const kind = reduced ? "fade" : jumped.length > 0 ? "hop" : "slide"
-		const duration = reduced
-			? MS.crossfade
-			: kind === "hop"
-				? MS.hop
-				: Math.min(MS.slideMax, MS.slide + MS.slidePerExtraPoint * (n - 1))
+		const { kind, duration } = edge(reduced, jumped.length > 0, n)
 		segments.push({ kind, from, to, start: t, duration })
 		for (const point of jumped) {
 			// The captured stone leaves from the halfway point of the hop, or with the crossfade.

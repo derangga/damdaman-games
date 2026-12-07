@@ -2,6 +2,10 @@
 
 These conventions cover what the linters cannot check. oxlint, oxfmt and the ast-grep rules handle formatting and the rest, so this guide leaves those to them.
 
+## Branches
+
+oxlint allows one level of ternary and requires braces on every `if`. When a value depends on two or more conditions, write a small named function with one `if (…) { return … }` per case. In JSX, move the branch into a small component that does the same.
+
 ## Effect code in `apps/worker`
 
 - Write each handler as an `Effect.gen` body for the happy path, followed by one `.pipe()` that handles every error the body can raise. With `Effect.fn`, handle them in the function passed after the generator. [Tests swap the services, not the graph](../architecture/system-design.md#tests-swap-the-services-not-the-graph) shows the shape.

@@ -33,5 +33,9 @@ export const STONE_STYLES = {
 } as const satisfies Record<ResolvedStyle, StyleLook>
 
 /** Random picks Glossy or Paper from `random`, so a test can fix it. Call it once per match. */
-export const resolveStyle = (style: StoneStyle, random: () => number): ResolvedStyle =>
-	style === "random" ? (random() < 0.5 ? "glossy" : "paper") : style
+export const resolveStyle = (style: StoneStyle, random: () => number): ResolvedStyle => {
+	if (style !== "random") {
+		return style
+	}
+	return random() < 0.5 ? "glossy" : "paper"
+}

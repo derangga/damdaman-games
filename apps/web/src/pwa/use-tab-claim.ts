@@ -55,8 +55,19 @@ export const useTabClaim = (room: RoomId | null): TabClaim => {
 	}, [supported, room])
 	const takeOver = useCallback(() => takeRef.current(), [])
 	// A claim belongs to one room: after a rematch moves the match, the new room is checked again.
-	return {
-		claim: !supported ? "mine" : stored.room === room ? stored.claim : "checking",
-		takeOver,
+	return { claim: claimFor(supported, stored, room), takeOver }
+}
+
+const claimFor = (
+	supported: boolean,
+	stored: { room: RoomId | null; claim: Claim },
+	room: RoomId | null,
+): Claim => {
+	if (!supported) {
+		return "mine"
 	}
+	if (stored.room === room) {
+		return stored.claim
+	}
+	return "checking"
 }
