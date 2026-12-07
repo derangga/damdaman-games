@@ -14,6 +14,12 @@ export const OUTCOME_LABELS: Record<HistoryEntry["outcome"], () => string> = {
 	aborted: m.outcome_aborted,
 }
 
+/** "7 December 2026" or "7 Desember 2026". UTC, so no time zone moves the day. */
+export const dateLabel = (ms: number): string =>
+	new Intl.DateTimeFormat(FORMAT_TAGS[getLocale()], { dateStyle: "long", timeZone: "UTC" }).format(
+		ms,
+	)
+
 /** The opponent's name, or "Deleted player" when the account is gone. */
 export const opponentName = (entry: HistoryEntry): string =>
 	entry.opponent?.name ?? m.history_deleted_player()

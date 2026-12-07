@@ -1,24 +1,21 @@
 {
 	"$schema": "https://inlang.com/schema/inlang-message-format",
-
 	"language_label": "Language",
-
 	"nav_label": "Main",
 	"nav_play": "Play",
 	"nav_history": "History",
 	"nav_settings": "Settings",
-
 	"title_lobby": "Lobby",
 	"title_setup": "Match setup",
 	"title_match": "Match",
 	"title_rules": "Rules",
-
+	"title_privacy": "Privacy policy",
 	"landing_tagline": "Jump. Capture. Call DAM!",
 	"landing_intro": "The village board game from Java, now online.",
 	"landing_intro_more": "Play a friend or a stranger in a few taps.",
 	"landing_google": "Continue with Google",
 	"landing_github": "Continue with GitHub",
-
+	"landing_consent": "By continuing, you accept the",
 	"signin_state_mismatch": "We could not confirm that this sign-in started in this browser. Choose a sign-in option to try again. If it keeps happening, check that your browser accepts cookies.",
 	"signin_token_exchange": "Google or GitHub did not accept the sign-in. Choose a sign-in option to try again.",
 	"signin_profile": "You signed in, but we could not read your profile from Google or GitHub. Choose a sign-in option to try again.",
@@ -27,7 +24,6 @@
 	"signin_provider_unavailable": "Google or GitHub is not responding right now. Wait a moment, then choose a sign-in option to try again.",
 	"signin_rate_limited": "There were too many sign-in attempts from this network. Wait a minute, then choose a sign-in option to try again.",
 	"signin_unknown": "Sign-in did not work. Choose a sign-in option to try again, or try the other one.",
-
 	"settings_theme_legend": "Board theme, only you see it",
 	"settings_theme_toy": "Toy board",
 	"settings_theme_kite": "Kite paper",
@@ -84,7 +80,6 @@
 		}
 	],
 	"preset_custom": "Custom",
-
 	"lobby_welcome": "Welcome back",
 	"lobby_player": "Player",
 	"lobby_invites_for_you": "Invites for you",
@@ -124,7 +119,6 @@
 	"lobby_error_rate_limited": "You are sending invites too fast. Wait a minute, then try again.",
 	"lobby_error_parse": "The server did not understand that request. Reload the page, then try again.",
 	"lobby_error_unknown": "Something went wrong. Try again, or reload the page.",
-
 	"setup_stones_legend": "Stones",
 	"setup_mode_16_line": "Full board",
 	"setup_mode_10_line": "Small board",
@@ -151,8 +145,7 @@
 	"setup_in_match": "You are in a match. Return to it from the lobby first.",
 	"setup_busy": "You are busy right now. Finish or leave your queue or invite in the lobby first.",
 	"setup_find": "Find a match",
-
-	"rules_link": "How the rules work",
+	"rules_link": "Rules of the game",
 	"rules_on": "On",
 	"rules_off": "Off",
 	"rules_how_title": "How to play",
@@ -192,7 +185,6 @@
 	"rules_opt_king_help": "How kings move, or whether stones become kings at all.",
 	"rules_opt_promotion_help": "Where a stone becomes a king. The apex is the far tip of your opponent's triangle. The far row is any point on their back row. The full board uses the apex unless you change it. The small board always uses the far row.",
 	"rules_opt_draw_after_help": "The match is a draw when this many turns pass with no capture.",
-
 	"invite_label_in": "Invite from {name}",
 	"invite_invites_you": "{name} invites you",
 	"invite_label_out": "Your invite",
@@ -209,7 +201,6 @@
 	"invite_copied": "Copied",
 	"invite_copy_failed": "We could not copy it. Select the link and copy it by hand.",
 	"invite_cancel": "Cancel invite",
-
 	"match_menu": "Match menu",
 	"match_sub_online": "Rules locked, 30 s a turn",
 	"match_sub_local": "Two players, one screen",
@@ -248,13 +239,11 @@
 	"button_cancel": "Cancel",
 	"board_label": "Dam-daman board",
 	"board_failed": "The board could not start.",
-
 	"hint_side_ring": "You play the ring stones from the bottom.",
 	"hint_side_red": "You play the red stones from the bottom.",
 	"hint_no_kings": "No stone becomes a king in this match.",
 	"hint_apex": "A stone that reaches the far tip of {opponent}'s triangle, point {point}, becomes a king.",
 	"hint_far_row": "A stone that reaches any point on {opponent}'s back row becomes a king.",
-
 	"reject_not_your_turn": "It is not your turn.",
 	"reject_not_your_stone": "That stone is not yours.",
 	"reject_bad_path": "That path is not a legal move.",
@@ -267,12 +256,10 @@
 	"reject_not_opponent_stone": "Pick the other player's stones.",
 	"reject_stale_seq": "The board changed. Try again.",
 	"reject_not_playing": "The match is over.",
-
 	"moves_title": "Moves",
 	"moves_empty": "No moves yet.",
 	"moves_missed": "missed a capture",
 	"moves_dam_took": "DAM, took {count}",
-
 	"card_label": [
 		{
 			"declarations": ["input name", "input count", "local countPlural = count: plural"],
@@ -299,12 +286,10 @@
 	"captured_aria": "{count} captured",
 	"away_label": "Away",
 	"away_countdown": "Away. {seconds} s to come back",
-
 	"outcome_win": "Win",
 	"outcome_loss": "Loss",
 	"outcome_draw": "Draw",
 	"outcome_aborted": "Aborted",
-
 	"result_you_win": "You win!",
 	"result_cheer": "Menang!",
 	"result_wins": "{name} wins",
@@ -332,7 +317,6 @@
 	"result_rematch": "Rematch",
 	"result_back": "Back to lobby",
 	"result_play_again": "Play again",
-
 	"history_totals_label": "Your totals",
 	"history_wins": "Wins",
 	"history_losses": "Losses",
@@ -360,5 +344,53 @@
 	"history_vs": "vs {name}",
 	"history_deleted_player": "Deleted player",
 	"history_today": "Today, {time}",
-	"history_yesterday": "Yesterday"
+	"history_yesterday": "Yesterday",
+	"privacy_updated": "Last updated {date}",
+	"privacy_intro": "This page explains what Dam-daman keeps about you, why, who can see it, and how to ask us for a copy or for deletion.",
+	"privacy_collect_title": "What we keep and why",
+	"privacy_collect_intro": "When you sign in, Google or GitHub send us the details below. We keep them to run your account.",
+	"privacy_collect_email": "Your email address. Google or GitHub must have verified it. From GitHub we read your list of emails and keep only your primary verified one. The game never sends email. We use the address only to check who you are when you write to us about your data.",
+	"privacy_collect_name": "Your display name. This is the name on your Google or GitHub account. If it has none, we use your GitHub username, or the part of your Google email before the @. Other players can see it.",
+	"privacy_collect_picture": "The web address of your profile picture. The game shows your initials, not your picture, so it does not use this address today.",
+	"privacy_collect_session": "A sign-in session, so you stay signed in. We do not keep its secret code, only a scrambled version of it.",
+	"privacy_collect_history": "Your match history: the rule set, the result, the number of turns, when the match started and ended, and who played. You see it in History.",
+	"privacy_collect_queue": "Your place in the queue and your invites, while they last.",
+	"privacy_collect_outro": "We do not ask for a password, your location, your contacts or your files.",
+	"privacy_see_title": "Who can see it",
+	"privacy_see_players": "Your opponent sees your display name during the match, and in their History afterward. A friend you invite, or who invites you, sees it too.",
+	"privacy_see_picture": "Your opponent's device also receives the web address of your profile picture, but the game does not show it.",
+	"privacy_see_email": "No other player sees your email address. We, who run the game, can read it in our database.",
+	"privacy_see_sold": "We do not sell your data, share it for advertising, or show ads.",
+	"privacy_where_title": "Where it is kept and who else is involved",
+	"privacy_where_intro": "Your account, match history and sign-in session are kept on our servers. The queue, invites and live matches run there too. Our servers can be in countries other than Indonesia.",
+	"privacy_where_server": "Our servers see your IP address when you connect. Our server logs keep it for up to 7 days, and we use them to find errors. We also use your IP address to slow down repeated sign-in attempts. We do not save it with your account.",
+	"privacy_where_provider": "Google or GitHub, whichever you choose, handles your sign-in under its own privacy rules. It knows that you signed in to Dam-daman.",
+	"privacy_where_none": "No analytics or advertising company receives your data. The game loads no outside fonts or scripts.",
+	"privacy_where_read": "How Google and GitHub treat your data:",
+	"privacy_link_google": "Google privacy policy",
+	"privacy_link_github": "GitHub privacy statement",
+	"privacy_device_title": "What stays on your device",
+	"privacy_device_intro": "Your browser keeps these. We never receive them, except the two cookies, which your browser sends with each request.",
+	"privacy_device_cookie": "A cookie that keeps you signed in. It lasts up to 30 days, and renews when you use the game in its last 7 days. A second cookie lasts 10 minutes and protects the sign-in. Neither follows you to other sites.",
+	"privacy_device_settings": "Your settings: board theme, stone style and volume.",
+	"privacy_device_language": "Your language, if you chose one.",
+	"privacy_device_invite": "The invite link you opened before signing in. It is removed once you use it, or when you close the tab.",
+	"privacy_device_files": "A copy of the game's files, so it opens faster.",
+	"privacy_device_outro": "Signing out deletes the cookie and your session. To remove the rest, clear this site's data in your browser.",
+	"privacy_keep_title": "How long we keep it",
+	"privacy_keep_account": "Your account and match history stay until you ask us to delete them. There is no automatic end date.",
+	"privacy_keep_session": "Your sign-in session lasts up to 30 days. It renews when you use the game in its last 7 days. Signing out ends it at once.",
+	"privacy_keep_room": "The live record of a match, including each move, is erased 3 days after the match closes. The result stays in your history.",
+	"privacy_keep_invite": "An invite is removed from your invite list when the list next changes, at least an hour after the invite ends.",
+	"privacy_keep_logs": "Our server logs last up to 7 days.",
+	"privacy_keep_backups": "Our database backups last up to 30 days. Data you ask us to delete can stay in a backup until it expires.",
+	"privacy_rights_title": "Ask for a copy, a fix or deletion",
+	"privacy_rights_intro": "Write to us to:",
+	"privacy_rights_copy": "get a copy of the data we hold about you",
+	"privacy_rights_fix": "correct data that is wrong",
+	"privacy_rights_delete": "delete your account and your data",
+	"privacy_rights_how": "Write from the email address on your account, and tell us whether you sign in with Google or GitHub. We may ask one more question to check that it is you.",
+	"privacy_rights_deleted": "When we delete an account, the name leaves other players' History. They see \"Deleted player\" for that match.",
+	"privacy_rights_revoke": "You can also remove Dam-daman's access in your Google or GitHub account settings. That does not delete what we already hold, so write to us as well.",
+	"privacy_rights_mail": "Our email address:"
 }

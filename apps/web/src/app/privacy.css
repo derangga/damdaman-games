@@ -1,0 +1,47 @@
+/* The privacy page: one column of text, a heading for each question a player asks. */
+.privacy {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-5);
+	line-height: 1.5;
+}
+.privacy h1 {
+	padding: 0;
+	font-size: var(--text-3xl);
+	line-height: 1.1;
+}
+.privacy h2 {
+	margin: 0 0 var(--space-2);
+	font-size: var(--text-2xl);
+}
+.privacy p {
+	margin: var(--space-2) 0 0;
+}
+.privacy h1 + p {
+	margin: 0;
+}
+.privacy-updated {
+	color: var(--color-text-muted);
+}
+.privacy ul {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	margin: var(--space-2) 0 0;
+	padding: 0;
+	list-style: none;
+}
+.privacy li {
+	position: relative;
+	padding-left: var(--space-4);
+}
+.privacy li::before {
+	content: "";
+	position: absolute;
+	top: 0.6em;
+	left: 0;
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--color-sun);
+}

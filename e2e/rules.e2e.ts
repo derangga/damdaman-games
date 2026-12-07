@@ -5,7 +5,7 @@ test("signed out, the landing link opens the rules and Back returns to the landi
 	page,
 }) => {
 	await page.goto("/")
-	await page.getByRole("link", { name: "How the rules work" }).click()
+	await page.getByRole("link", { name: "Rules of the game" }).click()
 	await expect(page).toHaveURL(/\/rules$/)
 	await expect(page.getByRole("heading", { name: "Rules", level: 1 })).toBeVisible()
 	await page.getByRole("link", { name: "Back" }).click()
@@ -29,7 +29,7 @@ test("signed in, Setup and Settings link to the rules and Back returns to where 
 	// A changed choice survives the round trip.
 	await page.getByRole("radio", { name: /10 stones/ }).check()
 	await page.getByRole("radio", { name: /Raja terbang/ }).check()
-	await page.getByRole("link", { name: "How the rules work" }).click()
+	await page.getByRole("link", { name: "Rules of the game" }).click()
 	await expect(page).toHaveURL(/\/rules$/)
 	await page.getByRole("link", { name: "Back" }).click()
 	await expect(page).toHaveURL(/\/setup$/)
@@ -38,9 +38,11 @@ test("signed in, Setup and Settings link to the rules and Back returns to where 
 
 	await page.getByRole("link", { name: "Settings" }).first().click()
 	await expect(page).toHaveURL(/\/settings$/)
-	await page.getByRole("link", { name: "How the rules work" }).click()
+	await page.getByRole("link", { name: "Rules of the game" }).click()
 	await expect(page).toHaveURL(/\/rules$/)
 	await expect(page.getByRole("heading", { name: "Rules", level: 1 })).toBeVisible()
+	// The link sits at the bottom of Settings, but the rules page opens at its top.
+	expect(await page.evaluate(() => window.scrollY)).toBe(0)
 	// The toggle reloads the page. Back still leads to the screen before it.
 	await page.getByRole("radio", { name: "Bahasa Indonesia" }).check()
 	await expect(page.getByRole("heading", { name: "Aturan", level: 1 })).toBeVisible()

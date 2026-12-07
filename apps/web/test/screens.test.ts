@@ -33,10 +33,12 @@ const { lastRoomAtom } = await import("../src/app/room")
 const { Alert } = await import("../src/app/Alert")
 const { History, HistoryTotals, HistoryView } = await import("../src/app/History")
 const { InviteCard, InviteLinkCard } = await import("../src/app/InviteCards")
+const { Landing } = await import("../src/app/Landing")
 const { Lobby } = await import("../src/app/Lobby")
 const { MatchHeader } = await import("../src/app/MatchHeader")
 const { MatchMenu } = await import("../src/app/MatchMenu")
 const { OtherTab, Skeleton } = await import("../src/app/MatchScreen")
+const { PrivacyPage } = await import("../src/app/PrivacyPage")
 const { ReadingFrame } = await import("../src/app/ReadingFrame")
 const { Result } = await import("../src/app/Result")
 const { RulesPage } = await import("../src/app/RulesPage")
@@ -199,11 +201,16 @@ const screens: ReadonlyArray<readonly [string, () => ReactNode]> = [
 				}),
 			]),
 	],
+	["Landing", () => createElement(Landing)],
 	["Alert", () => createElement(Alert, { message: "x", onDismiss: noop })],
 	["Setup", () => createElement(Setup)],
 	[
 		"Rules page in the reading frame",
 		() => createElement(ReadingFrame, null, createElement(RulesPage)),
+	],
+	[
+		"Privacy page in the reading frame",
+		() => createElement(ReadingFrame, null, createElement(PrivacyPage)),
 	],
 	[
 		"Setup, custom options",

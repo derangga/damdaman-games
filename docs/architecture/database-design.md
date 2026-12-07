@@ -246,12 +246,13 @@ An extension moves `expires_at` to 30 days from now. `GET /api/me` also sends th
 
 ### Data kept about a user
 
-| Data                        | Why it is kept                                 | Where                      |
-| --------------------------- | ---------------------------------------------- | -------------------------- |
-| Display name and avatar URL | Shown to opponents and in history              | `users`                    |
-| Email                       | Account recovery and linking a second provider | `accounts`                 |
-| Provider user id            | To find the account at sign-in                 | `accounts`                 |
-| Match results               | History                                        | `matches`, `match_players` |
+| Data             | Why it is kept                                                                                                                                                            | Where                      |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| Display name     | Shown to opponents and in history                                                                                                                                         | `users`                    |
+| Avatar URL       | Sent to the opponent's device. The client draws initials, never the picture, so nothing uses it today                                                                     | `users`                    |
+| Email            | Kept with the account. No code reads it: accounts link by provider id, never by email, and there is no recovery flow. It is only for checking who writes about their data | `accounts`                 |
+| Provider user id | To find the account at sign-in                                                                                                                                            | `accounts`                 |
+| Match results    | History                                                                                                                                                                   | `matches`, `match_players` |
 
 Deleting a user deletes their accounts, sessions and `match_players` rows through `ON DELETE CASCADE`. Their opponents' history keeps the `matches` row and shows the deleted player as "Deleted player".
 

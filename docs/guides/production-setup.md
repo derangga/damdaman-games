@@ -70,6 +70,7 @@ Make a separate client for production here too.
    - App name `Dam-daman`, and your email as the support email and developer contact.
    - Audience "External".
    - Authorized domain `rangga.site`.
+   - "Application privacy policy link" `https://damdaman.rangga.site/privacy`. The page is public and works without signing in. Google asks for it, and it must be on an authorized domain.
 3. Publish the app: set the publishing status to "In production". While it is in "Testing", only the test users you list can sign in. The app asks for `openid`, `email` and `profile`, which are basic scopes. Google does not review an app that asks for nothing more.
 4. Open "Credentials" (or "Clients"), then "Create credentials" and "OAuth client ID". Choose the type "Web application" and name it `Dam-daman production`.
 5. Under "Authorized redirect URIs", add `https://damdaman.rangga.site/auth/google/callback`. It must match exactly. The app starts the sign-in on the server, so "Authorized JavaScript origins" can stay empty.
@@ -127,7 +128,8 @@ After that, the "Deploy production" workflow in the Actions tab does the same fr
 
 1. Open `https://damdaman.rangga.site`. The landing page shows "Continue with Google" and "Continue with GitHub".
 2. Sign in with each one. Each returns you to the lobby.
-3. Run `curl -i -X POST https://damdaman.rangga.site/auth/dev`. It must answer 404. The dev sign-in route does not exist on a deployed stage.
+3. Open `https://damdaman.rangga.site/privacy` while signed out. It shows the privacy policy, and the link on the Google consent screen opens the same page.
+4. Run `curl -i -X POST https://damdaman.rangga.site/auth/dev`. It must answer 404. The dev sign-in route does not exist on a deployed stage.
 
 ## Later: Workers Paid and a dedicated domain
 

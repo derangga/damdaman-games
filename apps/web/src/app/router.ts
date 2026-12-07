@@ -11,6 +11,7 @@ export const screens = {
 	history: { path: "/history", title: m.nav_history },
 	settings: { path: "/settings", title: m.nav_settings },
 	rules: { path: "/rules", title: m.title_rules },
+	privacy: { path: "/privacy", title: m.title_privacy },
 } as const
 
 export type Route = keyof typeof screens
@@ -49,6 +50,8 @@ export const useNavigate = () => {
 				// `replace` keeps Back from returning to a screen the player was sent away from.
 				const change = options?.replace ? "replaceState" : "pushState"
 				window.history[change](APP_ENTRY, "", screens[route].path)
+				// A new screen starts at the top, not at the scroll position of the one the player left.
+				window.scrollTo(0, 0)
 			}
 			setRoute(route)
 		},

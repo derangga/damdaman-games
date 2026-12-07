@@ -212,10 +212,24 @@
 		gap: var(--space-3);
 	}
 }
-.landing-rules {
+/* The line under the sign-in buttons: continuing means accepting the privacy policy. */
+.landing-consent {
+	margin: 0;
+	text-align: center;
+	color: var(--color-text-muted);
+	font-size: var(--text-sm);
+}
+/* The pages about the game, side by side under the sign-in buttons. */
+.landing-links {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	justify-content: center;
+	column-gap: var(--space-4);
+}
+.landing-links a {
+	display: flex;
+	align-items: center;
 	min-height: 44px;
 	font-weight: 600;
 }

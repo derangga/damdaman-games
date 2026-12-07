@@ -59,6 +59,9 @@ test("an Indonesian browser gets Bahasa Indonesia, and the landing toggle change
 	await page.goto("/")
 	await expect(html(page)).toHaveAttribute("lang", "id")
 	await expect(page.getByRole("link", { name: "Lanjutkan dengan Google" })).toBeVisible()
+	await expect(page.locator(".landing-consent")).toHaveText(
+		"Dengan melanjutkan, kamu menyetujui Kebijakan privasi.",
+	)
 	await expectNoEnglish(page)
 	// What the browser asked for is not a saved choice.
 	expect(await page.evaluate(() => localStorage.getItem("PARAGLIDE_LOCALE"))).toBeNull()
@@ -179,6 +182,50 @@ test("an Indonesian browser opens /rules cold in Bahasa Indonesia", async ({ bro
 	const page = await context.newPage()
 	await page.goto("/rules")
 	await expect(page.getByRole("heading", { name: "Aturan", level: 1 })).toBeVisible()
+	await expectNoEnglish(page)
+	await context.close()
+})
+
+test("opening /privacy cold, signed out, shows the page in English and then in Bahasa Indonesia", async ({
+	page,
+}) => {
+	await page.goto("/privacy")
+	await expect(page).toHaveURL(/\/privacy$/)
+	await expect(page.getByRole("heading", { name: "Privacy policy", level: 1 })).toBeVisible()
+	for (const section of [
+		"What we keep and why",
+		"Who can see it",
+		"Where it is kept and who else is involved",
+		"What stays on your device",
+		"How long we keep it",
+		"Ask for a copy, a fix or deletion",
+	]) {
+		await expect(page.getByRole("heading", { name: section, level: 2 })).toBeVisible()
+	}
+	// A reading page: Back, the wordmark and the language toggle, and no tab bar.
+	await expect(page.getByRole("link", { name: "Back" })).toBeVisible()
+	await expect(page.getByRole("navigation")).toHaveCount(0)
+
+	await page.getByRole("radio", { name: "Bahasa Indonesia" }).check()
+	await expect(page.locator("html")).toHaveAttribute("lang", "id")
+	await expect(page.getByRole("heading", { name: "Kebijakan privasi", level: 1 })).toBeVisible()
+	await expect(
+		page.getByRole("heading", { name: "Data yang kami simpan dan alasannya", level: 2 }),
+	).toBeVisible()
+	await expect(page.getByText(/^Terakhir diperbarui /)).toBeVisible()
+	await expect(page.getByRole("link", { name: "contact@rangga.site" })).toHaveAttribute(
+		"href",
+		"mailto:contact@rangga.site",
+	)
+	await expect(page.getByRole("link", { name: "Kembali" })).toBeVisible()
+	await expectNoEnglish(page)
+})
+
+test("an Indonesian browser opens /privacy cold in Bahasa Indonesia", async ({ browser }) => {
+	const context = await browser.newContext({ locale: "id-ID" })
+	const page = await context.newPage()
+	await page.goto("/privacy")
+	await expect(page.getByRole("heading", { name: "Kebijakan privasi", level: 1 })).toBeVisible()
 	await expectNoEnglish(page)
 	await context.close()
 })

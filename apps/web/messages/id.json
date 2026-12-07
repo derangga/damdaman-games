@@ -1,24 +1,21 @@
 {
 	"$schema": "https://inlang.com/schema/inlang-message-format",
-
 	"language_label": "Bahasa",
-
 	"nav_label": "Menu utama",
 	"nav_play": "Main",
 	"nav_history": "Riwayat",
 	"nav_settings": "Pengaturan",
-
 	"title_lobby": "Lobi",
 	"title_setup": "Atur pertandingan",
 	"title_match": "Pertandingan",
 	"title_rules": "Aturan",
-
+	"title_privacy": "Kebijakan privasi",
 	"landing_tagline": "Lompat. Tangkap. Panggil DAM!",
 	"landing_intro": "Permainan papan dari kampung di Jawa, sekarang bisa dimainkan online.",
 	"landing_intro_more": "Main dengan teman atau orang asing hanya dengan beberapa ketukan.",
 	"landing_google": "Lanjutkan dengan Google",
 	"landing_github": "Lanjutkan dengan GitHub",
-
+	"landing_consent": "Dengan melanjutkan, kamu menyetujui",
 	"signin_state_mismatch": "Kami tidak bisa memastikan bahwa proses masuk ini dimulai di browser ini. Pilih salah satu cara masuk untuk mencoba lagi. Kalau masalah ini terus muncul, periksa apakah browser kamu menerima cookie.",
 	"signin_token_exchange": "Google atau GitHub tidak menerima proses masuk ini. Pilih salah satu cara masuk untuk mencoba lagi.",
 	"signin_profile": "Kamu sudah masuk, tetapi kami tidak bisa membaca profil kamu dari Google atau GitHub. Pilih salah satu cara masuk untuk mencoba lagi.",
@@ -27,7 +24,6 @@
 	"signin_provider_unavailable": "Google atau GitHub sedang tidak merespons. Tunggu sebentar, lalu pilih salah satu cara masuk untuk mencoba lagi.",
 	"signin_rate_limited": "Terlalu banyak percobaan masuk dari jaringan ini. Tunggu satu menit, lalu pilih salah satu cara masuk untuk mencoba lagi.",
 	"signin_unknown": "Proses masuk gagal. Pilih salah satu cara masuk untuk mencoba lagi, atau coba cara yang lain.",
-
 	"settings_theme_legend": "Tema papan, hanya kamu yang melihatnya",
 	"settings_theme_toy": "Papan mainan",
 	"settings_theme_kite": "Kertas layangan",
@@ -82,7 +78,6 @@
 		}
 	],
 	"preset_custom": "Atur sendiri",
-
 	"lobby_welcome": "Selamat datang kembali",
 	"lobby_player": "Pemain",
 	"lobby_invites_for_you": "Undangan untuk kamu",
@@ -122,7 +117,6 @@
 	"lobby_error_rate_limited": "Kamu mengirim undangan terlalu cepat. Tunggu satu menit, lalu coba lagi.",
 	"lobby_error_parse": "Server tidak memahami permintaan itu. Muat ulang halaman, lalu coba lagi.",
 	"lobby_error_unknown": "Ada yang tidak beres. Coba lagi, atau muat ulang halaman.",
-
 	"setup_stones_legend": "Bidak",
 	"setup_mode_16_line": "Papan penuh",
 	"setup_mode_10_line": "Papan kecil",
@@ -149,8 +143,7 @@
 	"setup_in_match": "Kamu sedang dalam pertandingan. Kembali dulu ke pertandingan dari lobi.",
 	"setup_busy": "Kamu sedang sibuk. Selesaikan atau tinggalkan antrean atau undangan di lobi dulu.",
 	"setup_find": "Cari lawan",
-
-	"rules_link": "Cara kerja aturan",
+	"rules_link": "Aturan permainan",
 	"rules_on": "Aktif",
 	"rules_off": "Mati",
 	"rules_how_title": "Cara bermain",
@@ -190,7 +183,6 @@
 	"rules_opt_king_help": "Cara raja bergerak, atau apakah bidak bisa menjadi raja sama sekali.",
 	"rules_opt_promotion_help": "Di mana bidak menjadi raja. Puncak adalah ujung terjauh segitiga lawan. Baris terjauh adalah titik mana pun di baris belakang lawan. Papan penuh memakai puncak kecuali kamu mengubahnya. Papan kecil selalu memakai baris terjauh.",
 	"rules_opt_draw_after_help": "Pertandingan seri kalau sebanyak ini giliran lewat tanpa makan.",
-
 	"invite_label_in": "Undangan dari {name}",
 	"invite_invites_you": "{name} mengundang kamu",
 	"invite_label_out": "Undangan kamu",
@@ -207,7 +199,6 @@
 	"invite_copied": "Tersalin",
 	"invite_copy_failed": "Kami tidak bisa menyalinnya. Pilih tautannya, lalu salin sendiri.",
 	"invite_cancel": "Batalkan undangan",
-
 	"match_menu": "Menu pertandingan",
 	"match_sub_online": "Aturan terkunci, 30 detik per giliran",
 	"match_sub_local": "Dua pemain, satu layar",
@@ -246,13 +237,11 @@
 	"button_cancel": "Batal",
 	"board_label": "Papan Dam-daman",
 	"board_failed": "Papan tidak bisa dimulai.",
-
 	"hint_side_ring": "Kamu memainkan bidak cincin dari bawah.",
 	"hint_side_red": "Kamu memainkan bidak merah dari bawah.",
 	"hint_no_kings": "Tidak ada bidak yang menjadi raja di pertandingan ini.",
 	"hint_apex": "Bidak yang sampai di ujung segitiga {opponent} yang paling jauh, titik {point}, menjadi raja.",
 	"hint_far_row": "Bidak yang sampai di titik mana pun pada baris belakang {opponent} menjadi raja.",
-
 	"reject_not_your_turn": "Bukan giliran kamu.",
 	"reject_not_your_stone": "Itu bukan bidak kamu.",
 	"reject_bad_path": "Jalur itu bukan langkah yang sah.",
@@ -265,12 +254,10 @@
 	"reject_not_opponent_stone": "Pilih bidak lawan.",
 	"reject_stale_seq": "Papan berubah. Coba lagi.",
 	"reject_not_playing": "Pertandingan sudah selesai.",
-
 	"moves_title": "Langkah",
 	"moves_empty": "Belum ada langkah.",
 	"moves_missed": "melewatkan kesempatan makan",
 	"moves_dam_took": "DAM, memakan {count}",
-
 	"card_label": [
 		{
 			"declarations": ["input name", "input count", "local countPlural = count: plural"],
@@ -295,12 +282,10 @@
 	"captured_aria": "{count} dimakan",
 	"away_label": "Sedang pergi",
 	"away_countdown": "Sedang pergi. {seconds} detik lagi untuk kembali",
-
 	"outcome_win": "Menang",
 	"outcome_loss": "Kalah",
 	"outcome_draw": "Seri",
 	"outcome_aborted": "Dibatalkan",
-
 	"result_you_win": "Kamu menang!",
 	"result_cheer": "Hore!",
 	"result_wins": "{name} menang",
@@ -328,7 +313,6 @@
 	"result_rematch": "Main ulang",
 	"result_back": "Kembali ke lobi",
 	"result_play_again": "Main lagi",
-
 	"history_totals_label": "Total kamu",
 	"history_wins": "Menang",
 	"history_losses": "Kalah",
@@ -356,5 +340,53 @@
 	"history_vs": "lawan {name}",
 	"history_deleted_player": "Pemain yang dihapus",
 	"history_today": "Hari ini, {time}",
-	"history_yesterday": "Kemarin"
+	"history_yesterday": "Kemarin",
+	"privacy_updated": "Terakhir diperbarui {date}",
+	"privacy_intro": "Halaman ini menjelaskan data apa yang Dam-daman simpan tentang kamu, untuk apa, siapa yang bisa melihatnya, dan cara meminta salinan atau penghapusan data.",
+	"privacy_collect_title": "Data yang kami simpan dan alasannya",
+	"privacy_collect_intro": "Saat kamu masuk, Google atau GitHub mengirim data di bawah ini kepada kami. Kami menyimpannya untuk menjalankan akun kamu.",
+	"privacy_collect_email": "Alamat email kamu. Google atau GitHub harus sudah memverifikasinya. Dari GitHub, kami membaca daftar email kamu dan hanya menyimpan email utama yang sudah terverifikasi. Permainan ini tidak pernah mengirim email. Kami memakai alamat ini hanya untuk memastikan siapa kamu saat kamu menghubungi kami soal data kamu.",
+	"privacy_collect_name": "Nama tampilan kamu. Ini nama di akun Google atau GitHub kamu. Kalau akun kamu tidak punya nama, kami memakai nama pengguna GitHub, atau bagian email Google sebelum tanda @. Pemain lain bisa melihatnya.",
+	"privacy_collect_picture": "Alamat web foto profil kamu. Permainan ini menampilkan inisial, bukan foto, jadi alamat ini belum kami pakai.",
+	"privacy_collect_session": "Sesi masuk, supaya kamu tetap masuk. Kami tidak menyimpan kode rahasianya, hanya hasil pengacakannya.",
+	"privacy_collect_history": "Riwayat pertandingan kamu: aturan, hasil, jumlah giliran, waktu mulai dan selesai, serta siapa yang bermain. Kamu bisa melihatnya di Riwayat.",
+	"privacy_collect_queue": "Posisi kamu di antrean dan undangan kamu, selama masih berlaku.",
+	"privacy_collect_outro": "Kami tidak meminta kata sandi, lokasi, kontak, atau berkas kamu.",
+	"privacy_see_title": "Siapa yang bisa melihatnya",
+	"privacy_see_players": "Lawan kamu melihat nama tampilan kamu saat pertandingan, lalu di Riwayat miliknya. Teman yang kamu undang, atau yang mengundang kamu, juga melihatnya.",
+	"privacy_see_picture": "Perangkat lawan kamu juga menerima alamat web foto profil kamu, tetapi permainan ini tidak menampilkannya.",
+	"privacy_see_email": "Pemain lain tidak melihat alamat email kamu. Kami, yang menjalankan permainan ini, bisa membacanya di basis data kami.",
+	"privacy_see_sold": "Kami tidak menjual data kamu, tidak membagikannya untuk iklan, dan tidak menampilkan iklan.",
+	"privacy_where_title": "Tempat penyimpanan dan pihak lain yang terlibat",
+	"privacy_where_intro": "Akun, riwayat pertandingan, dan sesi masuk kamu tersimpan di server kami. Antrean, undangan, dan pertandingan yang sedang berjalan juga ada di sana. Server kami bisa berada di negara selain Indonesia.",
+	"privacy_where_server": "Server kami melihat alamat IP kamu saat kamu terhubung. Catatan server kami menyimpannya hingga 7 hari, dan kami memakainya untuk mencari kesalahan. Kami juga memakai alamat IP kamu untuk memperlambat percobaan masuk yang berulang. Kami tidak menyimpannya bersama akun kamu.",
+	"privacy_where_provider": "Google atau GitHub, mana pun yang kamu pilih, mengurus proses masuk kamu dengan aturan privasinya sendiri. Mereka tahu bahwa kamu masuk ke Dam-daman.",
+	"privacy_where_none": "Tidak ada perusahaan analitik atau iklan yang menerima data kamu. Permainan ini tidak memuat font atau skrip dari luar.",
+	"privacy_where_read": "Cara Google dan GitHub memperlakukan data kamu:",
+	"privacy_link_google": "Kebijakan privasi Google",
+	"privacy_link_github": "Pernyataan privasi GitHub",
+	"privacy_device_title": "Yang tersimpan di perangkat kamu",
+	"privacy_device_intro": "Browser kamu menyimpan hal-hal ini. Kami tidak pernah menerimanya, kecuali dua cookie, yang dikirim browser kamu pada setiap permintaan.",
+	"privacy_device_cookie": "Cookie yang membuat kamu tetap masuk. Berlaku hingga 30 hari, dan diperbarui kalau kamu memakai permainan di 7 hari terakhirnya. Cookie kedua berlaku 10 menit dan mengamankan proses masuk. Keduanya tidak mengikuti kamu ke situs lain.",
+	"privacy_device_settings": "Pengaturan kamu: tema papan, gaya bidak, dan volume.",
+	"privacy_device_language": "Bahasa kamu, kalau kamu memilihnya sendiri.",
+	"privacy_device_invite": "Tautan undangan yang kamu buka sebelum masuk. Tautan ini dihapus setelah kamu memakainya, atau saat kamu menutup tab.",
+	"privacy_device_files": "Salinan berkas permainan, supaya permainan terbuka lebih cepat.",
+	"privacy_device_outro": "Keluar dari akun menghapus cookie dan sesi kamu. Untuk menghapus sisanya, hapus data situs ini di browser kamu.",
+	"privacy_keep_title": "Berapa lama kami menyimpannya",
+	"privacy_keep_account": "Akun dan riwayat pertandingan kamu tersimpan sampai kamu meminta kami menghapusnya. Tidak ada batas waktu otomatis.",
+	"privacy_keep_session": "Sesi masuk kamu berlaku hingga 30 hari. Sesi ini diperbarui kalau kamu memakai permainan di 7 hari terakhirnya. Keluar dari akun mengakhirinya saat itu juga.",
+	"privacy_keep_room": "Catatan langsung sebuah pertandingan, termasuk tiap langkah, dihapus 3 hari setelah pertandingan ditutup. Hasilnya tetap ada di riwayat kamu.",
+	"privacy_keep_invite": "Undangan dihapus dari daftar undangan kamu saat daftar itu berikutnya berubah, paling cepat satu jam setelah undangan berakhir.",
+	"privacy_keep_logs": "Catatan server kami tersimpan hingga 7 hari.",
+	"privacy_keep_backups": "Cadangan basis data kami tersimpan hingga 30 hari. Data yang kamu minta kami hapus bisa tetap ada di cadangan sampai cadangan itu kedaluwarsa.",
+	"privacy_rights_title": "Minta salinan, perbaikan, atau penghapusan",
+	"privacy_rights_intro": "Tulis kepada kami untuk:",
+	"privacy_rights_copy": "meminta salinan data yang kami simpan tentang kamu",
+	"privacy_rights_fix": "memperbaiki data yang salah",
+	"privacy_rights_delete": "menghapus akun dan data kamu",
+	"privacy_rights_how": "Tulis dari alamat email di akun kamu, dan sebutkan apakah kamu masuk dengan Google atau GitHub. Kami mungkin menanyakan satu hal lagi untuk memastikan itu kamu.",
+	"privacy_rights_deleted": "Saat kami menghapus sebuah akun, nama pemiliknya hilang dari Riwayat pemain lain. Mereka melihat \"Pemain yang dihapus\" pada pertandingan itu.",
+	"privacy_rights_revoke": "Kamu juga bisa mencabut akses Dam-daman di pengaturan akun Google atau GitHub kamu. Itu tidak menghapus data yang sudah kami simpan, jadi tulis juga kepada kami.",
+	"privacy_rights_mail": "Alamat email kami:"
 }

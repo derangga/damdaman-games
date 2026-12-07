@@ -13,6 +13,7 @@ import { inviteAnnouncement, noticeMessage } from "./lobby-messages"
 import { landingRedirect } from "./redirect"
 import { ReadingFrame } from "./ReadingFrame"
 import { lastRoomAtom, useOpenMatch } from "./room"
+import { PrivacyPage } from "./PrivacyPage"
 import { RulesPage } from "./RulesPage"
 import { routeAtom, screens, useNavigate, useRouteSync } from "./router"
 import type { Route } from "./router"
@@ -125,12 +126,8 @@ export const App = () => {
 		return <Landing />
 	}
 	// Read, not played: no shell, and no lobby socket, so it works signed in or out.
-	if (route === "rules") {
-		return (
-			<ReadingFrame>
-				<RulesPage />
-			</ReadingFrame>
-		)
+	if (route === "rules" || route === "privacy") {
+		return <ReadingFrame>{route === "rules" ? <RulesPage /> : <PrivacyPage />}</ReadingFrame>
 	}
 	return (
 		<Shell route={route}>

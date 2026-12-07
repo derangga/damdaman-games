@@ -39,6 +39,7 @@ const THEME_LABELS: Record<BoardTheme, () => string> = {
 /** The pages about the game, one link each. A new page adds one entry here. `label` is a message: call it. */
 export const ABOUT_LINKS: ReadonlyArray<{ to: Route; label: () => string }> = [
 	{ to: "rules", label: m.rules_link },
+	{ to: "privacy", label: m.title_privacy },
 ]
 
 const PROVIDER_LABELS = { google: "Google", github: "GitHub" } as const
