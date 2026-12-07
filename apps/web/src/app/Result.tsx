@@ -1,7 +1,7 @@
 import type { Seat } from "@damdaman/engine"
 import { useEffect, useState } from "react"
 import type { SoundName } from "../audio/sounds"
-import { capturedBy, stonesLeft } from "../match/captured"
+import { capturedBy } from "../match/captured"
 import { drawReasons, reasons } from "../match/GameEndBanner"
 import { canLeave, rematchStatus } from "../match/rematch"
 import type { RematchStatus } from "../match/rematch"
@@ -211,10 +211,11 @@ export const Result = ({
 						opponent={capturedBy(view.game, opponent)}
 					/>
 					<Stat
-						label="Stones left"
-						you={stonesLeft(view.game, you)}
-						opponent={stonesLeft(view.game, opponent)}
+						label="Kings made"
+						you={view.stats.kings[you]}
+						opponent={view.stats.kings[opponent]}
 					/>
+					<Stat label="DAM calls" you={view.stats.dams[you]} opponent={view.stats.dams[opponent]} />
 				</section>
 				<p className="result-line">{matchLine(view)}</p>
 				<div className="result-actions">

@@ -1,6 +1,8 @@
 import { applyTurn, claimDam, initialState, outcome, presetRules } from "@damdaman/engine"
 import type { PointId, Seat } from "@damdaman/engine"
 import { IllegalDam, IllegalTurn, NotPlaying, RoomId, UserId } from "@damdaman/protocol"
+import type { MatchStats } from "@damdaman/protocol"
+import { bumpStats } from "./stats"
 import { MatchEvent } from "./types"
 import type { MatchSetup, MatchSource, MatchView, PlayerCard } from "./types"
 
@@ -19,6 +21,9 @@ const card = (seat: Seat): PlayerCard => ({
 export const localSource = (setup: MatchSetup, first: Seat): MatchSource => {
 	let game = initialState(setup.rules, first)
 	let seq = 0
+	const startedAt = Date.now()
+	// Counted here, since one device has no Room to count for it.
+	let stats: MatchStats = { kings: { A: 0, B: 0 }, dams: { A: 0, B: 0 } }
 	const listeners = new Set<(event: MatchEvent) => void>()
 	const emit = (event: MatchEvent) => listeners.forEach((listener) => listener(event))
 
@@ -33,6 +38,8 @@ export const localSource = (setup: MatchSetup, first: Seat): MatchSource => {
 		serverNow: Date.now(),
 		drawOffer: null,
 		status: outcome(game).kind === "ongoing" ? "playing" : "ended",
+		stats,
+		startedAt,
 	})
 
 	return {
@@ -62,6 +69,9 @@ export const localSource = (setup: MatchSetup, first: Seat): MatchSource => {
 			game = result.value.state
 			seq += 1
 			const { captured, promoted } = result.value
+			if (promoted) {
+				stats = bumpStats(stats, "kings", seat)
+			}
 			emit(
 				MatchEvent.played({ view: view(), step: { kind: "turn", seat, path, captured, promoted } }),
 			)
@@ -77,6 +87,7 @@ export const localSource = (setup: MatchSetup, first: Seat): MatchSource => {
 			}
 			game = result.value
 			seq += 1
+			stats = bumpStats(stats, "dams", seat)
 			emit(MatchEvent.played({ view: view(), step: { kind: "dam", seat, points } }))
 		},
 	}

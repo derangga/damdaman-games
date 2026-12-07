@@ -8,7 +8,7 @@ import {
 	Seq,
 	UserId,
 } from "@damdaman/protocol"
-import type { PointId } from "@damdaman/protocol"
+import type { MatchStats, PointId } from "@damdaman/protocol"
 import { Context, Effect, Layer, Option, Schema } from "effect"
 
 /** Bumped when the tables below change. A Room that wakes with an older version ends as aborted. */
@@ -64,6 +64,8 @@ export type RoomState = {
 	readonly rematchReady: ReadonlyArray<Seat>
 	/** Seats that have connected at least once. Both of them start the match. */
 	readonly seatsSeen: ReadonlyArray<Seat>
+	/** Kings made and DAM calls so far, from `tallies`. */
+	readonly stats: MatchStats
 }
 
 /**
@@ -115,7 +117,7 @@ export class RoomStorage extends Context.Service<
 		readonly markSeen: (seat: Seat, turnDeadline: number) => Effect.Effect<void, StorageFailed>
 		/**
 		 * One transaction: the new `game`, `seq`, `turn_deadline` and the turn deadline row, and a `moves` row (kind
-		 * turn). It drops a pending draw offer unless `seat` made it.
+		 * turn), and a king counted in `tallies` when the turn promoted. It drops a pending draw offer unless `seat` made it.
 		 */
 		readonly commitTurn: (turn: {
 			readonly seq: number
@@ -123,10 +125,12 @@ export class RoomStorage extends Context.Service<
 			readonly game: GameState
 			readonly path: ReadonlyArray<PointId>
 			readonly captured: ReadonlyArray<PointId>
+			/** The turn made a king: `tallies` counts it for `seat`. */
+			readonly promoted: boolean
 			readonly turnDeadline: number
 			readonly at: number
 		}) => Effect.Effect<void, StorageFailed>
-		/** One transaction: the new `game`, `seq` (the turn deadline stays), and a `moves` row (kind dam). */
+		/** One transaction: the new `game`, `seq` (the turn deadline stays), a `moves` row (kind dam), and a DAM call counted in `tallies`. */
 		readonly commitDam: (claim: {
 			readonly seq: number
 			readonly seat: Seat
@@ -229,6 +233,12 @@ const TABLES = [
 		captured TEXT NOT NULL,
 		at INTEGER NOT NULL
 	)`,
+	// A table of its own, so a Room made before it existed gets it empty and keeps its schema_version.
+	`CREATE TABLE IF NOT EXISTS tallies (
+		seat TEXT PRIMARY KEY,
+		kings INTEGER NOT NULL DEFAULT 0,
+		dams INTEGER NOT NULL DEFAULT 0
+	)`,
 	`CREATE TABLE IF NOT EXISTS deadlines (
 		kind TEXT NOT NULL,
 		seat TEXT NOT NULL DEFAULT '',
@@ -242,6 +252,11 @@ const TABLES = [
 	)`,
 ]
 
+/** One row of `tallies`. A seat with no row has made no king and called no DAM. */
+const TallyRow = Schema.Struct({ seat: Seat, kings: Schema.Int, dams: Schema.Int })
+
+const NO_STATS: MatchStats = { kings: { A: 0, B: 0 }, dams: { A: 0, B: 0 } }
+
 const attempt = <A>(use: () => A) =>
 	Effect.try({
 		try: use,
@@ -254,6 +269,13 @@ export const layerSql = (sql: SqlRunner) => {
 		sql.exec("UPDATE state SET seq = seq + 1 WHERE id = 1")
 		return Schema.decodeUnknownSync(Seq)(sql.exec("SELECT seq FROM state WHERE id = 1")[0]?.seq)
 	}
+	/** One more king or DAM call for the seat. Call it inside a transaction. */
+	const tally = (seat: Seat, column: "kings" | "dams") =>
+		sql.exec(
+			`INSERT INTO tallies (seat, ${column}) VALUES (?, 1)
+			ON CONFLICT (seat) DO UPDATE SET ${column} = ${column} + 1`,
+			[seat],
+		)
 	return Layer.succeed(RoomStorage, {
 		migrate: attempt(() =>
 			sql.transaction(() => {
@@ -265,21 +287,25 @@ export const layerSql = (sql: SqlRunner) => {
 				)
 			}),
 		).pipe(Effect.asVoid),
-		load: attempt(() =>
-			sql.exec(
+		load: attempt(() => ({
+			rows: sql.exec(
 				`SELECT m.room_id, m.setup, m.seats, m.first_seat, m.status, m.created_at,
 					s.seq, s.game, s.turn_deadline, s.draw_offer, s.rematch_ready, s.seats_seen
 				FROM meta m JOIN state s ON s.id = 1`,
 			),
-		).pipe(
-			Effect.flatMap((rows) =>
+			tallies: sql.exec("SELECT seat, kings, dams FROM tallies"),
+		})).pipe(
+			Effect.flatMap(({ rows, tallies }) =>
 				// Our own rows: one that does not decode is a bug, so die.
 				rows.length === 0
 					? Effect.succeedNone
-					: Schema.decodeUnknownEffect(RoomRow)(rows[0]).pipe(Effect.orDie, Effect.asSome),
+					: Effect.all([
+							Schema.decodeUnknownEffect(RoomRow)(rows[0]),
+							Schema.decodeUnknownEffect(Schema.Array(TallyRow))(tallies),
+						]).pipe(Effect.orDie, Effect.asSome),
 			),
 			Effect.map(
-				Option.map((row) => ({
+				Option.map(([row, tallies]) => ({
 					meta: {
 						roomId: row.room_id,
 						setup: row.setup,
@@ -295,6 +321,13 @@ export const layerSql = (sql: SqlRunner) => {
 						drawOffer: row.draw_offer,
 						rematchReady: row.rematch_ready,
 						seatsSeen: row.seats_seen,
+						stats: tallies.reduce<MatchStats>(
+							(stats, { seat, kings, dams }) => ({
+								kings: { ...stats.kings, [seat]: kings },
+								dams: { ...stats.dams, [seat]: dams },
+							}),
+							NO_STATS,
+						),
 					},
 				})),
 			),
@@ -349,7 +382,7 @@ export const layerSql = (sql: SqlRunner) => {
 					}
 				}),
 			),
-		commitTurn: ({ seq, seat, game, path, captured, turnDeadline, at }) =>
+		commitTurn: ({ seq, seat, game, path, captured, promoted, turnDeadline, at }) =>
 			attempt(() =>
 				sql.transaction(() => {
 					sql.exec(
@@ -364,6 +397,9 @@ export const layerSql = (sql: SqlRunner) => {
 						"INSERT INTO moves (seq, seat, kind, points, captured, at) VALUES (?, ?, 'turn', ?, ?, ?)",
 						[seq, seat, JSON.stringify(path), JSON.stringify(captured), at],
 					)
+					if (promoted) {
+						tally(seat, "kings")
+					}
 				}),
 			),
 		commitDam: ({ seq, seat, game, points, at }) =>
@@ -377,6 +413,7 @@ export const layerSql = (sql: SqlRunner) => {
 						"INSERT INTO moves (seq, seat, kind, points, captured, at) VALUES (?, ?, 'dam', ?, ?, ?)",
 						[seq, seat, JSON.stringify(points), JSON.stringify(points), at],
 					)
+					tally(seat, "dams")
 				}),
 			),
 		setDrawOffer: (seq, by) =>

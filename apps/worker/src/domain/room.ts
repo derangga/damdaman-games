@@ -598,6 +598,7 @@ const playTurn = Effect.fn("room.playTurn")(function* (
 		game: played.state,
 		path: msg.path,
 		captured: played.captured,
+		promoted: played.promoted,
 		turnDeadline,
 		at: now,
 	})

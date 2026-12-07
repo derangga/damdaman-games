@@ -83,6 +83,8 @@ const view = {
 	serverNow: 1_700_000_000_000,
 	drawOffer: null,
 	status: "playing",
+	stats: { kings: { A: 1, B: 0 }, dams: { A: 0, B: 2 } },
+	startedAt: 1_699_999_990_000,
 }
 const inviteFields = { inviteId: invite, from: card, setup, expiresAt: 1_700_000_060_000 }
 const summary = {

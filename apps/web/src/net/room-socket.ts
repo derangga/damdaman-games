@@ -3,6 +3,7 @@ import type { PointId } from "@damdaman/engine"
 import { ClientMsg, ServerMsg } from "@damdaman/protocol"
 import type { RoomId } from "@damdaman/protocol"
 import { Exit, Predicate, Schema } from "effect"
+import { bumpStats } from "../match/stats"
 import { MatchEvent } from "../match/types"
 import type { Connection, MatchSource, MatchView } from "../match/types"
 
@@ -141,6 +142,7 @@ export const roomSource = (roomId: RoomId, deps: RoomSocketDeps = browserDeps())
 						seq: turn.seq,
 						game: played.value.state,
 						turnDeadline: turn.turnDeadline,
+						stats: turn.promoted ? bumpStats(current.stats, "kings", turn.seat) : current.stats,
 						// "Draw offers": a turn by the seat that did not offer drops the offer.
 						drawOffer: current.drawOffer === turn.seat ? current.drawOffer : null,
 					})
@@ -160,7 +162,11 @@ export const roomSource = (roomId: RoomId, deps: RoomSocketDeps = browserDeps())
 					if (!claimed.ok) {
 						return resync()
 					}
-					const next = advance(current, { seq: claim.seq, game: claimed.value })
+					const next = advance(current, {
+						seq: claim.seq,
+						game: claimed.value,
+						stats: bumpStats(current.stats, "dams", claim.seat),
+					})
 					return emit(
 						MatchEvent.played({
 							view: next,
@@ -220,11 +226,19 @@ export const roomSource = (roomId: RoomId, deps: RoomSocketDeps = browserDeps())
 					if (ended.seq !== current.seq + 1) {
 						return resync()
 					}
-					// The engine's own end was already shown by the last `played`. Another end (resign, draw) has no animation.
+					// The engine's own end was already shown by the last `played`, so only the clock moves: an `updated` view
+					// carries the Room's end time. Another end (resign, draw) has no animation and is an `ended` event.
 					const shown = current.status === "ended"
-					const next = accept({ ...current, seq: ended.seq, status: "ended", drawOffer: null })
+					// `serverNow` becomes the end, so the match length counts to it and not to the last turn.
+					const next = accept({
+						...current,
+						seq: ended.seq,
+						status: "ended",
+						drawOffer: null,
+						serverNow: ended.summary.endedAt,
+					})
 					return shown
-						? undefined
+						? emit(MatchEvent.updated({ view: next }))
 						: emit(MatchEvent.ended({ view: next, result: ended.summary.result }))
 				},
 			},

@@ -11,6 +11,7 @@ import type { GameState, PointId } from "@damdaman/engine"
 import { ClientMsg, IllegalTurn, ServerMsg, StaleSeq } from "@damdaman/protocol"
 import type { MatchView, RoomId, UserId } from "@damdaman/protocol"
 import { Schema } from "effect"
+import { matchLine } from "../src/app/result-line"
 import { MatchEvent } from "../src/match/types"
 import { RECONNECT_WINDOW_MS, RETRY_LAST_MS, RETRY_MS, roomSource } from "../src/net/room-socket"
 import type { RoomSocketDeps } from "../src/net/room-socket"
@@ -128,6 +129,8 @@ const viewOf = (game: GameState, seq: number, you: "A" | "B" = "A"): MatchView =
 	serverNow: 1_000_000,
 	drawOffer: null,
 	status: "playing",
+	stats: { kings: { A: 0, B: 0 }, dams: { A: 0, B: 0 } },
+	startedAt: 900_000,
 })
 
 const start = () => initialState(setup.rules, "A")
@@ -333,6 +336,8 @@ describe("room socket: folding messages", () => {
 		let seq = 0
 		ws.receive(server["room:snapshot"].make({ view: viewOf(game, seq) }))
 		let claims = 0
+		const kings = { A: 0, B: 0 }
+		const dams = { A: 0, B: 0 }
 		for (let ply = 0; outcome(game).kind === "ongoing"; ply++) {
 			expect(ply).toBeLessThan(2000)
 			if (game.pendingDam && ply % 2 === 0) {
@@ -348,11 +353,15 @@ describe("room socket: folding messages", () => {
 				game = claimed.value
 				ws.receive(server["game:dam_claimed"].make({ seq: ++seq, seat: game.turn, points }))
 				claims++
+				dams[game.turn]++
 				if (outcome(game).kind !== "ongoing") {
 					break
 				}
 			}
 			const next = turnPlayed(game, ++seq)
+			if (ServerMsg.guards["game:turn_played"](next.msg) && next.msg.promoted) {
+				kings[next.msg.seat]++
+			}
 			ws.receive(next.msg)
 			game = next.after
 			const last = events.at(-1)!
@@ -372,16 +381,24 @@ describe("room socket: folding messages", () => {
 					firstSeat: "A",
 					result: { kind: "draw", reason: "agreed" },
 					turns: game.ply,
-					startedAt: 0,
-					endedAt: 1,
+					startedAt: 900_000,
+					endedAt: 965_000,
 				},
 			}),
 		)
-		expect(events).toHaveLength(before)
+		// No second snapshot or `ended` event: one `updated` view moves the clock to the Room's end time.
+		expect(events).toHaveLength(before + 1)
+		const settled = events.at(-1)
+		expect(MatchEvent.$is("updated")(settled)).toBe(true)
+		expect(MatchEvent.$is("updated")(settled) && matchLine(settled.view)).toBe(
+			"Klasik · 10 stones · " + game.ply + " moves · 1:05",
+		)
 		expect(ws.sentMsgs).toEqual([])
 		expect(claims).toBeGreaterThanOrEqual(0)
-		const lastPlayed = events.filter(MatchEvent.$is("played")).pop()
+		const lastPlayed = events.filter(MatchEvent.$is("played")).at(-1)
 		expect(lastPlayed).toMatchObject({ view: { status: "ended" } })
+		// The fold counts kings and DAM calls the way the Room does.
+		expect(lastPlayed).toMatchObject({ view: { stats: { kings, dams } } })
 	})
 
 	test("room:ended for a match the engine has not finished is an update", () => {
@@ -436,6 +453,8 @@ describe("room socket: folding messages", () => {
 			)
 			expect(MatchEvent.$is("ended")(events.at(-1))).toBe(true)
 			expect(events.at(-1)).toMatchObject({ result })
+			// The view's clock stops at the Room's end time, so the match length counts to it.
+			expect(events.at(-1)).toMatchObject({ view: { serverNow: 1 } })
 		}
 	})
 })

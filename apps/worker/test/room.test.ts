@@ -312,7 +312,7 @@ describe("hibernation", () => {
 })
 
 describe("storage tables", () => {
-	test("the constructor creates all five tables, and schema_version is 1", async () => {
+	test("the constructor creates all six tables, and schema_version is 1", async () => {
 		const { h } = await started()
 		const tables = h.sqlite
 			.query("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
@@ -323,6 +323,7 @@ describe("storage tables", () => {
 			{ name: "moves" },
 			{ name: "outbox" },
 			{ name: "state" },
+			{ name: "tallies" },
 		])
 		expect(h.sqlite.query("SELECT schema_version FROM meta").get()).toEqual({ schema_version: 1 })
 	})

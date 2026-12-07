@@ -149,6 +149,7 @@ describe("a full match through the handlers", () => {
 				expect(ended).toHaveLength(1)
 				expect(messages(socket).at(-1)).toEqual(ended[0])
 			}
+
 			const ended = messages(t.a).at(-1)!
 			if (!ServerMsg.guards["room:ended"](ended)) {
 				throw new Error("not ended")
@@ -177,6 +178,20 @@ describe("a full match through the handlers", () => {
 			// The match is over: another action is NotPlaying.
 			await t.room.send(t.sockets[final.turn], client["game:resign"].make({ seq: t.seq() }))
 			expect(rejection(t.sockets[final.turn])?.error).toEqual(new NotPlaying({ status: "ended" }))
+
+			// A snapshot after the match carries the counts the broadcast messages add up to.
+			const count = (seat: Seat, kind: "kings" | "dams") =>
+				kind === "kings"
+					? messages(t.a)
+							.filter(ServerMsg.guards["game:turn_played"])
+							.filter((m) => m.seat === seat && m.promoted).length
+					: dams(t.a).filter((m) => m.seat === seat).length
+			await t.room.send(t.a, client["room:sync"].make({}))
+			const snapshot = messages(t.a).filter(ServerMsg.guards["room:snapshot"]).at(-1)!
+			expect(snapshot.view.stats).toEqual({
+				kings: { A: count("A", "kings"), B: count("B", "kings") },
+				dams: { A: count("A", "dams"), B: count("B", "dams") },
+			})
 		})
 	}
 })

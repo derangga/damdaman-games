@@ -22,6 +22,7 @@ flowchart LR
     meta
     state
     moves
+    tallies
     deadlines
     outbox
   end
@@ -288,6 +289,12 @@ CREATE TABLE IF NOT EXISTS moves (
 	at INTEGER NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS tallies (
+	seat TEXT PRIMARY KEY,          -- one row for each seat that has made a king or called DAM
+	kings INTEGER NOT NULL DEFAULT 0,
+	dams INTEGER NOT NULL DEFAULT 0
+);
+
 CREATE TABLE IF NOT EXISTS deadlines (
 	kind TEXT NOT NULL,             -- start, turn, reconnect, rematch, outbox, release, cleanup
 	seat TEXT NOT NULL DEFAULT '',  -- set for reconnect, empty otherwise
@@ -304,7 +311,7 @@ CREATE TABLE IF NOT EXISTS outbox (
 
 `init` writes `meta`, `state` and the `start` deadline (`created_at` + 30 s) in one transaction, with status `waiting`, `seq` 0 and `turn_deadline` empty. When the second seat connects for the first time, `seats_seen`, `meta.status = 'playing'`, `turn_deadline`, the `turn` deadline row (same time) and the deletion of the `start` row happen in one transaction. A seat with no open socket at that moment, because it left while the match waited, then gets a `reconnect` row like a seat whose socket closes during play. `turn_deadline` is empty while the match waits.
 
-A turn writes `state`, replaces the `turn` deadline row (the same time as `turn_deadline`) and adds one `moves` row (`kind` turn, `points` the path) in the same transaction. A DAM claim does the same with `kind` dam, and `points` and `captured` both hold the claimed points. The Room never writes one without the other. Every accepted action bumps `seq`, so a draw offer or the end of the match leaves a gap in `moves.seq`. A turn also clears `draw_offer` when the mover is the seat that did not make the offer.
+A turn writes `state`, replaces the `turn` deadline row (the same time as `turn_deadline`) and adds one `moves` row (`kind` turn, `points` the path) in the same transaction. A DAM claim does the same with `kind` dam, and `points` and `captured` both hold the claimed points. A turn that promoted a stone also adds one to `tallies.kings` for the mover, and a DAM claim adds one to `tallies.dams`, in the same transaction. A seat with no row has counted nothing, so a match already running when `tallies` first appears counts only from then on. `tallies` is a table of its own, so a Room created before it existed gets it empty and keeps `schema_version` 1. The Room never writes one without the other. Every accepted action bumps `seq`, so a draw offer or the end of the match leaves a gap in `moves.seq`. A turn also clears `draw_offer` when the mover is the seat that did not make the offer.
 
 A socket that closes while the match is playing inserts the seat's `reconnect` row and bumps `seq` in one transaction. The seat's next connect deletes that row and bumps `seq` in one transaction. Both bumps carry a `game:presence` message.
 

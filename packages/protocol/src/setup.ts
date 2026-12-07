@@ -92,6 +92,12 @@ export const MatchSummary = Schema.Struct({
 })
 export type MatchSummary = typeof MatchSummary.Type
 
+const SeatCounts = Schema.Struct({ A: Schema.Int, B: Schema.Int })
+
+/** What the result screen counts besides captures, per seat: kings made and DAM calls claimed. */
+export const MatchStats = Schema.Struct({ kings: SeatCounts, dams: SeatCounts })
+export type MatchStats = typeof MatchStats.Type
+
 export const MatchView = Schema.Struct({
 	seq: Seq,
 	roomId: RoomId,
@@ -103,6 +109,8 @@ export const MatchView = Schema.Struct({
 	serverNow: Millis, // lets the client work out its clock offset
 	drawOffer: Schema.NullOr(Seat),
 	status: RoomStatus,
+	stats: MatchStats,
+	startedAt: Millis, // server time, the same as `MatchSummary.startedAt`
 })
 export type MatchView = typeof MatchView.Type
 
