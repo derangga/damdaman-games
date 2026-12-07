@@ -220,11 +220,11 @@ The phone is on plain HTTP, so some browser APIs that need a secure context stay
 The Service Worker, the web app manifest, Screen Wake Lock, invite notifications and the two-tab rule are the Phase 8 browser features. `vite dev` registers no Service Worker, so hot reload is untouched and a stale cache never hides a change. The worker is part of the production build only (`import.meta.env.PROD`):
 
 ```sh
-bunx --bun vite build apps/web
+bun run build:web
 bunx --bun vite preview apps/web
 ```
 
-Open the preview address, usually `http://localhost:4173`. `localhost` counts as a secure context, so the worker, Wake Lock and notifications all work there. `vite preview` reuses `server.proxy`, so `/api`, `/auth` and `/ws` go to the Worker on port 1337. Start `bun run dev` first, add `http://localhost:4173` to `APP_ORIGIN` in `.env` and restart it, and the preview plays the whole game with the built files and the Service Worker. Nothing serves the built site on a deployed stage yet, so installing the app on a phone cannot be tried there; `cloudflared tunnel --url http://localhost:4173` gives a phone an HTTPS address for the preview.
+Open the preview address, usually `http://localhost:4173`. `localhost` counts as a secure context, so the worker, Wake Lock and notifications all work there. `vite preview` reuses `server.proxy`, so `/api`, `/auth` and `/ws` go to the Worker on port 1337. Start `bun run dev` first, add `http://localhost:4173` to `APP_ORIGIN` in `.env` and restart it, and the preview plays the whole game with the built files and the Service Worker. `cloudflared tunnel --url http://localhost:4173` gives a phone an HTTPS address for the preview. A deployed stage serves the same build (see [Serve the built site](#serve-the-built-site)).
 
 What to check, in Chrome DevTools, Application tab:
 
@@ -238,6 +238,12 @@ What to check, in Chrome DevTools, Application tab:
 To clear the worker after testing: Application, Service Workers, Unregister, then Application, Storage, "Clear site data". Or run `navigator.serviceWorker.getRegistrations().then((all) => all.forEach((r) => r.unregister()))` and `caches.keys().then((all) => all.forEach((k) => caches.delete(k)))` in the console.
 
 The icons in `apps/web/public/icons` come from `bun apps/web/scripts/make-icons.ts`. It draws them from the colors in `src/tokens.css` and writes the PNGs by hand with `node:zlib`, so nothing is downloaded. Run it only after you change the drawing, and commit the PNGs.
+
+## Serve the built site
+
+`bun run build:web` writes the site to `apps/web/dist/client`. The Worker serves that folder through its `assets` setting in `apps/worker/src/index.ts`, so a deployed stage has one origin for the site and the API. `/api/*`, `/auth/*` and `/ws/*` reach the Worker first. Any other path that matches no file, such as an invite link `/i/<UserId>/<InviteId>`, gets `index.html`. The asset layer answers `/sw.js` with `Cache-Control: max-age=0, must-revalidate`, so a new build reaches the browser on the next load.
+
+Run `bun run build:web` before `alchemy deploy`. A deploy with no `dist/client` ships a site with no files. `alchemy dev` only logs "Could not read assets directory" and works as before, because Vite serves the client there.
 
 ## Reset local data
 

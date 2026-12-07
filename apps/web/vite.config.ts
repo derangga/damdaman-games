@@ -29,6 +29,8 @@ export default defineConfig({
 	// The Service Worker names its cache after this, so each build starts a new cache and the old one is deleted.
 	define: { __BUILD__: JSON.stringify(Date.now().toString(36)) },
 	build: {
+		// `tsc --build` also emits into `dist`, so the site gets its own folder. The Worker serves this one.
+		outDir: "dist/client",
 		rollupOptions: {
 			// `sw.js` is a second entry beside index.html, so it is bundled with `sw-rules.ts` and gets `__BUILD__`.
 			input: { main: "index.html", sw: "sw/sw.ts" },

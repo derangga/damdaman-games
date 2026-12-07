@@ -46,6 +46,14 @@ export default class Worker extends Cloudflare.Worker<Worker>()(
 		main: import.meta.url,
 		compatibility: { date: "2026-11-17" },
 		dev: { port: 1337, strictPort: true },
+		// The built site (`bun run build:web`), served from the same origin as the API. Relative to where alchemy runs, the repo root.
+		assets: {
+			directory: "apps/web/dist/client",
+			// A deep link such as `/i/<UserId>/<InviteId>` gets the app shell.
+			notFoundHandling: "single-page-application",
+			// The API, the OAuth callbacks and the sockets always reach the Worker, never the app shell.
+			runWorkerFirst: ["/api/*", "/auth/*", "/ws/*"],
+		},
 	},
 	Effect.gen(function* () {
 		const config = yield* AppConfig
