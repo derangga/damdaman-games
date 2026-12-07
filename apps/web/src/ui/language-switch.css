@@ -1,0 +1,51 @@
+/* Two pills, one radio each. The native radio fills its pill, so taps, arrow keys and screen readers work. */
+.language-switch {
+	display: flex;
+	gap: var(--space-2);
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+.language-option {
+	position: relative;
+	display: flex;
+	align-items: center;
+	box-sizing: border-box;
+	height: 44px;
+	padding: 0 14px;
+	border: 2px solid var(--color-line);
+	border-radius: var(--radius-full);
+	font-size: 15px;
+	font-weight: 500;
+	cursor: pointer;
+}
+.language-switch[data-compact="true"] .language-option {
+	height: 36px;
+	padding: 0 12px;
+	font-size: var(--text-sm);
+	font-weight: 600;
+	letter-spacing: 0.04em;
+}
+.language-option input {
+	position: absolute;
+	opacity: 0;
+	inset: 0;
+	margin: 0;
+	cursor: pointer;
+}
+.language-option:has(input:checked) {
+	border-color: var(--color-paper);
+	background: var(--color-paper);
+	color: var(--color-navy);
+	font-weight: 600;
+}
+.language-option:has(input:focus-visible) {
+	outline: 3px solid var(--color-sun);
+	outline-offset: 3px;
+}
+@media (hover: hover) and (pointer: fine) {
+	.language-option:not(:has(input:checked)):hover {
+		background: var(--color-sky-deep);
+	}
+}

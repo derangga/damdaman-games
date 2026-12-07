@@ -2,6 +2,7 @@ import { board, pointId } from "@damdaman/engine"
 import { createRenderer } from "@damdaman/renderer"
 import type { Renderer, StoneInstance } from "@damdaman/renderer"
 import { useEffect, useRef, useState } from "react"
+import { m } from "../paraglide/messages.js"
 import { useReducedMotion } from "../ui/useReducedMotion"
 import type { Settings } from "./settings"
 
@@ -65,12 +66,8 @@ export const BoardPreview = ({ theme, stoneStyle }: Pick<Settings, "theme" | "st
 
 	return (
 		<div className="settings-preview">
-			<canvas
-				ref={canvas}
-				role="img"
-				aria-label="Preview of the board with your theme and stones"
-			/>
-			{failed && <p className="settings-preview-note">The preview could not start.</p>}
+			<canvas ref={canvas} role="img" aria-label={m.settings_preview_label()} />
+			{failed && <p className="settings-preview-note">{m.settings_preview_failed()}</p>}
 		</div>
 	)
 }

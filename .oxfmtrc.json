@@ -10,6 +10,8 @@
 		"flake.nix",
 		"node_modules",
 		"dist",
+		"apps/web/src/paraglide",
+		"apps/web/project.inlang/cache",
 		"verification/spike/model.mjs",
 		"verification/build"
 	]

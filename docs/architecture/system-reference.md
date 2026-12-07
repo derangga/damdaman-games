@@ -481,7 +481,7 @@ An online match that has ended shows `app/Result.tsx` in place of the board, on 
 
 ### Settings
 
-`settings/settings.ts` keeps what a player chose on this device. Nothing here goes over the network, and the opponent never sees it. The `Settings` schema is saved as JSON under the one `localStorage` key `damdaman:settings`, written at once on every change.
+`settings/settings.ts` keeps what a player chose on this device. Nothing here goes over the network, and the opponent never sees it. The `Settings` schema is saved as JSON under the `localStorage` key `damdaman:settings`, written at once on every change. The language is not in `Settings`: Paraglide keeps it in its own `localStorage` key, `PARAGLIDE_LOCALE`, saved only when the player picks a language. A language the browser merely asked for is never saved (`locale.ts`).
 
 | Field           | Type                                                          | Default  |
 | --------------- | ------------------------------------------------------------- | -------- |

@@ -4,7 +4,7 @@ import { Effect, Option, Schema, Struct, pipe } from "effect"
 import { Atom } from "effect/reactivity"
 import { DEFAULT_LEVELS } from "../audio/engine"
 
-/** The one localStorage key. Its value is the JSON of a `Settings`. */
+/** The localStorage key of the settings. Its value is the JSON of a `Settings`. The language is kept apart, by Paraglide. */
 export const SETTINGS_KEY = "damdaman:settings"
 /** The key the mute switch used before `Settings` existed. Read once, when there are no saved settings yet. */
 export const LEGACY_MUTED_KEY = "damdaman:muted"

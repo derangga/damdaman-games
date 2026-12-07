@@ -1,3 +1,4 @@
+import { paraglideVitePlugin } from "@inlang/paraglide-js"
 import react from "@vitejs/plugin-react"
 import { defineConfig } from "vite"
 import type { Plugin } from "vite"
@@ -23,7 +24,16 @@ const precacheList = (): Plugin => ({
 })
 
 export default defineConfig({
-	plugins: [react(), precacheList()],
+	plugins: [
+		// The same options as the `paraglide` script in package.json, which compiles before typecheck, lint and test.
+		paraglideVitePlugin({
+			project: "./project.inlang",
+			outdir: "./src/paraglide",
+			strategy: ["localStorage", "preferredLanguage", "baseLocale"],
+		}),
+		react(),
+		precacheList(),
+	],
 	// The renderer's module worker imports other modules, so it bundles as ES.
 	worker: { format: "es" },
 	// The Service Worker names its cache after this, so each build starts a new cache and the old one is deleted.

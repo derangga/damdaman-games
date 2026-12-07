@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react"
 import { signInMessage, signInProblemOf } from "../auth/signin"
 import { savePendingInvite } from "../lobby/link"
+import { m } from "../paraglide/messages.js"
 import { Button } from "../ui/Button"
+import { LanguageSwitch } from "../ui/LanguageSwitch"
 import { MiniBoard } from "../ui/MiniBoard"
 import { DevSignIn } from "./DevSignIn"
 import "./landing.css"
@@ -52,6 +54,9 @@ export const Landing = () => {
 
 	return (
 		<main className="landing">
+			<div className="landing-language">
+				<LanguageSwitch compact />
+			</div>
 			<div className="landing-wordmark" aria-hidden="true">
 				Dam-daman
 			</div>
@@ -60,10 +65,10 @@ export const Landing = () => {
 				<div className="landing-copy">
 					<div className="landing-hero">
 						<h1>Dam-daman</h1>
-						<p className="landing-tagline">Jump. Capture. Call DAM!</p>
+						<p className="landing-tagline">{m.landing_tagline()}</p>
 						<p>
-							The village board game from Java, now online.
-							<span className="landing-more"> Play a friend or a stranger in a few taps.</span>
+							{m.landing_intro()}
+							<span className="landing-more"> {m.landing_intro_more()}</span>
 						</p>
 					</div>
 					<div className="landing-actions">
@@ -74,11 +79,11 @@ export const Landing = () => {
 						)}
 						<Button.PageLink tone="light" href="/auth/google/start">
 							<GoogleMark />
-							Continue with Google
+							{m.landing_google()}
 						</Button.PageLink>
 						<Button.PageLink tone="slate" href="/auth/github/start">
 							<GitHubMark />
-							Continue with GitHub
+							{m.landing_github()}
 						</Button.PageLink>
 						{import.meta.env.DEV && <DevSignIn />}
 					</div>

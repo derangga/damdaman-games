@@ -1,10 +1,11 @@
+import { m } from "../paraglide/messages.js"
 import type { Route } from "./router"
 
-/** The shell's three destinations. The design shows nothing else in navigation. */
+/** The shell's three destinations. The design shows nothing else in navigation. `label` is a message: call it. */
 export const tabs = [
-	{ id: "play", to: "lobby", label: "Play" },
-	{ id: "history", to: "history", label: "History" },
-	{ id: "settings", to: "settings", label: "Settings" },
+	{ id: "play", to: "lobby", label: m.nav_play },
+	{ id: "history", to: "history", label: m.nav_history },
+	{ id: "settings", to: "settings", label: m.nav_settings },
 ] as const
 
 export type Tab = (typeof tabs)[number]["id"]

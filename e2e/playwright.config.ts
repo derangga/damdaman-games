@@ -11,7 +11,8 @@ export default defineConfig({
 	timeout: 90_000,
 	expect: { timeout: 15_000 },
 	reporter: "list",
-	use: { baseURL: web, trace: "retain-on-failure", ...devices["Desktop Chrome"] },
+	// The browser's language is pinned, so the English selectors hold on a machine set to Indonesian.
+	use: { baseURL: web, trace: "retain-on-failure", ...devices["Desktop Chrome"], locale: "en-US" },
 	webServer: {
 		command: "bun run dev",
 		cwd: "..",

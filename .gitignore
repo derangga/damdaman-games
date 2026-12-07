@@ -7,6 +7,9 @@ node_modules/
 !.env.prod.example
 dist/
 *.tsbuildinfo
+# Compiled by Paraglide from apps/web/messages. `bun run messages` rebuilds it.
+apps/web/src/paraglide/
+apps/web/project.inlang/cache/
 
 test-results/
 playwright-report/

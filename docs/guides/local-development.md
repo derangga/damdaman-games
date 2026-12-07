@@ -166,20 +166,21 @@ Timer lengths come from `Config` in the Worker, with the Phase 0 values as defau
 
 ## Scripts
 
-| Command               | What it does                                                                                                                                 |
-| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `bun run dev`         | Starts `alchemy dev`: workerd with the Worker, objects and local D1, plus the Vite dev server                                                |
-| `bun run dev:lan`     | The same as `bun run dev`, with Vite listening on all network interfaces so a phone can connect                                              |
-| `bun run dev:web`     | Starts only Vite, for the one-screen game in Phase 1. Needs no Worker.                                                                       |
-| `bun run verify`      | Checks the Bend 2 proofs of the rules, then compares the compiled model with the engine                                                      |
-| `bun run test`        | Runs the handler checks and engine examples with `bun test`                                                                                  |
-| `bun run test:e2e`    | Starts `bun run dev` and runs the Playwright tests, which play matches in two browser contexts                                               |
-| `bun run typecheck`   | Runs `tsc --build` on the whole workspace                                                                                                    |
-| `bun run lint`        | Runs oxlint and the ast-grep rules                                                                                                           |
-| `bun run format`      | Formats the repo with oxfmt. `bun run format:check` only reports differences, for CI.                                                        |
-| `bun run db:reset`    | Deletes `.alchemy/local`: the local D1 data and the objects' local storage. Alchemy's state stays.                                           |
-| `bun run deploy`      | Deploys your personal stage with `alchemy deploy`. Needs a Cloudflare account.                                                               |
-| `bun run deploy:prod` | Deploys the `prod` stage to damdaman.rangga.site from `.env.prod`. See [Deploy production](../architecture/tech-stack.md#deploy-production). |
+| Command               | What it does                                                                                                                                                  |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bun run dev`         | Starts `alchemy dev`: workerd with the Worker, objects and local D1, plus the Vite dev server                                                                 |
+| `bun run dev:lan`     | The same as `bun run dev`, with Vite listening on all network interfaces so a phone can connect                                                               |
+| `bun run dev:web`     | Starts only Vite, for the one-screen game in Phase 1. Needs no Worker.                                                                                        |
+| `bun run verify`      | Checks the Bend 2 proofs of the rules, then compares the compiled model with the engine                                                                       |
+| `bun run test`        | Runs the handler checks and engine examples with `bun test`                                                                                                   |
+| `bun run test:e2e`    | Starts `bun run dev` and runs the Playwright tests, which play matches in two browser contexts                                                                |
+| `bun run messages`    | Compiles `apps/web/messages` into `apps/web/src/paraglide`. `typecheck`, `lint` and `test` run it first, and the Vite plugin runs it on every build and save. |
+| `bun run typecheck`   | Runs `tsc --build` on the whole workspace                                                                                                                     |
+| `bun run lint`        | Runs oxlint and the ast-grep rules                                                                                                                            |
+| `bun run format`      | Formats the repo with oxfmt. `bun run format:check` only reports differences, for CI.                                                                         |
+| `bun run db:reset`    | Deletes `.alchemy/local`: the local D1 data and the objects' local storage. Alchemy's state stays.                                                            |
+| `bun run deploy`      | Deploys your personal stage with `alchemy deploy`. Needs a Cloudflare account.                                                                                |
+| `bun run deploy:prod` | Deploys the `prod` stage to damdaman.rangga.site from `.env.prod`. See [Deploy production](../architecture/tech-stack.md#deploy-production).                  |
 
 Claude Code sessions in this repo run a Stop hook (`.claude/settings.json`). It formats the repo and runs lint, and it feeds any lint errors back to Claude. The hook needs `bun` on your PATH, which the Nix shell provides.
 
@@ -245,6 +246,24 @@ The icons in `apps/web/public/icons` come from `bun apps/web/scripts/make-icons.
 `bun run build:web` writes the site to `apps/web/dist/client`. The Worker serves that folder through its `assets` setting in `apps/worker/src/index.ts`, so a deployed stage has one origin for the site and the API. `/api/*`, `/auth/*` and `/ws/*` reach the Worker first. Any other path that matches no file, such as an invite link `/i/<UserId>/<InviteId>`, gets `index.html`. The asset layer answers `/sw.js` with `Cache-Control: max-age=0, must-revalidate`, so a new build reaches the browser on the next load.
 
 Run `bun run build:web` before `alchemy deploy`. A deploy with no `dist/client` ships a site with no files. `alchemy dev` only logs "Could not read assets directory" and works as before, because Vite serves the client there.
+
+## Add a message
+
+Every word the player reads lives in `apps/web/messages/en.json` (the base language) and `apps/web/messages/id.json`. Code reads them through `m`, so a missing or misspelled message fails the typecheck.
+
+1. Add the key to `en.json` and to `id.json`. Use `snake_case`, start with the screen (`settings_mute`), and keep both files in the same order.
+2. Write a placeholder as `{name}` in both languages, for example `"Signed in with {provider}"`.
+3. Run `bun run messages`, or leave `bun run dev:web` running, which compiles on every save.
+4. Import `m` and call the message: `import { m } from "../paraglide/messages.js"`, then `m.settings_mute()` or `m.settings_signed_in_with({ provider })`.
+
+Rules:
+
+- Do not translate preset names or game terms: Klasik, Wajib makan, Raja terbang, DAM, gunungan and ngeracik read the same in both languages. Translate only the line that explains them.
+- A table of labels holds the message function, not its text: `{ label: m.nav_play }`, called as `label()`. The text is then read when it is drawn.
+- `apps/web/test/i18n.test.ts` fails when the two files differ in keys or placeholders, or when an Indonesian message is the same as its English one.
+- `apps/web/src/paraglide` is generated and not committed. It is ignored by git, oxlint and oxfmt. The first compile of a fresh clone fetches the message format plugin from the CDN named in `apps/web/project.inlang/settings.json`, so it needs a network once.
+
+The language is picked by a saved choice, then the browser language, then English. To try the other language, use the toggle on the landing page or the Language block in Settings. The page reloads, which is intended. The end-to-end tests pin the browser to `en-US`, so the English selectors hold on a machine set to Indonesian.
 
 ## Run the end-to-end tests
 

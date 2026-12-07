@@ -1,14 +1,15 @@
 import { useAtomSet } from "@effect/atom-react"
 import { Atom } from "effect/reactivity"
 import { useCallback, useEffect } from "react"
+import { m } from "../paraglide/messages.js"
 
 export const screens = {
-	landing: { path: "/", title: "Dam-daman" },
-	lobby: { path: "/lobby", title: "Lobby" },
-	setup: { path: "/setup", title: "Match setup" },
-	match: { path: "/match", title: "Match" },
-	history: { path: "/history", title: "History" },
-	settings: { path: "/settings", title: "Settings" },
+	landing: { path: "/", title: () => "Dam-daman" },
+	lobby: { path: "/lobby", title: m.title_lobby },
+	setup: { path: "/setup", title: m.title_setup },
+	match: { path: "/match", title: m.title_match },
+	history: { path: "/history", title: m.nav_history },
+	settings: { path: "/settings", title: m.nav_settings },
 } as const
 
 export type Route = keyof typeof screens

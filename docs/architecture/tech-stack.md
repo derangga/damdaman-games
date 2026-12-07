@@ -4,31 +4,34 @@ This doc maps each part of [the system design](system-design.md) to a tool, a pa
 
 ## Stack at a glance
 
-| Concern                               | Choice                                                                                              | Package                                                         | First used in |
-| ------------------------------------- | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ------------- |
-| Language                              | TypeScript, strict mode                                                                             | `typescript`                                                    | Phase 1       |
-| Package manager, scripts and monorepo | Bun workspaces                                                                                      | `bun`                                                           | Phase 1       |
-| Dev environment                       | Nix flake with Bun, Bend 2 and the tools below                                                      | `flake.nix`                                                     | Phase 1       |
-| Runtime                               | Cloudflare Workers (workerd)                                                                        |                                                                 | Phase 2       |
-| Infrastructure as code and local dev  | Alchemy v2                                                                                          | `alchemy`, `@alchemy.run/cloudflare`                            | Phase 2       |
-| Backend logic                         | Effect 4                                                                                            | `effect`                                                        | Phase 2       |
-| Message schemas                       | Effect Schema                                                                                       | `effect`                                                        | Phase 2       |
-| D1 access                             | A small `Db` service over the D1 binding, with `query` and `batch`                                  | `@alchemy.run/cloudflare`                                       | Phase 3       |
-| Room storage access                   | A small `RoomStorage` service over the object's SQLite, through two calls: `exec` and `transaction` | `@alchemy.run/cloudflare`                                       | Phase 2       |
-| Rules engine                          | Plain TypeScript, no dependencies                                                                   | `@damdaman/engine`                                              | Phase 1       |
-| Frontend build                        | Vite, served from the Worker's `assets` on a deployed stage                                         | `vite`                                                          | Phase 1       |
-| UI framework                          | React (see [the UI framework choice](#use-react-for-the-screens-and-keep-the-board-framework-free)) | `react`, `react-dom`                                            | Phase 1       |
-| Client state                          | Effect atoms                                                                                        | `@effect/atom-react`                                            | Phase 1       |
-| Styles                                | Plain CSS with custom properties from `tokens.css`                                                  |                                                                 | Phase 1       |
-| Font                                  | Fredoka, self-hosted                                                                                | `@fontsource-variable/fredoka`                                  | Phase 1       |
-| Board rendering                       | Our own: Canvas 2D, then WebGL2, then WebGPU                                                        | `@damdaman/renderer`                                            | Phase 1, 6, 7 |
-| Sound                                 | Web Audio, ZzFX, Kenney CC0 sounds                                                                  | ZzFX copied into `apps/web/src/audio/zzfx.ts` (MIT), no package | Phase 6       |
-| Formal verification of the rules      | Bend 2 proofs                                                                                       | `bend`                                                          | Phase 1       |
-| Handler checks with service fakes     | Bun's built-in test runner                                                                          | `bun test`                                                      | Phase 2       |
-| End-to-end tests                      | Playwright on Bun, two browser contexts                                                             | `@playwright/test`                                              | Phase 2       |
-| Lint                                  | oxlint with the Cloudflare preset, plus ast-grep rules for Effect patterns                          | `oxlint`, `@cloudflare/oxlint-config`, `tsrs`, `@ast-grep/cli`  | Phase 1       |
-| Format                                | oxfmt                                                                                               | `oxfmt`                                                         | Phase 1       |
-| CI deploy of production               | GitHub Actions running `alchemy deploy --stage prod`, started by hand                               |                                                                 | Phase 5       |
+| Concern                                  | Choice                                                                                                                                    | Package                                                         | First used in |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ------------- |
+| Language                                 | TypeScript, strict mode                                                                                                                   | `typescript`                                                    | Phase 1       |
+| Package manager, scripts and monorepo    | Bun workspaces                                                                                                                            | `bun`                                                           | Phase 1       |
+| Dev environment                          | Nix flake with Bun, Bend 2 and the tools below                                                                                            | `flake.nix`                                                     | Phase 1       |
+| Runtime                                  | Cloudflare Workers (workerd)                                                                                                              |                                                                 | Phase 2       |
+| Infrastructure as code and local dev     | Alchemy v2                                                                                                                                | `alchemy`, `@alchemy.run/cloudflare`                            | Phase 2       |
+| Backend logic                            | Effect 4                                                                                                                                  | `effect`                                                        | Phase 2       |
+| Message schemas                          | Effect Schema                                                                                                                             | `effect`                                                        | Phase 2       |
+| D1 access                                | A small `Db` service over the D1 binding, with `query` and `batch`                                                                        | `@alchemy.run/cloudflare`                                       | Phase 3       |
+| Room storage access                      | A small `RoomStorage` service over the object's SQLite, through two calls: `exec` and `transaction`                                       | `@alchemy.run/cloudflare`                                       | Phase 2       |
+| Rules engine                             | Plain TypeScript, no dependencies                                                                                                         | `@damdaman/engine`                                              | Phase 1       |
+| Frontend build                           | Vite, served from the Worker's `assets` on a deployed stage                                                                               | `vite`                                                          | Phase 1       |
+| UI framework                             | React (see [the UI framework choice](#use-react-for-the-screens-and-keep-the-board-framework-free))                                       | `react`, `react-dom`                                            | Phase 1       |
+| Client state                             | Effect atoms                                                                                                                              | `@effect/atom-react`                                            | Phase 1       |
+| Languages (English and Bahasa Indonesia) | Paraglide JS: it compiles `apps/web/messages/{en,id}.json` into typed functions. A saved choice, then the browser language, then English. | `@inlang/paraglide-js`                                          | Phase 9       |
+| Styles                                   | Plain CSS with custom properties from `tokens.css`                                                                                        |                                                                 | Phase 1       |
+| Font                                     | Fredoka, self-hosted                                                                                                                      | `@fontsource-variable/fredoka`                                  | Phase 1       |
+| Board rendering                          | Our own: Canvas 2D, then WebGL2, then WebGPU                                                                                              | `@damdaman/renderer`                                            | Phase 1, 6, 7 |
+| Sound                                    | Web Audio, ZzFX, Kenney CC0 sounds                                                                                                        | ZzFX copied into `apps/web/src/audio/zzfx.ts` (MIT), no package | Phase 6       |
+| Formal verification of the rules         | Bend 2 proofs                                                                                                                             | `bend`                                                          | Phase 1       |
+| Handler checks with service fakes        | Bun's built-in test runner                                                                                                                | `bun test`                                                      | Phase 2       |
+| End-to-end tests                         | Playwright on Bun, two browser contexts                                                                                                   | `@playwright/test`                                              | Phase 2       |
+| Lint                                     | oxlint with the Cloudflare preset, plus ast-grep rules for Effect patterns                                                                | `oxlint`, `@cloudflare/oxlint-config`, `tsrs`, `@ast-grep/cli`  | Phase 1       |
+| Format                                   | oxfmt                                                                                                                                     | `oxfmt`                                                         | Phase 1       |
+| CI deploy of production                  | GitHub Actions running `alchemy deploy --stage prod`, started by hand                                                                     |                                                                 | Phase 5       |
+
+The language is the one exception to "every choice follows the player": it stays on this device, in localStorage, and the Worker never sees it. `setLocale` saves the choice and reloads the page.
 
 All Effect packages share one version number in Effect 4. Pin `effect` and every `@effect/*` package to the same exact version. Pin Alchemy to an exact version too, because its Effect runtime API can still change.
 
@@ -55,12 +58,16 @@ damdaman-games/
 │   ├── web/                  the browser client
 │   │   ├── index.html
 │   │   ├── vite.config.ts
+│   │   ├── messages/         en.json (base) and id.json: every word the player reads
+│   │   ├── project.inlang/   Paraglide project settings (settings.json is committed, cache/ is not)
 │   │   ├── public/sounds/    Kenney CC0 files
 │   │   └── src/
 │   │       ├── main.tsx
+│   │       ├── locale.ts     reads the language once at start-up without saving it
+│   │       ├── paraglide/    compiled messages and runtime, generated by `bun run messages`, not committed
 │   │       ├── tokens.css    design tokens from Phase 0
 │   │       ├── app/          routes and screens: landing, lobby, setup, match, history, settings
-│   │       ├── ui/           shared components: Button, PlayerCard, TimerRing, Dialog, Toast
+│   │       ├── ui/           shared components: Button, PlayerCard, TimerRing, LanguageSwitch, Dialog, Toast
 │   │       ├── net/          lobby and room sockets, decoding, reconnect, seq check (room-socket.ts)
 │   │       ├── match/        the match store: server view, local path, animation queue
 │   │       ├── audio/        Web Audio setup, ZzFX sounds, sound map
@@ -117,44 +124,46 @@ Each package exports TypeScript source through `exports` in its `package.json`. 
 
 ## Where each part of the design lives
 
-| Part of the design                                                 | Folder                                         |
-| ------------------------------------------------------------------ | ---------------------------------------------- |
-| Board, `legalTurns`, `applyTurn`, `claimDam`, `outcome`            | `packages/engine/src`                          |
-| `ClientMsg`, `ServerMsg`, `RulesConfig`, IDs                       | `packages/protocol/src`                        |
-| HTTP API contract: `DamdamanApi`, `DevApi`, their errors           | `packages/protocol/src/api.ts`                 |
-| The Worker's `Session` middleware for the contract                 | `apps/worker/src/http/api.ts`                  |
-| The web client derived from the contract: `runApi`, `runDevApi`    | `apps/web/src/net/api.ts`                      |
-| Route table, and the `/auth/dev` and `/api/dev/match` gate         | `apps/worker/src/http/routes.ts`               |
-| Dev match: a room for two user ids, until the Matchmaker           | `apps/worker/src/http/dev-match.ts`            |
-| Sign-in and sessions: HTTP handlers                                | `apps/worker/src/http/auth.ts`                 |
-| Sign-in and sessions: user, session and profile queries            | `apps/worker/src/domain/auth.ts`               |
-| ID, session token and token hash generation                        | `apps/worker/src/domain/ids.ts`                |
-| Socket checks and forwarding                                       | `apps/worker/src/http/socket.ts`               |
-| OAuth start and callback, with their rate limits                   | `apps/worker/src/http/oauth.ts`                |
-| History API                                                        | `apps/worker/src/http/history.ts`              |
-| Open an invite link: `POST /api/invites/open`                      | `apps/worker/src/http/invites.ts`              |
-| User object: its class, bindings and production services           | `apps/worker/src/objects/user.ts`              |
-| User object: queue handlers, claim, release and the socket         | `apps/worker/src/domain/user.ts`               |
-| User object: invites, `deliverInvite` to `closeInvite`, the alarm  | `apps/worker/src/domain/user-invites.ts`       |
-| Matchmaker object: its class, bindings and production services     | `apps/worker/src/objects/matchmaker.ts`        |
-| Matchmaker object: `join`, `leave` and the pairing loop            | `apps/worker/src/domain/matchmaker.ts`         |
-| The Durable Object namespaces as services                          | `apps/worker/src/namespaces.ts`                |
-| Room object: its class, bindings and production services           | `apps/worker/src/objects/room.ts`              |
-| Room object: `init`, connect, socket messages, game actions        | `apps/worker/src/domain/room.ts`               |
-| `applyTurnE` and `claimDamE`: the engine as Effects                | `apps/worker/src/domain/engine.ts`             |
-| `MatchView` for one player                                         | `apps/worker/src/domain/view.ts`               |
-| Services from [the system reference](system-reference.md#services) | `apps/worker/src/services`                     |
-| D1 tables                                                          | `apps/worker/migrations`                       |
-| Match store and hints                                              | `apps/web/src/match`                           |
-| Lobby store, invite links and the open-invite call                 | `apps/web/src/lobby`                           |
-| Lobby socket                                                       | `apps/web/src/net/lobby-socket.ts`             |
-| Renderer interface and backends                                    | `packages/renderer/src`                        |
-| Sounds                                                             | `apps/web/src/audio`, `apps/web/public/sounds` |
-| Design tokens                                                      | `apps/web/src/tokens.css`                      |
-| Wake lock, tab ownership, invite notifications, registration       | `apps/web/src/pwa`                             |
-| Service Worker (built to `/sw.js`)                                 | `apps/web/sw`                                  |
-| Web app manifest and icons                                         | `apps/web/public`                              |
-| Icon generator (`make-icons.ts`)                                   | `apps/web/scripts`                             |
+| Part of the design                                                                 | Folder                                         |
+| ---------------------------------------------------------------------------------- | ---------------------------------------------- |
+| Board, `legalTurns`, `applyTurn`, `claimDam`, `outcome`                            | `packages/engine/src`                          |
+| `ClientMsg`, `ServerMsg`, `RulesConfig`, IDs                                       | `packages/protocol/src`                        |
+| HTTP API contract: `DamdamanApi`, `DevApi`, their errors                           | `packages/protocol/src/api.ts`                 |
+| The Worker's `Session` middleware for the contract                                 | `apps/worker/src/http/api.ts`                  |
+| The web client derived from the contract: `runApi`, `runDevApi`                    | `apps/web/src/net/api.ts`                      |
+| Route table, and the `/auth/dev` and `/api/dev/match` gate                         | `apps/worker/src/http/routes.ts`               |
+| Dev match: a room for two user ids, until the Matchmaker                           | `apps/worker/src/http/dev-match.ts`            |
+| Sign-in and sessions: HTTP handlers                                                | `apps/worker/src/http/auth.ts`                 |
+| Sign-in and sessions: user, session and profile queries                            | `apps/worker/src/domain/auth.ts`               |
+| ID, session token and token hash generation                                        | `apps/worker/src/domain/ids.ts`                |
+| Socket checks and forwarding                                                       | `apps/worker/src/http/socket.ts`               |
+| OAuth start and callback, with their rate limits                                   | `apps/worker/src/http/oauth.ts`                |
+| History API                                                                        | `apps/worker/src/http/history.ts`              |
+| Open an invite link: `POST /api/invites/open`                                      | `apps/worker/src/http/invites.ts`              |
+| User object: its class, bindings and production services                           | `apps/worker/src/objects/user.ts`              |
+| User object: queue handlers, claim, release and the socket                         | `apps/worker/src/domain/user.ts`               |
+| User object: invites, `deliverInvite` to `closeInvite`, the alarm                  | `apps/worker/src/domain/user-invites.ts`       |
+| Matchmaker object: its class, bindings and production services                     | `apps/worker/src/objects/matchmaker.ts`        |
+| Matchmaker object: `join`, `leave` and the pairing loop                            | `apps/worker/src/domain/matchmaker.ts`         |
+| The Durable Object namespaces as services                                          | `apps/worker/src/namespaces.ts`                |
+| Room object: its class, bindings and production services                           | `apps/worker/src/objects/room.ts`              |
+| Room object: `init`, connect, socket messages, game actions                        | `apps/worker/src/domain/room.ts`               |
+| `applyTurnE` and `claimDamE`: the engine as Effects                                | `apps/worker/src/domain/engine.ts`             |
+| `MatchView` for one player                                                         | `apps/worker/src/domain/view.ts`               |
+| Services from [the system reference](system-reference.md#services)                 | `apps/worker/src/services`                     |
+| D1 tables                                                                          | `apps/worker/migrations`                       |
+| Match store and hints                                                              | `apps/web/src/match`                           |
+| Lobby store, invite links and the open-invite call                                 | `apps/web/src/lobby`                           |
+| Lobby socket                                                                       | `apps/web/src/net/lobby-socket.ts`             |
+| Renderer interface and backends                                                    | `packages/renderer/src`                        |
+| Sounds                                                                             | `apps/web/src/audio`, `apps/web/public/sounds` |
+| Design tokens                                                                      | `apps/web/src/tokens.css`                      |
+| Messages: `en.json` and `id.json`, English is the base                             | `apps/web/messages`                            |
+| Inlang project for Paraglide (compiled to `apps/web/src/paraglide`, not committed) | `apps/web/project.inlang`                      |
+| Wake lock, tab ownership, invite notifications, registration                       | `apps/web/src/pwa`                             |
+| Service Worker (built to `/sw.js`)                                                 | `apps/web/sw`                                  |
+| Web app manifest and icons                                                         | `apps/web/public`                              |
+| Icon generator (`make-icons.ts`)                                                   | `apps/web/scripts`                             |
 
 ## Use Effect for the backend and keep the engine plain
 
@@ -308,4 +317,5 @@ Set these in the root `package.json` when Phase 1 starts, then change them only 
 - `flake.lock`: the nixpkgs revision that provides Bun and the other tools
 - `effect` and every `@effect/*` package: one exact version
 - `alchemy` and `@alchemy.run/cloudflare`: one exact version
+- `@inlang/paraglide-js`: one exact version (3.5.0 now). The message format plugin it loads at compile time is pinned in the CDN URL in `apps/web/project.inlang/settings.json` (`@inlang/plugin-message-format@4.6.0` now)
 - `compatibility_date` for the Worker, set as `compatibility.date` in `apps/worker/src/index.ts`

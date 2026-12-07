@@ -30,7 +30,7 @@ const Screen = ({ route }: { route: Route }) => {
 		case "history":
 			return <History />
 		default:
-			return <h1>{screens[route].title}</h1>
+			return <h1>{screens[route].title()}</h1>
 	}
 }
 

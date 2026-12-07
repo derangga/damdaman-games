@@ -1,26 +1,38 @@
 import { useAtom } from "@effect/atom-react"
-import { THEME_IDS, THEMES } from "@damdaman/renderer"
-import type { StoneStyle } from "@damdaman/renderer"
+import { THEME_IDS } from "@damdaman/renderer"
+import type { BoardTheme, StoneStyle } from "@damdaman/renderer"
 import { useEffect, useRef, useState } from "react"
 import { closeAudio } from "../audio/engine"
 import { fetchMe, logout } from "../auth/api"
 import type { Me } from "../auth/api"
 import { disconnectLobby } from "../lobby/store"
+import { m } from "../paraglide/messages.js"
 import { notificationPermission } from "../pwa/notify"
 import { BoardPreview } from "../settings/BoardPreview"
 import { settingsAtom } from "../settings/settings"
 import type { Settings as SettingsValue } from "../settings/settings"
 import { Button } from "../ui/Button"
+import { LanguageSwitch } from "../ui/LanguageSwitch"
 import { MiniBoard } from "../ui/MiniBoard"
 import { Avatar } from "./Avatar"
 import { useNavigate } from "./router"
 import "./settings.css"
 
-const STONE_STYLES: ReadonlyArray<{ style: StoneStyle; label: string }> = [
-	{ style: "glossy", label: "Glossy" },
-	{ style: "paper", label: "Paper" },
-	{ style: "random", label: "Random" },
+const STONE_STYLES: ReadonlyArray<{ style: StoneStyle; label: () => string }> = [
+	{ style: "glossy", label: m.settings_stone_glossy },
+	{ style: "paper", label: m.settings_stone_paper },
+	{ style: "random", label: m.settings_stone_random },
 ]
+
+/** The renderer names its themes in English, so the screen names them from the messages. */
+const THEME_LABELS: Record<BoardTheme, () => string> = {
+	toy: m.settings_theme_toy,
+	kite: m.settings_theme_kite,
+	cement: m.settings_theme_cement,
+	teak: m.settings_theme_teak,
+	sand: m.settings_theme_sand,
+	terrazzo: m.settings_theme_terrazzo,
+}
 
 const PROVIDER_LABELS = { google: "Google", github: "GitHub" } as const
 
@@ -113,11 +125,11 @@ const Notifications = ({
 	return (
 		<section className="settings-block" aria-labelledby="settings-notify-heading">
 			<h2 id="settings-notify-heading" className="settings-heading">
-				Notifications
+				{m.settings_notifications()}
 			</h2>
 			<div className="settings-card">
 				<Switch
-					label="Notify me about invites"
+					label={m.settings_notify_invites()}
 					checked={enabled && permission !== "denied"}
 					disabled={permission === "denied"}
 					onChange={onChange}
@@ -132,15 +144,10 @@ const Notifications = ({
 							)
 						}}
 					>
-						Allow notifications
+						{m.settings_notify_allow()}
 					</Button.Slate>
 				)}
-				{permission === "denied" && (
-					<p className="settings-note">
-						Your browser blocks notifications for this site. Allow them in the site settings of your
-						browser, then reload the page.
-					</p>
-				)}
+				{permission === "denied" && <p className="settings-note">{m.settings_notify_denied()}</p>}
 			</div>
 		</section>
 	)
@@ -204,11 +211,11 @@ export const Settings = () => {
 
 	return (
 		<div className="settings">
-			<h1>Settings</h1>
+			<h1>{m.nav_settings()}</h1>
 			<BoardPreview theme={settings.theme} stoneStyle={settings.stoneStyle} />
 			<div className="settings-main">
 				<fieldset className="settings-group">
-					<legend>Board theme · only you see it</legend>
+					<legend>{m.settings_theme_legend()}</legend>
 					<div className="settings-themes">
 						{THEME_IDS.map((id) => (
 							<label key={id} className="settings-theme">
@@ -221,7 +228,7 @@ export const Settings = () => {
 								<span className="settings-thumb" aria-hidden="true">
 									<MiniBoard mode={16} theme={id} className="settings-thumb-board" />
 								</span>
-								<span className="settings-theme-label">{THEMES[id].label}</span>
+								<span className="settings-theme-label">{THEME_LABELS[id]()}</span>
 								<span className="settings-theme-check" aria-hidden="true">
 									<Check />
 								</span>
@@ -230,12 +237,12 @@ export const Settings = () => {
 					</div>
 				</fieldset>
 				<Switch
-					label="Random theme each match"
+					label={m.settings_random_theme()}
 					checked={settings.randomTheme}
 					onChange={(randomTheme) => change({ randomTheme })}
 				/>
 				<fieldset className="settings-group">
-					<legend>Stones</legend>
+					<legend>{m.settings_stones()}</legend>
 					<div className="settings-styles">
 						{STONE_STYLES.map(({ style, label }) => (
 							<label key={style} className="settings-style">
@@ -246,28 +253,28 @@ export const Settings = () => {
 									onChange={() => change({ stoneStyle: style })}
 								/>
 								<Check />
-								{label}
+								{label()}
 							</label>
 						))}
 					</div>
 				</fieldset>
 				<section className="settings-block" aria-labelledby="settings-sound-heading">
 					<h2 id="settings-sound-heading" className="settings-heading">
-						Sound
+						{m.settings_sound()}
 					</h2>
 					<div className="settings-sound">
 						<Slider
-							label="Sound effects"
+							label={m.settings_sound_effects()}
 							value={settings.effectsVolume}
 							onChange={(effectsVolume) => change({ effectsVolume })}
 						/>
 						<Slider
-							label="Music"
+							label={m.settings_music()}
 							value={settings.musicVolume}
 							onChange={(musicVolume) => change({ musicVolume })}
 						/>
 						<Switch
-							label="Mute everything"
+							label={m.settings_mute()}
 							checked={settings.muted}
 							onChange={(muted) => change({ muted })}
 						/>
@@ -277,9 +284,15 @@ export const Settings = () => {
 					enabled={settings.inviteNotifications}
 					onChange={(inviteNotifications) => change({ inviteNotifications })}
 				/>
+				<section className="settings-block" aria-labelledby="settings-language-heading">
+					<h2 id="settings-language-heading" className="settings-heading">
+						{m.language_label()}
+					</h2>
+					<LanguageSwitch />
+				</section>
 				<section className="settings-block" aria-labelledby="settings-account-heading">
 					<h2 id="settings-account-heading" className="settings-heading">
-						Account
+						{m.settings_account()}
 					</h2>
 					<div className="settings-account">
 						{me && (
@@ -289,20 +302,19 @@ export const Settings = () => {
 									<span className="settings-account-name">{me.name}</span>
 									{me.provider && (
 										<span className="settings-account-provider">
-											Signed in with {PROVIDER_LABELS[me.provider]}
+											{m.settings_signed_in_with({ provider: PROVIDER_LABELS[me.provider] })}
 										</span>
 									)}
 								</span>
 							</>
 						)}
 						<Button.Slate disabled={busy} onClick={() => confirm.current?.showModal()}>
-							Sign out
+							{m.settings_sign_out()}
 						</Button.Slate>
 					</div>
 					{failed && (
 						<p ref={alert} tabIndex={-1} role="alert">
-							We could not sign you out, so you are still signed in. Check your connection, then try
-							again.
+							{m.settings_sign_out_failed()}
 						</p>
 					)}
 				</section>
@@ -314,12 +326,12 @@ export const Settings = () => {
 				aria-labelledby="settings-confirm-title"
 				aria-describedby="settings-confirm-body"
 			>
-				<h2 id="settings-confirm-title">Sign out?</h2>
-				<p id="settings-confirm-body">You will need to sign in again to play on this device.</p>
+				<h2 id="settings-confirm-title">{m.settings_sign_out_title()}</h2>
+				<p id="settings-confirm-body">{m.settings_sign_out_body()}</p>
 				<div className="settings-confirm-buttons">
 					{/* Focus starts on the safe choice, so a stray Enter keeps the session. */}
 					<Button.Paper autoFocus onClick={() => confirm.current?.close()}>
-						Stay signed in
+						{m.settings_stay_signed_in()}
 					</Button.Paper>
 					<Button.Slate
 						onClick={() => {
@@ -327,7 +339,7 @@ export const Settings = () => {
 							void signOut()
 						}}
 					>
-						Sign out
+						{m.settings_sign_out()}
 					</Button.Slate>
 				</div>
 			</dialog>

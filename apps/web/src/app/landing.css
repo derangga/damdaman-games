@@ -11,6 +11,10 @@
 .landing-wordmark {
 	display: none;
 }
+/* A row of its own on a phone. From 900px up it floats at the top right, beside the wordmark. */
+.landing-language {
+	align-self: flex-end;
+}
 .landing-grid,
 .landing-copy {
 	display: flex;
@@ -129,9 +133,15 @@
 }
 @media (min-width: 900px) {
 	.landing {
+		position: relative;
 		min-height: max(100dvh, 900px);
 		gap: 0;
 		padding: 0;
+	}
+	.landing-language {
+		position: absolute;
+		top: var(--space-4);
+		right: var(--space-7);
 	}
 	.landing-wordmark {
 		display: flex;

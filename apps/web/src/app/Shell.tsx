@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import type { ReactNode } from "react"
 import { fetchMe } from "../auth/api"
 import type { Me } from "../auth/api"
+import { m } from "../paraglide/messages.js"
 import { Avatar } from "./Avatar"
 import { Link } from "./Link"
 import type { Route } from "./router"
@@ -28,7 +29,7 @@ const icons: Record<Tab, ReactNode> = {
 const TabLinks = ({ route, className }: { route: Route; className: string }) => {
 	const active = currentTab(route)
 	return (
-		<nav aria-label="Main" className={className}>
+		<nav aria-label={m.nav_label()} className={className}>
 			{tabs.map((tab) => (
 				<Link key={tab.id} to={tab.to} className="shell-tab" current={tab.id === active}>
 					<svg
@@ -44,7 +45,7 @@ const TabLinks = ({ route, className }: { route: Route; className: string }) => 
 					>
 						{icons[tab.id]}
 					</svg>
-					{tab.label}
+					{tab.label()}
 				</Link>
 			))}
 		</nav>
