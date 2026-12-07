@@ -25,6 +25,7 @@ Read these in order the first time.
 | Doc                                              | Read it to                                                              |
 | ------------------------------------------------ | ----------------------------------------------------------------------- |
 | [Local development](guides/local-development.md) | Run the whole game on your machine and play two players locally         |
+| [Production setup](guides/production-setup.md)   | Set up the OAuth apps and the Cloudflare token, then deploy production  |
 | [Code conventions](guides/code-conventions.md)   | Write Effect, Durable Object and engine code the way the design expects |
 
 ## Decisions and background

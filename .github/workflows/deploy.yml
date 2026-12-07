@@ -1,0 +1,58 @@
+name: Deploy production
+
+# Manual only: a push never changes production. Run it from the Actions tab.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # The secrets below belong to this GitHub environment. Add required reviewers to it for an approval step.
+    environment: prod
+    defaults:
+      run:
+        shell: nix develop -c bash -e {0}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Determinate Nix
+        uses: DeterminateSystems/determinate-nix-action@d807decd753207f0fad037e6bef17ded35c92b04 # v3.24.5
+        with:
+          diagnostic-endpoint: "" # Sends no install diagnostics.
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      # `deploy:prod` reads only .env.prod. The file lives on this runner for the length of the job.
+      - name: Write .env.prod
+        env:
+          APP_DOMAIN: ${{ vars.APP_DOMAIN }}
+          APP_ORIGIN: ${{ vars.APP_ORIGIN }}
+          GITHUB_CLIENT_ID: ${{ secrets.OAUTH_GITHUB_CLIENT_ID }}
+          GITHUB_CLIENT_SECRET: ${{ secrets.OAUTH_GITHUB_CLIENT_SECRET }}
+          GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+          GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+        run: |
+          umask 077
+          printf '%s=%s\n' \
+            APP_DOMAIN "$APP_DOMAIN" \
+            APP_ORIGIN "$APP_ORIGIN" \
+            GITHUB_CLIENT_ID "$GITHUB_CLIENT_ID" \
+            GITHUB_CLIENT_SECRET "$GITHUB_CLIENT_SECRET" \
+            GOOGLE_CLIENT_ID "$GOOGLE_CLIENT_ID" \
+            GOOGLE_CLIENT_SECRET "$GOOGLE_CLIENT_SECRET" > .env.prod
+
+      - name: Deploy
+        run: bun run deploy:prod --yes
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

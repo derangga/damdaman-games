@@ -276,6 +276,17 @@ Effect 4 keeps some modules under an unstable import path that may change in min
 
 Local dev, each preview stage and production each have their own OAuth app with each provider, and each app has one exact callback URL: `<that stage's APP_ORIGIN>/auth/<provider>/callback`. Local dev uses `http://localhost:5173/auth/<provider>/callback` ([local development](../guides/local-development.md)). A preview stage or production never reuses another stage's client ID and secret, because a provider redirects to the registered callback URL only. Set each stage's `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `APP_ORIGIN` when you deploy it. Alchemy binds the secrets to that stage's Worker only.
 
+## Deploy production
+
+`bun run deploy:prod` builds the site and runs `alchemy deploy --stage prod`. The Worker serves it at `https://damdaman.rangga.site`, on a custom domain whose zone (`rangga.site`) is already in the Cloudflare account. Without `APP_DOMAIN`, a stage keeps its `workers.dev` address, as `alchemy dev` and personal stages do.
+
+- Copy `.env.prod.example` to `.env.prod` and fill in the four OAuth values. The script reads only that file. Bun loads `.env` into every script, and `.env` has `SESSION_COOKIE_SECURE=false`, so the script clears the local-only variables first.
+- Alchemy reads the values from the environment at deploy time and binds the secrets to the Worker. Nothing is set by hand in the Cloudflare dashboard, and a deploy with an empty value removes that provider's sign-in routes.
+- `.github/workflows/deploy.yml` deploys the same way from GitHub. It runs by hand from the Actions tab and never on a push. It uses a GitHub environment named `prod`. Add required reviewers to it if a deploy should wait for approval.
+  - Variables: `APP_DOMAIN` and `APP_ORIGIN`.
+  - Secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `OAUTH_GITHUB_CLIENT_ID` and `OAUTH_GITHUB_CLIENT_SECRET`. GitHub refuses secret names that start with `GITHUB_`, so the workflow copies the last two into `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` in `.env.prod`.
+- `deploy:prod` sets `ALCHEMY_STATE=cloudflare`, so the prod stage keeps its state in a Worker in the Cloudflare account, and the laptop and CI share it. `bun run dev` and `bun run deploy` keep their state in `.alchemy`, so local work needs no Cloudflare account.
+
 The sign-in rate limit is a Cloudflare Rate Limit binding, `SIGN_IN_LIMIT`, declared in the Worker's init: 10 requests in 60 seconds. It is a platform binding, not a package.
 
 ## Versions to pin

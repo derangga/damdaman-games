@@ -1,5 +1,6 @@
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import type { D1Database } from "@cloudflare/workers-types"
+import * as Config from "effect/Config"
 import * as Effect from "effect/Effect"
 import { Digest, SecureRandom } from "effect/crypto"
 import * as FetchHttpClient from "effect/http/FetchHttpClient"
@@ -42,19 +43,25 @@ const userLive = UserLive.pipe(
 
 export default class Worker extends Cloudflare.Worker<Worker>()(
 	"Worker",
-	{
-		main: import.meta.url,
-		compatibility: { date: "2026-11-17" },
-		dev: { port: 1337, strictPort: true },
-		// The built site (`bun run build:web`), served from the same origin as the API. Relative to where alchemy runs, the repo root.
-		assets: {
-			directory: "apps/web/dist/client",
-			// A deep link such as `/i/<UserId>/<InviteId>` gets the app shell.
-			notFoundHandling: "single-page-application",
-			// The API, the OAuth callbacks and the sockets always reach the Worker, never the app shell.
-			runWorkerFirst: ["/api/*", "/auth/*", "/ws/*"],
-		},
-	},
+	// `APP_DOMAIN` is set only for the stage that owns a custom domain (`bun run deploy:prod`). Unset, the Worker keeps its
+	// workers.dev address, which is what `alchemy dev` and personal stages use. The domain's zone must already be in the account.
+	Effect.gen(function* () {
+		const domain = yield* Config.String("APP_DOMAIN").pipe(Config.withDefault(""))
+		return {
+			main: import.meta.url,
+			compatibility: { date: "2026-11-17" },
+			dev: { port: 1337, strictPort: true },
+			domain: domain === "" ? undefined : domain,
+			// The built site (`bun run build:web`), served from the same origin as the API. Relative to where alchemy runs, the repo root.
+			assets: {
+				directory: "apps/web/dist/client",
+				// A deep link such as `/i/<UserId>/<InviteId>` gets the app shell.
+				notFoundHandling: "single-page-application",
+				// The API, the OAuth callbacks and the sockets always reach the Worker, never the app shell.
+				runWorkerFirst: ["/api/*", "/auth/*", "/ws/*"],
+			},
+		} as const
+	}),
 	Effect.gen(function* () {
 		const config = yield* AppConfig
 		const d1 = yield* Cloudflare.D1.QueryDatabase(yield* Database)

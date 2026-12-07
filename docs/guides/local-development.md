@@ -166,19 +166,20 @@ Timer lengths come from `Config` in the Worker, with the Phase 0 values as defau
 
 ## Scripts
 
-| Command             | What it does                                                                                       |
-| ------------------- | -------------------------------------------------------------------------------------------------- |
-| `bun run dev`       | Starts `alchemy dev`: workerd with the Worker, objects and local D1, plus the Vite dev server      |
-| `bun run dev:lan`   | The same as `bun run dev`, with Vite listening on all network interfaces so a phone can connect    |
-| `bun run dev:web`   | Starts only Vite, for the one-screen game in Phase 1. Needs no Worker.                             |
-| `bun run verify`    | Checks the Bend 2 proofs of the rules, then compares the compiled model with the engine            |
-| `bun run test`      | Runs the handler checks and engine examples with `bun test`                                        |
-| `bun run test:e2e`  | Starts `bun run dev` and runs the Playwright tests, which play matches in two browser contexts     |
-| `bun run typecheck` | Runs `tsc --build` on the whole workspace                                                          |
-| `bun run lint`      | Runs oxlint and the ast-grep rules                                                                 |
-| `bun run format`    | Formats the repo with oxfmt. `bun run format:check` only reports differences, for CI.              |
-| `bun run db:reset`  | Deletes `.alchemy/local`: the local D1 data and the objects' local storage. Alchemy's state stays. |
-| `bun run deploy`    | Deploys your personal stage with `alchemy deploy`. Needs a Cloudflare account.                     |
+| Command               | What it does                                                                                                                                 |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bun run dev`         | Starts `alchemy dev`: workerd with the Worker, objects and local D1, plus the Vite dev server                                                |
+| `bun run dev:lan`     | The same as `bun run dev`, with Vite listening on all network interfaces so a phone can connect                                              |
+| `bun run dev:web`     | Starts only Vite, for the one-screen game in Phase 1. Needs no Worker.                                                                       |
+| `bun run verify`      | Checks the Bend 2 proofs of the rules, then compares the compiled model with the engine                                                      |
+| `bun run test`        | Runs the handler checks and engine examples with `bun test`                                                                                  |
+| `bun run test:e2e`    | Starts `bun run dev` and runs the Playwright tests, which play matches in two browser contexts                                               |
+| `bun run typecheck`   | Runs `tsc --build` on the whole workspace                                                                                                    |
+| `bun run lint`        | Runs oxlint and the ast-grep rules                                                                                                           |
+| `bun run format`      | Formats the repo with oxfmt. `bun run format:check` only reports differences, for CI.                                                        |
+| `bun run db:reset`    | Deletes `.alchemy/local`: the local D1 data and the objects' local storage. Alchemy's state stays.                                           |
+| `bun run deploy`      | Deploys your personal stage with `alchemy deploy`. Needs a Cloudflare account.                                                               |
+| `bun run deploy:prod` | Deploys the `prod` stage to damdaman.rangga.site from `.env.prod`. See [Deploy production](../architecture/tech-stack.md#deploy-production). |
 
 Claude Code sessions in this repo run a Stop hook (`.claude/settings.json`). It formats the repo and runs lint, and it feeds any lint errors back to Claude. The hook needs `bun` on your PATH, which the Nix shell provides.
 

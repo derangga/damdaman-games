@@ -7,9 +7,13 @@ import Worker from "./apps/worker/src/index.ts"
 
 const webPort = 5173
 
+// `bun run dev` and personal stages keep their state in `.alchemy`, so local work needs no Cloudflare account.
+// `deploy:prod` sets ALCHEMY_STATE=cloudflare, so the laptop and CI read and write one store. A CI runner starts with an empty disk.
+const state = process.env.ALCHEMY_STATE === "cloudflare" ? Cloudflare.state() : Alchemy.localState()
+
 export default Alchemy.Stack(
 	"Damdaman",
-	{ providers: Cloudflare.providers(), state: Alchemy.localState() },
+	{ providers: Cloudflare.providers(), state },
 	Effect.gen(function* () {
 		// `bun run dev:lan` sets DEV_LAN so a phone on the network can reach Vite.
 		const lan = yield* Config.Boolean("DEV_LAN").pipe(Config.withDefault(false))
