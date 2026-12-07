@@ -232,7 +232,7 @@ The user is found by provider and provider user id, never by email alone. If the
 
 ### Sign out
 
-`POST /auth/logout` signs the player out. The cookie is `SameSite=Lax`, so a cross-site page cannot send it with a POST.
+`POST /auth/logout` signs the player out. The Sign out button in Settings asks first, in a modal dialog whose focus starts on "Stay signed in", so a stray tap or Enter keeps the session. The cookie is `SameSite=Lax`, so a cross-site page cannot send it with a POST.
 
 ```
 -> POST /auth/logout

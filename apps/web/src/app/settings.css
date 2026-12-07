@@ -273,6 +273,62 @@
 	outline-offset: 3px;
 }
 
+/* The Sign out confirm. */
+.settings-confirm {
+	box-sizing: border-box;
+	width: min(360px, calc(100vw - 2 * var(--space-4)));
+	padding: var(--space-5) var(--space-4) var(--space-4);
+	border: 1px solid var(--color-line);
+	border-radius: var(--radius-xl);
+	background: var(--color-sky-deep);
+	color: var(--color-text);
+	transition:
+		opacity 200ms var(--ease-out),
+		transform 200ms var(--ease-out);
+	@starting-style {
+		opacity: 0;
+		transform: scale(0.96);
+	}
+}
+.settings-confirm[open] {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+}
+.settings-confirm::backdrop {
+	background: rgba(11, 46, 102, 0.6);
+	transition: opacity 200ms ease;
+	@starting-style {
+		opacity: 0;
+	}
+}
+.settings-confirm h2 {
+	margin: 0;
+	padding: 0;
+	font-size: var(--text-lg);
+	text-align: center;
+}
+.settings-confirm p {
+	margin: 0 0 var(--space-2);
+	text-align: center;
+	color: var(--color-text-muted);
+}
+.settings-confirm-buttons {
+	display: flex;
+	gap: var(--space-3);
+}
+.settings-confirm-buttons .gb {
+	flex: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+	.settings-confirm {
+		transition: opacity 200ms ease;
+		@starting-style {
+			transform: none;
+		}
+	}
+}
+
 /* A section: its heading shows from 900px up. Phone screen readers still get the name from the hidden heading. */
 .settings-block {
 	display: flex;

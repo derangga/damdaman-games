@@ -175,6 +175,9 @@ export const Settings = () => {
 		}
 	}, [])
 
+	// Sign out asks first, so a stray tap does not end the session.
+	const confirm = useRef<HTMLDialogElement>(null)
+
 	const alert = useRef<HTMLParagraphElement>(null)
 	useEffect(() => {
 		if (failed) {
@@ -292,7 +295,7 @@ export const Settings = () => {
 								</span>
 							</>
 						)}
-						<Button.Slate disabled={busy} onClick={() => void signOut()}>
+						<Button.Slate disabled={busy} onClick={() => confirm.current?.showModal()}>
 							Sign out
 						</Button.Slate>
 					</div>
@@ -304,6 +307,30 @@ export const Settings = () => {
 					)}
 				</section>
 			</div>
+			{/* A modal: Escape closes it, Tab stays inside, and focus goes back to Sign out. */}
+			<dialog
+				ref={confirm}
+				className="settings-confirm"
+				aria-labelledby="settings-confirm-title"
+				aria-describedby="settings-confirm-body"
+			>
+				<h2 id="settings-confirm-title">Sign out?</h2>
+				<p id="settings-confirm-body">You will need to sign in again to play on this device.</p>
+				<div className="settings-confirm-buttons">
+					{/* Focus starts on the safe choice, so a stray Enter keeps the session. */}
+					<Button.Paper autoFocus onClick={() => confirm.current?.close()}>
+						Stay signed in
+					</Button.Paper>
+					<Button.Slate
+						onClick={() => {
+							confirm.current?.close()
+							void signOut()
+						}}
+					>
+						Sign out
+					</Button.Slate>
+				</div>
+			</dialog>
 		</div>
 	)
 }
