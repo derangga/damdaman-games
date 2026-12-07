@@ -135,7 +135,7 @@ Domain errors are expected. The user sees a message.
 | `Busy`           | User object              | `userId`                                                                                                                          |
 | `NotSignedIn`    | Worker                   |                                                                                                                                   |
 | `BadOrigin`      | Worker                   | `origin`                                                                                                                          |
-| `RateLimited`    | Worker                   |                                                                                                                                   |
+| `RateLimited`    | Worker, User object      |                                                                                                                                   |
 | `OAuthFailed`    | Worker                   | `step`: `state_mismatch`, `token_exchange`, `profile`, `email_not_verified`, `denied`                                             |
 | `ParseError`     | Any boundary             | The Schema issue                                                                                                                  |
 
@@ -268,6 +268,7 @@ The player who opens an invite link calls this route after signing in. The Worke
 | 1011 | The Room could not read a player's profile after one retry, or a socket message hit a bug |
 | 4001 | The same seat opened a newer socket, for example in another tab                           |
 | 4003 | The user holds no seat in this room                                                       |
+| 4029 | The user opened more than 60 sockets in 60 seconds. The client does not retry.            |
 
 The Room closes no socket for a rematch or a Back to lobby. It sends `room:moved` and `room:rematch_state` instead.
 
@@ -388,6 +389,8 @@ The read side is `loadHistoryPage(userId, { cursor, outcome })` in `services/his
 | `HttpClient`                                  | Worker                                     | `fetch`                                      | Canned provider responses              |
 | `OAuthConfig`                                 | Worker                                     | `Config` from Alchemy secrets                | Fixed values                           |
 | `RateLimiter`                                 | Worker (sign-in routes)                    | Cloudflare Rate Limit binding                | A fake `limit` that counts keys        |
+| `SocketLimiter`                               | Worker (socket routes)                     | Cloudflare Rate Limit binding                | A fake `limit` that counts keys        |
+| `InviteLimiter`                               | User object (`invite:send`)                | Cloudflare Rate Limit binding                | A fake `limit` that counts keys        |
 
 ## Client
 
@@ -451,7 +454,7 @@ The WebGPU backend draws the same scene through the same host, so layout, painti
 | `error`                                       | Logged with `console.warn`.                                                                                                                                                    |
 | Any other `seq`, or a frame that won't decode | Logs the frame, sends `room:sync`, and ignores every message until the next snapshot.                                                                                          |
 
-A turn by the seat that did not offer a draw drops the offer, as the Room does. Lobby messages are ignored. The socket also tells the store its connection state: `live`, `reconnecting`, or `closed` for good (4001 replaced, 4003 no seat, or the 60 s window passed). The retry schedule and the 60 s window reset on a socket's first snapshot, not when it opens: the Room may accept a socket and close it with 1011. A tab that becomes visible sends `room:sync` on an open socket and reconnects at once on a closed one.
+A turn by the seat that did not offer a draw drops the offer, as the Room does. Lobby messages are ignored. The socket also tells the store its connection state: `live`, `reconnecting`, or `closed` for good (4001 replaced, 4003 no seat, 4029 rate limited, or the 60 s window passed). The retry schedule and the 60 s window reset on a socket's first snapshot, not when it opens: the Room may accept a socket and close it with 1011. A tab that becomes visible sends `room:sync` on an open socket and reconnects at once on a closed one.
 
 ### Result screen
 
@@ -487,7 +490,7 @@ The match screen reads the settings once when `BoardView` makes its renderer: it
 | `error`           | Sets an error notice with `tag` and `message`.                                                                                          |
 | Room messages     | Ignored.                                                                                                                                |
 
-The socket reconnects after 0.5, 1, 2, then every 4 s, and never gives up: the lobby stays open while the app is open. The schedule resets on a socket's first frame. It stops for good on close code 1008, and when a socket that never opened is followed by a 401 from `/api/me` (a browser does not show the status of a refused upgrade). `useLobby()` opens the socket in an effect when the first lobby screen mounts, and leaves it open when the screen unmounts, so a match does not close it. A lobby screen that mounts after the socket stopped for good, or after `disconnectLobby()`, opens a new one. Sign-out calls `disconnectLobby()`, which closes the socket and clears the state. `openInvite` in `lobby/api.ts` calls `POST /api/invites/open` and maps its answers: 204 delivered, 404 with `InviteClosedBody` closed with its reason, 409 taken, 400 your own invite, 401 signed out. Anything else, a body that does not decode, or a network error is unavailable.
+The socket reconnects after 0.5, 1, 2, then every 4 s, and never gives up: the lobby stays open while the app is open. The schedule resets on a socket's first frame. It stops for good on close code 1008, on 4029 (the connection becomes `limited`, and the lobby asks the player to wait a minute and reload), and when a socket that never opened is followed by a 401 from `/api/me` (a browser does not show the status of a refused upgrade). `useLobby()` opens the socket in an effect when the first lobby screen mounts, and leaves it open when the screen unmounts, so a match does not close it. A lobby screen that mounts after the socket stopped for good, or after `disconnectLobby()`, opens a new one. Sign-out calls `disconnectLobby()`, which closes the socket and clears the state. `openInvite` in `lobby/api.ts` calls `POST /api/invites/open` and maps its answers: 204 delivered, 404 with `InviteClosedBody` closed with its reason, 409 taken, 400 your own invite, 401 signed out. Anything else, a body that does not decode, or a network error is unavailable.
 
 ### Resources and cleanup
 

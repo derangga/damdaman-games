@@ -28,7 +28,7 @@ This doc maps each part of [the system design](system-design.md) to a tool, a pa
 | End-to-end tests                      | Playwright on Bun, two browser contexts                                                             | `@playwright/test`                                              | Phase 2       |
 | Lint                                  | oxlint with the Cloudflare preset, plus ast-grep rules for Effect patterns                          | `oxlint`, `@cloudflare/oxlint-config`, `tsrs`, `@ast-grep/cli`  | Phase 1       |
 | Format                                | oxfmt                                                                                               | `oxfmt`                                                         | Phase 1       |
-| CI and preview stages                 | GitHub Actions running `alchemy deploy`                                                             |                                                                 | Phase 5       |
+| CI deploy of production               | GitHub Actions running `alchemy deploy --stage prod`, started by hand                               |                                                                 | Phase 5       |
 
 All Effect packages share one version number in Effect 4. Pin `effect` and every `@effect/*` package to the same exact version. Pin Alchemy to an exact version too, because its Effect runtime API can still change.
 
@@ -73,7 +73,7 @@ damdaman-games/
 │       │   ├── http/         routes.ts, auth.ts, oauth.ts, dev-match.ts, history.ts, invites.ts, socket.ts, respond.ts
 │       │   ├── objects/      user.ts, matchmaker.ts, room.ts
 │       │   ├── oauth/        one module per provider: github.ts, google.ts
-│       │   ├── services/     db.ts and db-d1.ts (Db), rate-limit.ts (RateLimiter), profiles.ts (Profiles), history.ts (History), room-storage.ts (RoomStorage), user-storage.ts (UserStorage), sockets.ts and sockets-do.ts (Sockets), room-ns.ts (RoomNs), user-ns.ts (UserNs), matchmaker-ns.ts (MatchmakerNs), queue-storage.ts (QueueStorage), rpc-retry.ts (the retry for `RpcFailed`), alarm.ts (Alarm)
+│       │   ├── services/     db.ts and db-d1.ts (Db), rate-limit.ts (RateLimiter, SocketLimiter, InviteLimiter), profiles.ts (Profiles), history.ts (History), room-storage.ts (RoomStorage), user-storage.ts (UserStorage), sockets.ts and sockets-do.ts (Sockets), room-ns.ts (RoomNs), user-ns.ts (UserNs), matchmaker-ns.ts (MatchmakerNs), queue-storage.ts (QueueStorage), rpc-retry.ts (the retry for `RpcFailed`), alarm.ts (Alarm)
 │       │   └── domain/       auth.ts, oauth.ts (the provider-generic flow and OAuthConfig), engine.ts (the Effect wrapper around the engine), ids.ts, invite.ts (the invite errors, timers and setup check), matchmaker.ts, matchmaker-key.ts (the `mm:{mode}:{preset}` key), room.ts, user.ts, user-lobby.ts (what the queue and invite handlers share), user-invites.ts (the invite handlers and the alarm), user-status.ts (the user status table as a pure function), view.ts
 │       └── test/             service fakes (db-sqlite.ts, room-fakes.ts, user-fakes.ts, queue-fakes.ts, invite-fakes.ts) and handler checks, run by bun test
 ├── packages/
@@ -274,7 +274,7 @@ Effect 4 keeps some modules under an unstable import path that may change in min
 
 ## One OAuth app for each stage
 
-Local dev, each preview stage and production each have their own OAuth app with each provider, and each app has one exact callback URL: `<that stage's APP_ORIGIN>/auth/<provider>/callback`. Local dev uses `http://localhost:5173/auth/<provider>/callback` ([local development](../guides/local-development.md)). A preview stage or production never reuses another stage's client ID and secret, because a provider redirects to the registered callback URL only. Set each stage's `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `APP_ORIGIN` when you deploy it. Alchemy binds the secrets to that stage's Worker only.
+Local dev and production each have their own OAuth app with each provider, and each app has one exact callback URL: `<that stage's APP_ORIGIN>/auth/<provider>/callback`. Local dev uses `http://localhost:5173/auth/<provider>/callback` ([local development](../guides/local-development.md)). Production never reuses the local OAuth apps' client ID and secret, because a provider redirects to the registered callback URL only. Set production's `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `APP_ORIGIN` when you deploy it. Alchemy binds the secrets to that stage's Worker only.
 
 ## Deploy production
 
@@ -287,7 +287,13 @@ Local dev, each preview stage and production each have their own OAuth app with 
   - Secrets: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `OAUTH_GITHUB_CLIENT_ID` and `OAUTH_GITHUB_CLIENT_SECRET`. GitHub refuses secret names that start with `GITHUB_`, so the workflow copies the last two into `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` in `.env.prod`.
 - `deploy:prod` sets `ALCHEMY_STATE=cloudflare`, so the prod stage keeps its state in a Worker in the Cloudflare account, and the laptop and CI share it. `bun run dev` and `bun run deploy` keep their state in `.alchemy`, so local work needs no Cloudflare account.
 
-The sign-in rate limit is a Cloudflare Rate Limit binding, `SIGN_IN_LIMIT`, declared in the Worker's init: 10 requests in 60 seconds. It is a platform binding, not a package.
+The rate limits are Cloudflare Rate Limit bindings, declared in the Worker's init and the User object's init. They are platform bindings, not packages. Each binding has one limit and a namespace id that is unique in the account:
+
+| Binding         | Declared in | Limit                   | Key       | Namespace id |
+| --------------- | ----------- | ----------------------- | --------- | ------------ |
+| `SIGN_IN_LIMIT` | Worker      | 10 requests in 60 s     | Client IP | 1001         |
+| `SOCKET_LIMIT`  | Worker      | 60 upgrades in 60 s     | User id   | 1002         |
+| `INVITE_LIMIT`  | User object | 5 `invite:send` in 60 s | User id   | 1003         |
 
 ## Versions to pin
 

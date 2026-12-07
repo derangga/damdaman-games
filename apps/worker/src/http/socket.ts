@@ -1,9 +1,12 @@
 import { RoomId } from "@damdaman/protocol"
 import type { UserId } from "@damdaman/protocol"
+import { acceptWebSocketPair } from "alchemy/Workers/Workerd/WebSocket"
 import { Effect, Schema } from "effect"
 import * as Headers from "effect/http/Headers"
 import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import type * as HttpServerResponse from "effect/http/HttpServerResponse"
+import { CLOSE } from "../domain/room.ts"
+import { SocketLimiter } from "../services/rate-limit.ts"
 import { RoomNs } from "../services/room-ns.ts"
 import type { RpcFailed } from "../services/room-ns.ts"
 import { retryRpc } from "../services/rpc-retry.ts"
@@ -33,9 +36,22 @@ export const checkOrigin = (allowed: string, origin: string | undefined) =>
 		: Effect.fail(new BadOrigin({ origin: origin ?? "" }))
 
 /**
+ * "Rate limits": a browser hides the status of a refused upgrade but shows a close code, so the Worker accepts the
+ * upgrade and closes the socket at once with `CLOSE.rateLimited`.
+ */
+const refuseSocket = Effect.gen(function* () {
+	const [response, socket] = yield* acceptWebSocketPair({
+		acceptWebSocket: (ws) => Effect.sync(() => ws.ws.accept()),
+	})
+	yield* socket.close(CLOSE.rateLimited, "too many connections")
+	return response
+})
+
+/**
  * The upgrade both sockets share, and the security checks with it: the Origin, then the session, then the forward
  * without `Cookie` and with `x-user-id` set from the session, replacing any value the client sent. The objects trust
- * that header, so no socket route may reach one another way. `forward` is the only part that differs.
+ * that header, so no socket route may reach one another way. `forward` is the only part that differs. A user over the
+ * limit on upgrades ("Rate limits") is refused after the session check, because the limit is for each user.
  */
 const socketUpgrade = <R>(options: {
 	readonly name: string
@@ -54,6 +70,7 @@ const socketUpgrade = <R>(options: {
 			const request = yield* HttpServerRequest.HttpServerRequest
 			yield* checkOrigin(options.appOrigin, request.headers.origin)
 			const userId = yield* authenticate(options.cookie)
+			yield* (yield* SocketLimiter).check(userId)
 			// "Error policy": an RPC call is retried twice with 100 ms between tries. Only the call, not the session lookup.
 			return yield* options.forward(userId, forwarded(request, userId)).pipe(retryRpc)
 		},
@@ -63,6 +80,7 @@ const socketUpgrade = <R>(options: {
 				Effect.catchTags({
 					BadOrigin: () => Effect.succeed(failed(403, "BadOrigin")),
 					NotSignedIn: () => Effect.succeed(failed(401, "NotSignedIn")),
+					RateLimited: () => refuseSocket,
 					D1Failed: unavailable(503, "D1Failed"),
 					RpcFailed: unavailable(502, options.unavailable),
 				}),

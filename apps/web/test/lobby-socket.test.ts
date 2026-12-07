@@ -167,6 +167,15 @@ describe("lobbySource", () => {
 		expect(r.timers.size).toBe(0)
 	})
 
+	test("4029 stops for good as limited, with no retry", async () => {
+		const r = rig()
+		r.ws().drop(4029)
+		await flush()
+		expect(r.connections().at(-1)).toBe("limited")
+		expect(r.timers.size).toBe(0)
+		expect(FakeWebSocket.all).toHaveLength(1)
+	})
+
 	test("the last unsubscribe closes the socket and cancels the retry", async () => {
 		const r = rig()
 		r.ws().open()

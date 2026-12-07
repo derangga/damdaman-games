@@ -14,6 +14,12 @@ import { layerAlarm } from "../services/alarm.ts"
 import { layerD1 } from "../services/db-d1.ts"
 import { MatchmakerNs } from "../services/matchmaker-ns.ts"
 import { layerDb } from "../services/profiles.ts"
+import {
+	INVITE_LIMIT,
+	INVITE_NAMESPACE_ID,
+	layerInviteLimit,
+	limitOf,
+} from "../services/rate-limit.ts"
 import type { Profile } from "../services/profiles.ts"
 import { RoomNs, RpcFailed } from "../services/room-ns.ts"
 import { layerDurableObject } from "../services/sockets-do.ts"
@@ -59,6 +65,10 @@ export default User.make(
 		const matchmakers = yield* matchmakerBinding
 		const users = yield* userBinding
 		const rooms = yield* Room
+		const inviteLimit = yield* Cloudflare.Workers.RateLimit("INVITE_LIMIT", {
+			namespaceId: INVITE_NAMESPACE_ID,
+			simple: INVITE_LIMIT,
+		})
 		const state = yield* Cloudflare.DurableObjectState
 		// Runs again at every wake from hibernation: everything is read from storage.
 		return Effect.gen(function* () {
@@ -67,6 +77,7 @@ export default User.make(
 				layerKv(kvOfStorage(storage)),
 				layerDurableObject(state.raw),
 				layerAlarm(storage),
+				layerInviteLimit(limitOf(inviteLimit)),
 				SecureRandom.layerWebCrypto,
 				Layer.succeed(MatchmakerNs, matchmakerNs(matchmakers)),
 				Layer.succeed(UserNs, userNs(users)),

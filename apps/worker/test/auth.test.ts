@@ -8,6 +8,7 @@ import { base32, hashToken, newSessionToken, newUserId } from "../src/domain/ids
 import { layerRoutes } from "../src/http/routes.ts"
 import { memoryDb } from "./db-sqlite.ts"
 import { budi, fakeRoomNs } from "./room-fakes.ts"
+import { fakeSocketLimiter } from "./rate-limit-fakes.ts"
 import { fakeUserNs } from "./user-fakes.ts"
 
 const setup = (options: {
@@ -30,6 +31,7 @@ const setup = (options: {
 				db.layer,
 				rooms.layer,
 				fakeUserNs().layer,
+				fakeSocketLimiter().layer,
 				SecureRandom.layerWebCrypto,
 				Digest.layerWebCrypto,
 			),

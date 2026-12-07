@@ -74,6 +74,8 @@ const connectionText = (connection: Connection) => {
 			return "This match is open in another tab. Close the other tab, then reload this one."
 		case "no_seat":
 			return "You have no seat in this match."
+		case "rate_limited":
+			return "You opened too many connections. Wait a minute, then reload this page."
 		case "lost":
 			return "Could not reconnect. Reload the page to try again."
 	}

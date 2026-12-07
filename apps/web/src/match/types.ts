@@ -25,7 +25,7 @@ export type MatchResult = MatchSummary["result"]
 export type Connection =
 	| { kind: "live" }
 	| { kind: "reconnecting" }
-	| { kind: "closed"; why: "replaced" | "no_seat" | "lost" }
+	| { kind: "closed"; why: "replaced" | "no_seat" | "rate_limited" | "lost" }
 
 /** The Room's side of the match. The room socket folds `room:snapshot` and `game:turn_played` into these. */
 export type MatchEvent = Data.TaggedEnum<{

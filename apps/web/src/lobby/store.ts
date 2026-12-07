@@ -154,7 +154,8 @@ let shared: Shared | null = null
 /**
  * Opens the app's one lobby connection unless a live one exists. Safe to call twice (StrictMode) and from every lobby
  * screen. A different registry (a hot reload) or a connection that stopped for good (1008, signed out) is replaced,
- * so the next screen after a new sign-in gets a fresh socket.
+ * so the next screen after a new sign-in gets a fresh socket. A `limited` one stays, because every new socket counts
+ * against the limit: the player reloads the page instead.
  */
 export const openLobby = (
 	registry: AtomRegistry.AtomRegistry,

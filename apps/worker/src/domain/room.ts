@@ -38,6 +38,7 @@ export const CLOSE = {
 	serverError: 1011,
 	replaced: 4001,
 	noSeat: 4003,
+	rateLimited: 4029,
 } as const
 
 /** "Timers": a player who never connects ends the match as aborted 30 s after `init`. */

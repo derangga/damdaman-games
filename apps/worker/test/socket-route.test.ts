@@ -5,12 +5,17 @@ import * as HttpRouter from "effect/http/HttpRouter"
 import { layerRoutes } from "../src/http/routes.ts"
 import { Db } from "../src/services/db.ts"
 import { memoryDb } from "./db-sqlite.ts"
+import { fakeSocketLimiter } from "./rate-limit-fakes.ts"
 import { fakeRoomNs, roomId } from "./room-fakes.ts"
 import { fakeUserNs } from "./user-fakes.ts"
 
 const origin = "http://localhost:5173"
 
-const setup = (appOrigin = `${origin},https://damdaman.example`, failFirst = 0) => {
+const setup = (
+	appOrigin = `${origin},https://damdaman.example`,
+	failFirst = 0,
+	limiter = fakeSocketLimiter(),
+) => {
 	const db = memoryDb()
 	const rooms = fakeRoomNs({ failFirst })
 	const users = fakeUserNs({ failFirst })
@@ -37,6 +42,7 @@ const setup = (appOrigin = `${origin},https://damdaman.example`, failFirst = 0) 
 				countedDb,
 				rooms.layer,
 				users.layer,
+				limiter.layer,
 				SecureRandom.layerWebCrypto,
 				Digest.layerWebCrypto,
 			),
@@ -60,6 +66,66 @@ const setup = (appOrigin = `${origin},https://damdaman.example`, failFirst = 0) 
 		handler(new Request("http://localhost/ws/lobby", { headers }))
 	return { rooms, users, d1, signIn, upgrade, lobby }
 }
+
+/** workerd's `WebSocketPair`, which Bun lacks: `server` records `accept` and the close. */
+const stubPair = () => {
+	const server = { accepted: false, closed: null as { code: number; reason: string } | null }
+	Object.assign(globalThis, {
+		// workerd's pair destructures as [client, server].
+		// oxlint-disable-next-line eslint/object-shorthand -- `new` needs a function, and a method is not constructable
+		WebSocketPair: function () {
+			return [
+				{},
+				{
+					accept: () => {
+						server.accepted = true
+					},
+					close: (code: number, reason: string) => {
+						server.closed = { code, reason }
+					},
+				},
+			]
+		},
+	})
+	return server
+}
+
+describe("rate limit on upgrades", () => {
+	test("over the limit, both sockets get a 101 that closes at once with 4029, and nothing is forwarded", async () => {
+		const limiter = fakeSocketLimiter({ allow: 0 })
+		const app = setup(undefined, 0, limiter)
+		const { userId, cookie } = await app.signIn()
+		for (const open of [
+			() => app.upgrade(`?id=${roomId}`, { origin, cookie }),
+			() => app.lobby({ origin, cookie }),
+		]) {
+			const server = stubPair()
+			expect((await open()).status).toBe(101)
+			expect(server).toEqual({
+				accepted: true,
+				closed: { code: 4029, reason: "too many connections" },
+			})
+		}
+		expect(limiter.keys).toEqual([userId, userId])
+		expect(app.rooms.calls).toHaveLength(0)
+		expect(app.users.calls).toHaveLength(0)
+	})
+
+	test("a refused origin or session is not counted", async () => {
+		const limiter = fakeSocketLimiter()
+		const app = setup(undefined, 0, limiter)
+		const { cookie } = await app.signIn()
+		await app.lobby({ origin: "https://evil.example", cookie })
+		await app.lobby({ origin })
+		expect(limiter.keys).toEqual([])
+	})
+
+	test("a limiter that fails lets the upgrade through", async () => {
+		const app = setup(undefined, 0, fakeSocketLimiter({ fail: true }))
+		const { cookie } = await app.signIn()
+		expect((await app.lobby({ origin, cookie })).status).toBe(200)
+	})
+})
 
 describe("GET /ws/room", () => {
 	test("403 for another origin and for no origin, before the session or the Room is touched", async () => {

@@ -7,6 +7,7 @@ import * as HttpRouter from "effect/http/HttpRouter"
 import { layerRoutes } from "../src/http/routes.ts"
 import { memoryDb } from "./db-sqlite.ts"
 import { fakeRoomNs } from "./room-fakes.ts"
+import { fakeSocketLimiter } from "./rate-limit-fakes.ts"
 import { fakeUserNs } from "./user-fakes.ts"
 
 const opponent = `us_${"b".repeat(26)}` as UserId
@@ -28,6 +29,7 @@ const setup = () => {
 				db.layer,
 				fakeRoomNs().layer,
 				fakeUserNs().layer,
+				fakeSocketLimiter().layer,
 				SecureRandom.layerWebCrypto,
 				Digest.layerWebCrypto,
 			),

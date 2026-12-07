@@ -11,6 +11,7 @@ import { Clock, Context, Effect, Layer, Match, Option, Predicate, Schema, Semaph
 import { SecureRandom } from "effect/crypto"
 import { Alarm } from "../services/alarm.ts"
 import { MatchmakerNs } from "../services/matchmaker-ns.ts"
+import { InviteLimiter } from "../services/rate-limit.ts"
 import { cardOf, Profiles } from "../services/profiles.ts"
 import type { Profile } from "../services/profiles.ts"
 import { RoomNs } from "../services/room-ns.ts"
@@ -338,7 +339,12 @@ const webSocketMessage = Effect.fn("user.webSocketMessage")(
 		return yield* Match.value(msg).pipe(
 			Match.tag("queue:join", ({ mode, preset }) => joinQueue({ mode, preset }, memory)),
 			Match.tag("queue:leave", () => leaveQueue(memory)),
-			Match.tag("invite:send", ({ setup }) => sendInvite(setup)),
+			// "Rate limits": the send is counted for each user before anything else happens.
+			Match.tag("invite:send", ({ setup }) =>
+				InviteLimiter.use((limiter) => limiter.check(memory.userId)).pipe(
+					Effect.andThen(sendInvite(setup)),
+				),
+			),
 			Match.tag("invite:cancel", ({ inviteId }) => cancelSent(inviteId)),
 			Match.tag("invite:accept", ({ inviteId }) => acceptReceived(memory, inviteId)),
 			Match.tag("invite:decline", ({ inviteId }) => declineReceived(memory, inviteId)),
@@ -353,6 +359,16 @@ const webSocketMessage = Effect.fn("user.webSocketMessage")(
 				// A setup that does not fit its mode is as bad as one that does not decode.
 				BadSetup: () => rejectBadMessage(memory, socket),
 				StatusConflict: (error) => refuse(socket, error),
+				RateLimited: () =>
+					Sockets.use((sockets) =>
+						sockets.send(
+							socket,
+							errorReply(
+								"RateLimited",
+								"You are sending invites too fast. Wait a minute, then try again.",
+							),
+						),
+					),
 				// The sender hears how the invite closed, as every tab of the user does.
 				InviteClosed: (error) =>
 					Sockets.use((sockets) =>
@@ -394,6 +410,7 @@ const make = Effect.fn("user.make")(function* (options: { readonly userId: UserI
 		Context.add(UserNs, yield* UserNs),
 		Context.add(RoomNs, yield* RoomNs),
 		Context.add(Alarm, yield* Alarm),
+		Context.add(InviteLimiter, yield* InviteLimiter),
 		Context.add(SecureRandom.SecureRandom, yield* SecureRandom.SecureRandom),
 	)
 	const memory: UserMemory = {
@@ -435,7 +452,7 @@ const make = Effect.fn("user.make")(function* (options: { readonly userId: UserI
 	}
 })
 
-/** The User object's methods. `layerUser` builds them over UserStorage, Sockets, Profiles, MatchmakerNs, UserNs, RoomNs, Alarm and SecureRandom. */
+/** The User object's methods. `layerUser` builds them over UserStorage, Sockets, Profiles, MatchmakerNs, UserNs, RoomNs, Alarm, InviteLimiter and SecureRandom. */
 export class UserMethods extends Context.Service<
 	UserMethods,
 	Effect.Success<ReturnType<typeof make>>

@@ -31,9 +31,10 @@ export const RETRY_MS = [500, 1000, 2000] as const
 export const RETRY_LAST_MS = 4000
 export const RECONNECT_WINDOW_MS = 60_000
 
-/** "Socket close codes": the same seat opened a newer socket, or the user holds no seat. Neither is worth a retry. */
+/** "Socket close codes": the same seat opened a newer socket, the user holds no seat, or the Worker refused the upgrade for the rate limit. None is worth a retry. */
 const CLOSE_REPLACED = 4001
 const CLOSE_NO_SEAT = 4003
+const CLOSE_RATE_LIMITED = 4029
 const OPEN = 1
 
 const decodeFrame = Schema.decodeUnknownExit(Schema.fromJsonString(ServerMsg))
@@ -277,6 +278,9 @@ export const roomSource = (roomId: RoomId, deps: RoomSocketDeps = browserDeps())
 			if (event.code === CLOSE_NO_SEAT) {
 				return stop("no_seat")
 			}
+			if (event.code === CLOSE_RATE_LIMITED) {
+				return stop("rate_limited")
+			}
 			droppedAt ??= deps.now()
 			if (deps.now() - droppedAt >= RECONNECT_WINDOW_MS) {
 				return stop("lost")
@@ -294,7 +298,12 @@ export const roomSource = (roomId: RoomId, deps: RoomSocketDeps = browserDeps())
 		if (socket?.readyState === OPEN) {
 			return resync()
 		}
-		if (socket !== null || stopped === "replaced" || stopped === "no_seat") {
+		if (
+			socket !== null ||
+			stopped === "replaced" ||
+			stopped === "no_seat" ||
+			stopped === "rate_limited"
+		) {
 			return
 		} // still connecting, or final
 		if (timer !== null) {

@@ -619,6 +619,7 @@ describe("room socket: reconnect", () => {
 	for (const [code, why] of [
 		[4001, "replaced"],
 		[4003, "no_seat"],
+		[4029, "rate_limited"],
 	] as const) {
 		test(`close ${code} stops with a reason and never retries`, () => {
 			const t = rig()

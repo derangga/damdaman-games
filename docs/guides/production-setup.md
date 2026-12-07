@@ -23,7 +23,7 @@ You need two values: the account ID and an API token.
 
    | Scope   | Permission                                                                                 |
    | ------- | ------------------------------------------------------------------------------------------ |
-   | Account | Workers Scripts: Edit                                                                      |
+   | Account | Workers Admin (see note 4)                                                                 |
    | Account | D1: Edit                                                                                   |
    | Account | Workers Tail: Read                                                                         |
    | Account | Account Settings: Edit                                                                     |
@@ -41,6 +41,7 @@ Notes:
 1. The KV, R2, Queues and Pages permissions are in Alchemy's own example token. This app does not use R2, Queues or Pages. Start with the full list so the first deploy does not fail. After a deploy works, remove what you do not need and deploy again.
 2. The zone permissions are for the custom domain: Alchemy adds the DNS record and the certificate. This is an expectation, not something tested here. If the first deploy fails with a 403 that names a permission, add that permission.
 3. Alchemy can also create the token from the command line: `alchemy provider cloudflare token --name damdaman-deploy --account-id <account id>`. It asks for your Global API Key and email, and it does not store them. A token made this way has no zone restriction unless you choose one.
+4. Pick "Workers Admin" (called "Workers Scripts Write" in older consoles), not "Workers Editor". Workers Editor cannot create a Worker, so a first deploy fails with `Forbidden: No access to the specified resource` when it uploads the Worker.
 
 ## 2. GitHub: OAuth app
 
@@ -127,6 +128,12 @@ After that, the "Deploy production" workflow in the Actions tab does the same fr
 1. Open `https://damdaman.rangga.site`. The landing page shows "Continue with Google" and "Continue with GitHub".
 2. Sign in with each one. Each returns you to the lobby.
 3. Run `curl -i -X POST https://damdaman.rangga.site/auth/dev`. It must answer 404. The dev sign-in route does not exist on a deployed stage.
+
+## Later: Workers Paid and a dedicated domain
+
+Production runs on the Workers Free plan for now. The Free plan caps Durable Object requests at 100,000 a day, and each WebSocket message counts, so a busy day can make requests fail. When the game has many players, move the account to Workers Paid in the Cloudflare dashboard (Workers & Pages, then Plans) and set `APP_DOMAIN` to the dedicated domain. This is a billing step, not a deploy, and the limits lift at once.
+
+The rate limits (sockets and invites) are in the Worker and the User object, so they ship with every deploy. If the first deploy on the Free plan rejects a rate-limit binding, the plan is the cause. Each limit is counted per Cloudflare location and is approximate, so treat it as a brake on abuse. To check the socket limit, open `/ws/lobby` more than 60 times in a minute: the socket closes with code 4029.
 
 ## When something fails
 

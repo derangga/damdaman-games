@@ -17,8 +17,15 @@ import RoomLive, { Room } from "./objects/room.ts"
 import UserLive, { User } from "./objects/user.ts"
 import type { Db } from "./services/db.ts"
 import { layerD1 } from "./services/db-d1.ts"
-import { layerRateLimit, SIGN_IN_LIMIT, SIGN_IN_NAMESPACE_ID } from "./services/rate-limit.ts"
-import type { Limit } from "./services/rate-limit.ts"
+import {
+	layerRateLimit,
+	layerSocketLimit,
+	limitOf,
+	SIGN_IN_LIMIT,
+	SIGN_IN_NAMESPACE_ID,
+	SOCKET_LIMIT,
+	SOCKET_NAMESPACE_ID,
+} from "./services/rate-limit.ts"
 import { RoomNs } from "./services/room-ns.ts"
 import { UserNs } from "./services/user-ns.ts"
 
@@ -38,7 +45,13 @@ const sessionCleanup = (dbLayer: Layer.Layer<Db>) =>
 const roomLive = RoomLive.pipe(Layer.provide(Cloudflare.D1.QueryDatabaseBinding))
 // The User calls the Room to start an invited match, so it is built over the Room too.
 const userLive = UserLive.pipe(
-	Layer.provide(Layer.mergeAll(Cloudflare.D1.QueryDatabaseBinding, roomLive)),
+	Layer.provide(
+		Layer.mergeAll(
+			Cloudflare.D1.QueryDatabaseBinding,
+			Cloudflare.Workers.RateLimitBinding,
+			roomLive,
+		),
+	),
 )
 
 export default class Worker extends Cloudflare.Worker<Worker>()(
@@ -72,12 +85,10 @@ export default class Worker extends Cloudflare.Worker<Worker>()(
 			namespaceId: SIGN_IN_NAMESPACE_ID,
 			simple: SIGN_IN_LIMIT,
 		})
-		const limit: Limit = (options) => {
-			const counted = signInLimit.limit(options)
-			// `limit` only reads the Worker env. Its RuntimeContext requirement is a type artifact, so the cast is safe.
-			// oxlint-disable-next-line typescript/no-unsafe-type-assertion
-			return counted as Effect.Effect<Effect.Success<typeof counted>, Effect.Error<typeof counted>>
-		}
+		const socketLimit = yield* Cloudflare.Workers.RateLimit("SOCKET_LIMIT", {
+			namespaceId: SOCKET_NAMESPACE_ID,
+			simple: SOCKET_LIMIT,
+		})
 		// `raw` only reads the Worker env. Its RuntimeContext requirement is a type artifact, so the cast is safe.
 		// oxlint-disable-next-line typescript/no-unsafe-type-assertion
 		const dbLayer = layerD1(d1.raw as Effect.Effect<D1Database>)
@@ -93,7 +104,8 @@ export default class Worker extends Cloudflare.Worker<Worker>()(
 					Layer.succeed(RoomNs, roomNs(rooms)),
 					Layer.succeed(UserNs, userNs(users)),
 					Layer.succeed(OAuthConfig, oauth),
-					layerRateLimit(limit),
+					layerRateLimit(limitOf(signInLimit)),
+					layerSocketLimit(limitOf(socketLimit)),
 					FetchHttpClient.layer,
 					SecureRandom.layerWebCrypto,
 					Digest.layerWebCrypto,

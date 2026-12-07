@@ -69,6 +69,8 @@ export const errorMessage = (tag: string): string => {
 			return "You cannot do that right now. Finish or leave your current match, queue or invite, then try again."
 		case "RpcFailed":
 			return "Something went wrong on our side. Try again in a moment."
+		case "RateLimited":
+			return "You are sending invites too fast. Wait a minute, then try again."
 		case "ParseError":
 			return "The server did not understand that request. Reload the page, then try again."
 		default:
@@ -88,6 +90,8 @@ export const connectionMessage = (connection: LobbyState["connection"]): string 
 			return "Connecting to the lobby..."
 		case "closed":
 			return "The lobby connection was lost. Check your connection, then reload the page."
+		case "limited":
+			return "You opened too many connections. Wait a minute, then reload the page."
 	}
 }
 

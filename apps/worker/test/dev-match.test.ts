@@ -8,6 +8,7 @@ import * as HttpRouter from "effect/http/HttpRouter"
 import { layerRoutes } from "../src/http/routes.ts"
 import { memoryDb } from "./db-sqlite.ts"
 import { budi, fakeRoomNs } from "./room-fakes.ts"
+import { fakeSocketLimiter } from "./rate-limit-fakes.ts"
 import { fakeUserNs } from "./user-fakes.ts"
 
 const setup = (failRooms = 0, failDb = 0) => {
@@ -24,6 +25,7 @@ const setup = (failRooms = 0, failDb = 0) => {
 				db.layer,
 				rooms.layer,
 				fakeUserNs().layer,
+				fakeSocketLimiter().layer,
 				SecureRandom.layerWebCrypto,
 				Digest.layerWebCrypto,
 			),

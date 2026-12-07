@@ -10,6 +10,7 @@ import { Db } from "../src/services/db.ts"
 import { RpcFailed } from "../src/services/room-ns.ts"
 import { UserNs } from "../src/services/user-ns.ts"
 import { memoryDb } from "./db-sqlite.ts"
+import { fakeSocketLimiter } from "./rate-limit-fakes.ts"
 import { fakeRoomNs } from "./room-fakes.ts"
 
 const origin = "http://localhost:5173"
@@ -65,6 +66,7 @@ const setup = (open: (opened: Opened, attempt: number) => OpenResult) => {
 				countedDb,
 				fakeRoomNs().layer,
 				users,
+				fakeSocketLimiter().layer,
 				SecureRandom.layerWebCrypto,
 				Digest.layerWebCrypto,
 			),

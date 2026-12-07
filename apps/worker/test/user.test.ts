@@ -9,6 +9,7 @@ import type { InternalStatus } from "../src/domain/user-status.ts"
 import { alice, budi, messages, roomId, setup } from "./room-fakes.ts"
 import type { FakeSocket } from "./room-fakes.ts"
 import type { StoredValue } from "../src/services/user-storage.ts"
+import { fakeInviteLimiter } from "./rate-limit-fakes.ts"
 import { userHarness } from "./user-fakes.ts"
 
 const server = ServerMsg.cases
@@ -507,6 +508,49 @@ describe("lobby messages", () => {
 			server.error.make({ tag: "Unhandled", message: "The lobby does not handle this message" }),
 		)
 		expect(a.ws.closed).toBeNull()
+	})
+})
+
+describe("invite:send rate limit", () => {
+	const limited = async (options: Parameters<typeof fakeInviteLimiter>[0]) => {
+		const inviteLimiter = fakeInviteLimiter(options)
+		const h = userHarness({
+			inviteLimiter,
+			profiles: { [alice]: { name: "Alice", avatarUrl: null } },
+		})
+		const user = await h.build()
+		return { h, inviteLimiter, user, socket: await user.connect() }
+	}
+	const sendOne = (user: Awaited<ReturnType<typeof limited>>["user"], socket: FakeSocket) =>
+		user.send(socket, client["invite:send"].make({ setup }))
+
+	test("over the limit the sender hears RateLimited, nothing is stored, and the socket stays open", async () => {
+		const { h, user, socket, inviteLimiter } = await limited({ allow: 0 })
+		await sendOne(user, socket)
+		expect(messages(socket).at(-1)).toEqual(
+			server.error.make({
+				tag: "RateLimited",
+				message: "You are sending invites too fast. Wait a minute, then try again.",
+			}),
+		)
+		expect(h.kv.map.get("invitesOut")).toBeUndefined()
+		expect(socket.ws.closed).toBeNull()
+		expect(inviteLimiter.keys).toEqual([alice])
+	})
+
+	test("within the limit the invite opens, and a send that gets refused later does not undo it", async () => {
+		const { h, user, socket } = await limited({ allow: 1 })
+		await sendOne(user, socket)
+		expect(h.kv.map.get("status")).toMatchObject({ status: "inviting" })
+		await sendOne(user, socket)
+		expect(messages(socket).at(-1)).toMatchObject({ tag: "RateLimited" })
+		expect(h.kv.map.get("status")).toMatchObject({ status: "inviting" })
+	})
+
+	test("a limiter that fails lets the send through", async () => {
+		const { h, user, socket } = await limited({ fail: true })
+		await sendOne(user, socket)
+		expect(h.kv.map.get("status")).toMatchObject({ status: "inviting" })
 	})
 })
 

@@ -12,7 +12,7 @@ import type { OAuthClients } from "../src/domain/oauth.ts"
 import { layerOAuthRoutes, layerRoutes } from "../src/http/routes.ts"
 import { oauthClients } from "../src/config.ts"
 import { memoryDb } from "./db-sqlite.ts"
-import { fakeRateLimiter } from "./rate-limit-fakes.ts"
+import { fakeRateLimiter, fakeSocketLimiter } from "./rate-limit-fakes.ts"
 import { fakeRoomNs } from "./room-fakes.ts"
 import { fakeUserNs } from "./user-fakes.ts"
 import { github } from "../src/oauth/github.ts"
@@ -116,6 +116,7 @@ const setup = (
 				db.layer,
 				fakeRoomNs().layer,
 				fakeUserNs().layer,
+				fakeSocketLimiter().layer,
 				Layer.succeed(OAuthConfig, options.oauth ?? clients),
 				http.layer,
 				fakeRateLimiter().layer,

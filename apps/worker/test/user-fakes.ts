@@ -23,6 +23,7 @@ import { layerKv } from "../src/services/user-storage.ts"
 import type { Kv, StoredValue } from "../src/services/user-storage.ts"
 import { alice, fakeRoomNs, fakeSockets, memoryProfiles, roomId, testClock } from "./room-fakes.ts"
 import type { FakeSocket } from "./room-fakes.ts"
+import { fakeInviteLimiter } from "./rate-limit-fakes.ts"
 
 /** A Map as a key-value storage. A test keeps the Map to look inside. */
 export const memoryKv = (
@@ -59,6 +60,8 @@ export const userHarness = (
 		users?: Layer.Layer<UserNs>
 		/** What the object calls to start a room. The default records the calls and answers. */
 		rooms?: Layer.Layer<RoomNs>
+		/** What counts `invite:send`. The default allows every send. */
+		inviteLimiter?: ReturnType<typeof fakeInviteLimiter>
 		/** Objects that talk to each other share one clock. */
 		clock?: ReturnType<typeof testClock>
 	} = {},
@@ -78,6 +81,7 @@ export const userHarness = (
 		options.matchmaker ?? fakeMatchmakerNs().layer,
 		options.users ?? fakeUserNs().layer,
 		options.rooms ?? fakeRoomNs().layer,
+		(options.inviteLimiter ?? fakeInviteLimiter()).layer,
 	)
 	const run = <A, E>(effect: Effect.Effect<A, E>) => clock.runtime.runPromise(effect)
 	const runExit = <A, E>(effect: Effect.Effect<A, E>) => clock.runtime.runPromiseExit(effect)

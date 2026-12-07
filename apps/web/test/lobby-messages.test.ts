@@ -66,8 +66,10 @@ describe("openMessage", () => {
 
 describe("errorMessage and noticeMessage", () => {
 	test("known tags, and a fallback for the rest", () => {
-		const texts = ["StatusConflict", "RpcFailed", "ParseError", "Whatever"].map(errorMessage)
-		expect(new Set(texts).size).toBe(4)
+		const texts = ["StatusConflict", "RpcFailed", "RateLimited", "ParseError", "Whatever"].map(
+			errorMessage,
+		)
+		expect(new Set(texts).size).toBe(5)
 		expect(errorMessage("Other")).toBe(errorMessage("Whatever"))
 	})
 

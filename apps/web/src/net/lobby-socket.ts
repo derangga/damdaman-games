@@ -25,7 +25,8 @@ export const browserDeps = (): LobbySocketDeps => ({
 		),
 })
 
-export type LobbyConnection = "connecting" | "live" | "closed"
+/** `limited` is a socket the Worker refused for too many upgrades: it stays down until the player reloads. */
+export type LobbyConnection = "connecting" | "live" | "closed" | "limited"
 
 export type LobbyEvent =
 	| { readonly kind: "message"; readonly msg: ServerMsg }
@@ -40,6 +41,8 @@ export type LobbySource = {
 
 /** "Socket close codes": too many bad messages. Retrying would only send more. */
 const CLOSE_BAD_MESSAGES = 1008
+/** "Socket close codes": too many upgrades. Every retry counts against the limit, so none is made. */
+const CLOSE_RATE_LIMITED = 4029
 const OPEN = 1
 
 const decodeFrame = Schema.decodeUnknownExit(Schema.fromJsonString(ServerMsg))
@@ -47,7 +50,7 @@ const encodeMsg = Schema.encodeSync(Schema.fromJsonString(ClientMsg))
 
 /**
  * The lobby over a WebSocket. Every frame is decoded with `ServerMsg`. It reconnects on every drop with the room
- * socket's schedule and never gives up: the lobby stays open while the app is open. It stops for good on 1008 and
+ * socket's schedule and never gives up: the lobby stays open while the app is open. It stops for good on 1008, on 4029 and
  * when the session is gone. The server sends `lobby:status` first on every socket, so nothing is replayed.
  */
 export const lobbySource = (deps: LobbySocketDeps = browserDeps()): LobbySource => {
@@ -61,9 +64,9 @@ export const lobbySource = (deps: LobbySocketDeps = browserDeps()): LobbySource 
 	let attempt = 0 // failed tries since the last frame
 	let active = false
 
-	const stop = () => {
+	const stop = (state: "closed" | "limited" = "closed") => {
 		active = false
-		setConnection("closed")
+		setConnection(state)
 	}
 
 	const retry = () => {
@@ -97,6 +100,9 @@ export const lobbySource = (deps: LobbySocketDeps = browserDeps()): LobbySource 
 			socket = null
 			if (event.code === CLOSE_BAD_MESSAGES) {
 				return stop()
+			}
+			if (event.code === CLOSE_RATE_LIMITED) {
+				return stop("limited")
 			}
 			setConnection("connecting")
 			if (heard) {
