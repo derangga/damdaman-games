@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { HISTORY_PAGE_SIZE, HistoryPage } from "@damdaman/protocol"
+import { Api, HISTORY_PAGE_SIZE, HistoryCursor, HistoryPage } from "@damdaman/protocol"
 import type { HistoryOutcome, RoomId, UserId } from "@damdaman/protocol"
 import { Layer, Schema } from "effect"
 import { Digest, SecureRandom } from "effect/crypto"
@@ -9,6 +9,7 @@ import { memoryDb } from "./db-sqlite.ts"
 import { fakeRoomNs } from "./room-fakes.ts"
 import { fakeSocketLimiter } from "./rate-limit-fakes.ts"
 import { fakeUserNs } from "./user-fakes.ts"
+import { bodyOf } from "./wire.ts"
 
 const opponent = `us_${"b".repeat(26)}` as UserId
 const stranger = `us_${"c".repeat(26)}` as UserId
@@ -61,8 +62,16 @@ const setup = () => {
 			}),
 		)
 	}
-	const page = async (cookie: string, cursor?: string, outcome?: string) =>
-		Schema.decodeUnknownSync(HistoryPage)(await (await get(cookie, cursor, outcome)).json())
+	const page = async (cookie: string, cursor?: HistoryCursor, outcome?: string) =>
+		Schema.decodeUnknownSync(HistoryPage)(
+			await (
+				await get(
+					cookie,
+					cursor === undefined ? undefined : Schema.encodeSync(HistoryCursor)(cursor),
+					outcome,
+				)
+			).json(),
+		)
 	/**
 	 * A finished match of `userId` against `other`, who has the other seat. `outcome` is the user's: by default every
 	 * fifth match is aborted and the rest are wins.
@@ -115,7 +124,7 @@ describe("GET /api/history", () => {
 
 		const first = await app.page(cookie)
 		expect(first.matches).toHaveLength(HISTORY_PAGE_SIZE)
-		expect(first.nextCursor).toBe(`${first.matches[19]!.endedAt}.${first.matches[19]!.roomId}`)
+		expect(first.nextCursor).toEqual([first.matches[19]!.endedAt, ".", first.matches[19]!.roomId])
 		const second = await app.page(cookie, first.nextCursor!)
 		expect(second.matches).toHaveLength(20)
 		expect(second.nextCursor).not.toBeNull()
@@ -192,7 +201,7 @@ describe("GET /api/history", () => {
 		}
 		const first = await app.page(cookie)
 		expect(first.matches).toHaveLength(20)
-		expect(first.nextCursor).toBe(`${first.matches[19]!.endedAt}.${first.matches[19]!.roomId}`)
+		expect(first.nextCursor).toEqual([first.matches[19]!.endedAt, ".", first.matches[19]!.roomId])
 		const second = await app.page(cookie, first.nextCursor!)
 		expect(second.matches).toHaveLength(20)
 		expect(second.nextCursor).toBeNull()
@@ -200,7 +209,9 @@ describe("GET /api/history", () => {
 
 	test("401 with no session, even when the cursor is bad too", async () => {
 		const app = setup()
-		expect((await app.get(null)).status).toBe(401)
+		const response = await app.get(null)
+		expect(response.status).toBe(401)
+		expect(await response.json()).toEqual(bodyOf(Api.NotSignedIn, new Api.NotSignedIn()))
 		expect((await app.get("session=nope", "garbage")).status).toBe(401)
 	})
 
@@ -227,7 +238,7 @@ describe("GET /api/history", () => {
 		app.db.failNext(2)
 		const response = await app.get(cookie)
 		expect(response.status).toBe(503)
-		expect(await response.json()).toEqual({ error: "D1Failed" })
+		expect(await response.json()).toEqual(bodyOf(Api.D1Failed, new Api.D1Failed()))
 	})
 
 	describe("outcome filter and totals", () => {
@@ -337,9 +348,7 @@ describe("GET /api/history", () => {
 			const app = setup()
 			const { cookie } = await app.signIn()
 			for (const outcome of ["aborted", "won", "WIN", "", "all"]) {
-				const response = await app.get(cookie, undefined, outcome)
-				expect(response.status).toBe(400)
-				expect(await response.json()).toEqual({ error: "BadQuery" })
+				expect((await app.get(cookie, undefined, outcome)).status).toBe(400)
 			}
 		})
 

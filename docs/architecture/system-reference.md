@@ -233,13 +233,32 @@ These laws hold for every input. Bend 2 proves them (see [Proofs with Bend 2](te
 
 `invite:send` has no invitee. The client builds the invite link from the `inviteOut` in the reply: `${origin}/i/${userId}/${inviteId}`.
 
+### HTTP API contract
+
+`DamdamanApi` in `packages/protocol/src/api.ts` declares the JSON routes with `effect/http-api`: `GET /api/me`, `POST /auth/logout`, `GET /api/history` and `POST /api/invites/open`. `DevApi`, beside it, declares `POST /auth/dev` and `POST /api/dev/match`. The Worker implements both with `HttpApiBuilder`, and serves `DevApi` only under the local dev gate. The web client is derived from them with `HttpApiClient.make` (`apps/web/src/net/api.ts`), so it builds no URL and reads no status: it matches on the error's tag.
+
+An error is its encoded tagged struct, with the status declared on its class: `{ "_tag": "NotSignedIn" }` is 401, and `{ "_tag": "InviteClosed", "reason": "expired" }` is 404. A request that does not decode is 400 with an empty body. The `Session` middleware reads the session cookie and gives the handler the user, or answers `NotSignedIn`. It has no `HttpApiSecurity` scheme, because the cookie's name depends on the stage.
+
+| Error             | Status |
+| ----------------- | ------ |
+| `NotSignedIn`     | 401    |
+| `BadOrigin`       | 403    |
+| `InviteClosed`    | 404    |
+| `InvalidTarget`   | 400    |
+| `InviteTaken`     | 409    |
+| `D1Failed`        | 503    |
+| `UserUnavailable` | 503    |
+| `RoomUnavailable` | 502    |
+
+`/api/health`, the OAuth start and callback routes and the socket upgrades are not in the contract. Their errors keep the `{ "error": ... }` body.
+
 ### HTTP routes for invites
 
-| Route                    | Body                                     | Answers                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| ------------------------ | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /api/invites/open` | `OpenInvite`: `from: UserId`, `inviteId` | 204. `InviteClosed` is 404 with `{ error: "InviteClosed", reason }` (`InviteClosedBody` in `packages/protocol`): `reason` is `expired` for an unknown or pruned invite and `busy` when the opener is not `idle` or `invited`. `InvalidTarget` is 400. `InviteTaken` is 409. A call to the inviter that still fails after the retries is 503, and so is a delivery to the opener that the inviter reports as failed (the Worker does not retry that one). |
+| Route                    | Body                                     | Answers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ------------------------ | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `POST /api/invites/open` | `OpenInvite`: `from: UserId`, `inviteId` | 204. `InviteClosed` is 404 with `{ "_tag": "InviteClosed", "reason": ... }`: `reason` is `expired` for an unknown or pruned invite and `busy` when the opener is not `idle` or `invited`. `InvalidTarget` is 400. A body that does not decode is also 400, with an empty body, so the client tells it apart from `InvalidTarget`. `InviteTaken` is 409. A call to the inviter that still fails after the retries is 503, and so is a delivery to the opener that the inviter reports as failed (the Worker does not retry that one). |
 
-The player who opens an invite link calls this route after signing in. The Worker checks the Origin and the session like every route, loads the opener's `PlayerCard` from D1, and calls `openInvite` on the inviter's User object. `/i/:userId/:inviteId` itself is a web page route, not an API route.
+The player who opens an invite link calls this route after signing in. The Worker checks the session, then the Origin, loads the opener's `PlayerCard` from D1, and calls `openInvite` on the inviter's User object. `/i/:userId/:inviteId` itself is a web page route, not an API route.
 
 ### Server to client
 
@@ -338,9 +357,9 @@ Calls between objects are not decoded again. Both sides ship in the same deploym
 
 ### HTTP route for history
 
-| Route                                              | Answers                                                                                                                                                                                                                                                                                                                                               |
-| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/history?outcome=win\|loss\|draw&cursor=` | 200 `HistoryPage`. No session is 401 `NotSignedIn`. Both parameters are optional, but one that is present must be valid: an empty or unknown `outcome` (`aborted` included), or a `cursor` that does not decode with `HistoryCursor`, is 400 `BadQuery`. No `outcome` lists all matches, aborted ones included. `D1Failed` is retried once, then 503. |
+| Route                                              | Answers                                                                                                                                                                                                                                                                                                                                                       |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/history?outcome=win\|loss\|draw&cursor=` | 200 `HistoryPage`. No session is 401 `NotSignedIn`. Both parameters are optional, but one that is present must be valid: an empty or unknown `outcome` (`aborted` included), or a `cursor` that does not decode with `HistoryCursor`, is 400 with an empty body. No `outcome` lists all matches, aborted ones included. `D1Failed` is retried once, then 503. |
 
 ```ts
 type HistoryCursor = `${endedAt}.${RoomId}` // decodes to [endedAt, ".", roomId]; opaque to the client
@@ -360,7 +379,7 @@ type HistoryEntry = {
 }
 type HistoryPage = {
 	matches: Array<HistoryEntry> /* at most 20, newest first */
-	nextCursor: string | null /* null on the last page */
+	nextCursor: HistoryCursor | null /* null on the last page */
 	totals: HistoryTotals /* over all of the player's matches, whatever the filter and the cursor */
 }
 ```
@@ -490,7 +509,7 @@ The match screen reads the settings once when `BoardView` makes its renderer: it
 | `error`           | Sets an error notice with `tag` and `message`.                                                                                          |
 | Room messages     | Ignored.                                                                                                                                |
 
-The socket reconnects after 0.5, 1, 2, then every 4 s, and never gives up: the lobby stays open while the app is open. The schedule resets on a socket's first frame. It stops for good on close code 1008, on 4029 (the connection becomes `limited`, and the lobby asks the player to wait a minute and reload), and when a socket that never opened is followed by a 401 from `/api/me` (a browser does not show the status of a refused upgrade). `useLobby()` opens the socket in an effect when the first lobby screen mounts, and leaves it open when the screen unmounts, so a match does not close it. A lobby screen that mounts after the socket stopped for good, or after `disconnectLobby()`, opens a new one. Sign-out calls `disconnectLobby()`, which closes the socket and clears the state. `openInvite` in `lobby/api.ts` calls `POST /api/invites/open` and maps its answers: 204 delivered, 404 with `InviteClosedBody` closed with its reason, 409 taken, 400 your own invite, 401 signed out. Anything else, a body that does not decode, or a network error is unavailable.
+The socket reconnects after 0.5, 1, 2, then every 4 s, and never gives up: the lobby stays open while the app is open. The schedule resets on a socket's first frame. It stops for good on close code 1008, on 4029 (the connection becomes `limited`, and the lobby asks the player to wait a minute and reload), and when a socket that never opened is followed by a 401 from `/api/me` (a browser does not show the status of a refused upgrade). `useLobby()` opens the socket in an effect when the first lobby screen mounts, and leaves it open when the screen unmounts, so a match does not close it. A lobby screen that mounts after the socket stopped for good, or after `disconnectLobby()`, opens a new one. Sign-out calls `disconnectLobby()`, which closes the socket and clears the state. `openInvite` in `lobby/api.ts` calls `invites.open` on the derived client and maps its answer by tag: success is delivered, `InviteClosed` is closed with its reason, `InviteTaken` is taken, `InvalidTarget` is your own invite, `NotSignedIn` is signed out. Any other error, a body that does not decode (a malformed link's empty 400 included), or a network error is unavailable.
 
 ### Resources and cleanup
 

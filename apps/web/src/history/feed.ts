@@ -1,4 +1,10 @@
-import type { HistoryEntry, HistoryFilter, HistoryPage, HistoryTotals } from "@damdaman/protocol"
+import type {
+	HistoryCursor,
+	HistoryEntry,
+	HistoryFilter,
+	HistoryPage,
+	HistoryTotals,
+} from "@damdaman/protocol"
 
 /** What the history screen holds. `entries` always belong to `filter`; null is "not here yet". */
 export type Feed = {
@@ -6,7 +12,7 @@ export type Feed = {
 	readonly filter: HistoryFilter | null
 	/** Null until the first page for this filter arrives, so "no matches" is only said about a first page that came back empty. */
 	readonly entries: ReadonlyArray<HistoryEntry> | null
-	readonly nextCursor: string | null
+	readonly nextCursor: HistoryCursor | null
 	/** Null until the first answer. A new filter keeps it: the totals do not depend on the filter. */
 	readonly totals: HistoryTotals | null
 	readonly busy: boolean
@@ -35,7 +41,7 @@ export const loading = (feed: Feed): Feed => ({ ...feed, busy: true, failed: fal
 export const loadFailed = (feed: Feed): Feed => ({ ...feed, busy: false, failed: true })
 
 /** The first page replaces what is there, so a repeated first load never doubles the list. */
-export const pageArrived = (feed: Feed, cursor: string | null, page: HistoryPage): Feed => ({
+export const pageArrived = (feed: Feed, cursor: HistoryCursor | null, page: HistoryPage): Feed => ({
 	...feed,
 	entries: cursor === null ? page.matches : [...(feed.entries ?? []), ...page.matches],
 	nextCursor: page.nextCursor,

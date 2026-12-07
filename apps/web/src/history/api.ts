@@ -1,41 +1,29 @@
-import { HistoryPage } from "@damdaman/protocol"
-import type { HistoryFilter } from "@damdaman/protocol"
-import { Option, Schema } from "effect"
+import type { HistoryCursor, HistoryFilter, HistoryPage } from "@damdaman/protocol"
+import { Effect } from "effect"
+import { runApi } from "../net/api"
 
 export type HistoryResult =
 	| { readonly kind: "page"; readonly page: HistoryPage }
 	| { readonly kind: "signedOut" }
 	| { readonly kind: "unavailable" }
 
-// Decodes the body's text, so a body that is not JSON is a failed decode and not a thrown error.
-const decodePage = Schema.decodeUnknownOption(Schema.fromJsonString(HistoryPage))
+const unavailable = (): Effect.Effect<HistoryResult> => Effect.succeed({ kind: "unavailable" })
 
-/** GET /api/history. `cursor` is the previous page's `nextCursor`, or null for the first page. `outcome` null is all matches. A network error or an unexpected answer is `unavailable`. */
-export const fetchHistory = async (
-	cursor: string | null,
+/** GET /api/history. `cursor` is the previous page's `nextCursor`, or null for the first page. `outcome` null is all matches. A 401 is `signedOut`, any other failure is `unavailable`. */
+export const fetchHistory = (
+	cursor: HistoryCursor | null,
 	outcome: HistoryFilter | null = null,
-): Promise<HistoryResult> => {
-	const query = new URLSearchParams()
-	if (outcome !== null) {
-		query.set("outcome", outcome)
-	}
-	if (cursor !== null) {
-		query.set("cursor", cursor)
-	}
-	const search = query.toString()
-	try {
-		const response = await fetch(search === "" ? "/api/history" : `/api/history?${search}`)
-		if (response.status === 401) {
-			return { kind: "signedOut" }
-		}
-		if (!response.ok) {
-			return { kind: "unavailable" }
-		}
-		return Option.match(decodePage(await response.text()), {
-			onNone: (): HistoryResult => ({ kind: "unavailable" }),
-			onSome: (page): HistoryResult => ({ kind: "page", page }),
-		})
-	} catch {
-		return { kind: "unavailable" }
-	}
-}
+): Promise<HistoryResult> =>
+	runApi((client) =>
+		client.history
+			.list({ query: { cursor: cursor ?? undefined, outcome: outcome ?? undefined } })
+			.pipe(
+				Effect.map((page): HistoryResult => ({ kind: "page", page })),
+				Effect.catchTags({
+					NotSignedIn: () => Effect.succeed<HistoryResult>({ kind: "signedOut" }),
+					D1Failed: unavailable,
+					HttpClientError: unavailable,
+					SchemaError: unavailable,
+				}),
+			),
+	)

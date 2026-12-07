@@ -49,8 +49,8 @@ export type HistoryEntry = typeof HistoryEntry.Type
 
 export const HistoryPage = Schema.Struct({
 	matches: Schema.Array(HistoryEntry),
-	/** Null on the last page. */
-	nextCursor: Schema.NullOr(Schema.String),
+	/** Null on the last page. The client sends it back as it decoded it, and the contract encodes it to `?cursor=`. */
+	nextCursor: Schema.NullOr(HistoryCursor),
 	/** Over all of the player's matches, whatever the filter and the cursor. Every page carries it. */
 	totals: HistoryTotals,
 })

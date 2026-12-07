@@ -1,7 +1,6 @@
 import {
 	DrawReason,
 	HISTORY_PAGE_SIZE,
-	HistoryCursor,
 	HistoryFilter,
 	HistoryOutcome,
 	MatchSetup,
@@ -11,7 +10,13 @@ import {
 	UserId,
 	WinReason,
 } from "@damdaman/protocol"
-import type { HistoryEntry, HistoryPage, HistoryTotals, MatchSummary } from "@damdaman/protocol"
+import type {
+	HistoryCursor,
+	HistoryEntry,
+	HistoryPage,
+	HistoryTotals,
+	MatchSummary,
+} from "@damdaman/protocol"
 import { Context, Effect, Layer, Schema } from "effect"
 import { Db } from "./db.ts"
 import type { D1Failed } from "./db.ts"
@@ -194,9 +199,7 @@ export const loadHistoryPage = Effect.fn("history.loadPage")(function* (
 		matches,
 		nextCursor:
 			fetched.length > HISTORY_PAGE_SIZE && last !== undefined
-				? yield* Schema.encodeEffect(HistoryCursor)([last.ended_at, ".", last.room_id]).pipe(
-						Effect.orDie,
-					)
+				? ([last.ended_at, ".", last.room_id] as const)
 				: null,
 		totals,
 	} satisfies HistoryPage

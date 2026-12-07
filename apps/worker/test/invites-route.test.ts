@@ -1,17 +1,17 @@
 import { describe, expect, test } from "bun:test"
-import { InviteClosedBody, OpenInvite } from "@damdaman/protocol"
+import { Api, OpenInvite } from "@damdaman/protocol"
 import type { InviteClosedReason, InviteId, PlayerCard, UserId } from "@damdaman/protocol"
 import { Effect, Layer, Schema } from "effect"
 import { Digest, SecureRandom } from "effect/crypto"
 import * as HttpRouter from "effect/http/HttpRouter"
 import { InvalidTarget, InviteClosed, InviteTaken } from "../src/domain/invite.ts"
 import { layerRoutes } from "../src/http/routes.ts"
-import { Db } from "../src/services/db.ts"
 import { RpcFailed } from "../src/services/room-ns.ts"
 import { UserNs } from "../src/services/user-ns.ts"
 import { memoryDb } from "./db-sqlite.ts"
 import { fakeSocketLimiter } from "./rate-limit-fakes.ts"
 import { fakeRoomNs } from "./room-fakes.ts"
+import { bodyOf } from "./wire.ts"
 
 const origin = "http://localhost:5173"
 const from = `us_${"a".repeat(26)}` as UserId
@@ -44,17 +44,6 @@ const setup = (open: (opened: Opened, attempt: number) => OpenResult) => {
 			}),
 	})
 	const db = memoryDb()
-	let d1Calls = 0
-	const countedDb = Layer.effect(
-		Db,
-		Effect.gen(function* () {
-			const inner = yield* Db
-			return {
-				query: (sql, params) => Effect.suspend(() => ((d1Calls += 1), inner.query(sql, params))),
-				batch: (statements) => Effect.suspend(() => ((d1Calls += 1), inner.batch(statements))),
-			}
-		}),
-	).pipe(Layer.provide(db.layer))
 	const routes = layerRoutes({
 		devAuth: true,
 		localDev: true,
@@ -63,7 +52,7 @@ const setup = (open: (opened: Opened, attempt: number) => OpenResult) => {
 	}).pipe(
 		HttpRouter.provideRequest(
 			Layer.mergeAll(
-				countedDb,
+				db.layer,
 				fakeRoomNs().layer,
 				users,
 				fakeSocketLimiter().layer,
@@ -95,10 +84,8 @@ const setup = (open: (opened: Opened, attempt: number) => OpenResult) => {
 				body,
 			}),
 		)
-	return { opens, signIn, post, d1: () => d1Calls }
+	return { opens, signIn, post }
 }
-
-const decodeBody = Schema.decodeUnknownSync(InviteClosedBody)
 
 describe("POST /api/invites/open", () => {
 	test("204, and the User is asked with the session's user as the opener and its card from D1", async () => {
@@ -115,21 +102,25 @@ describe("POST /api/invites/open", () => {
 		])
 	})
 
-	test("403 for another origin and for none, before the session or the User is touched", async () => {
+	test("403 for another origin and for none, and the User is never called", async () => {
 		const app = setup(() => Effect.void)
 		const { cookie } = await app.signIn()
-		const signedIn = app.d1()
-		expect((await app.post({ origin: "https://evil.example", cookie })).status).toBe(403)
+		const evil = await app.post({ origin: "https://evil.example", cookie })
+		expect(evil.status).toBe(403)
+		expect(await evil.json()).toEqual(bodyOf(Api.BadOrigin, new Api.BadOrigin()))
 		expect((await app.post({ cookie })).status).toBe(403)
-		expect(app.d1()).toBe(signedIn)
 		expect(app.opens).toHaveLength(0)
 	})
 
 	test("401 with no cookie, a malformed token and an unknown token, and the User is never called", async () => {
 		const app = setup(() => Effect.void)
-		expect((await app.post({ origin })).status).toBe(401)
+		const response = await app.post({ origin })
+		expect(response.status).toBe(401)
+		expect(await response.json()).toEqual(bodyOf(Api.NotSignedIn, new Api.NotSignedIn()))
 		expect((await app.post({ origin, cookie: "session=nope" })).status).toBe(401)
 		expect((await app.post({ origin, cookie: `session=${"A".repeat(43)}` })).status).toBe(401)
+		// The session is checked before the Origin, so a request with neither is 401.
+		expect((await app.post({ origin: "https://evil.example" })).status).toBe(401)
 		expect(app.opens).toHaveLength(0)
 	})
 
@@ -147,7 +138,10 @@ describe("POST /api/invites/open", () => {
 			].map((body) => JSON.stringify(body)),
 		]
 		for (const body of bad) {
-			expect((await app.post({ origin, cookie }, body)).status).toBe(400)
+			const response = await app.post({ origin, cookie }, body)
+			expect(response.status).toBe(400)
+			// A malformed link is not a self-invite: the client tells them apart by the body.
+			expect(await response.text()).not.toContain("InvalidTarget")
 		}
 		expect(Schema.is(OpenInvite)({ from, inviteId })).toBe(true)
 		expect(app.opens).toHaveLength(0)
@@ -165,7 +159,9 @@ describe("POST /api/invites/open", () => {
 			const { cookie } = await app.signIn()
 			const response = await app.post({ origin, cookie })
 			expect(response.status).toBe(404)
-			expect(decodeBody(await response.json())).toEqual({ error: "InviteClosed", reason })
+			expect(await response.json()).toEqual(
+				bodyOf(Api.InviteClosed, new Api.InviteClosed({ reason })),
+			)
 			expect(app.opens).toHaveLength(1)
 		})
 	}
@@ -177,10 +173,10 @@ describe("POST /api/invites/open", () => {
 		const two = await taken.signIn()
 		const invalid = await target.post({ origin, cookie: one.cookie })
 		expect(invalid.status).toBe(400)
-		expect(await invalid.json()).toEqual({ error: "InvalidTarget" })
+		expect(await invalid.json()).toEqual(bodyOf(Api.InvalidTarget, new Api.InvalidTarget()))
 		const conflict = await taken.post({ origin, cookie: two.cookie })
 		expect(conflict.status).toBe(409)
-		expect(await conflict.json()).toEqual({ error: "InviteTaken" })
+		expect(await conflict.json()).toEqual(bodyOf(Api.InviteTaken, new Api.InviteTaken()))
 		expect(target.opens).toHaveLength(1)
 		expect(taken.opens).toHaveLength(1)
 	})
@@ -190,7 +186,7 @@ describe("POST /api/invites/open", () => {
 		const { cookie } = await relayed.signIn()
 		const response = await relayed.post({ origin, cookie })
 		expect(response.status).toBe(503)
-		expect(await response.json()).toEqual({ error: "UserUnavailable" })
+		expect(await response.json()).toEqual(bodyOf(Api.UserUnavailable, new Api.UserUnavailable()))
 		expect(relayed.opens).toHaveLength(1)
 	})
 
@@ -206,7 +202,7 @@ describe("POST /api/invites/open", () => {
 		const two = await down.signIn()
 		const response = await down.post({ origin, cookie: two.cookie })
 		expect(response.status).toBe(503)
-		expect(await response.json()).toEqual({ error: "UserUnavailable" })
+		expect(await response.json()).toEqual(bodyOf(Api.UserUnavailable, new Api.UserUnavailable()))
 		expect(down.opens).toHaveLength(3)
 	})
 })

@@ -1,9 +1,10 @@
-import { beforeEach, describe, expect, spyOn, test } from "bun:test"
-import { ClientMsg, ServerMsg } from "@damdaman/protocol"
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test"
+import { Api, ClientMsg, ServerMsg } from "@damdaman/protocol"
 import { Schema } from "effect"
-import { lobbySource } from "../src/net/lobby-socket"
+import { browserDeps, lobbySource } from "../src/net/lobby-socket"
 import type { LobbyEvent, LobbySocketDeps } from "../src/net/lobby-socket"
 import { RETRY_LAST_MS, RETRY_MS } from "../src/net/room-socket"
+import { failure, stubFetch } from "./fake-fetch"
 
 const encodeServer = Schema.encodeSync(Schema.fromJsonString(ServerMsg))
 const decodeClient = Schema.decodeUnknownSync(Schema.fromJsonString(ClientMsg))
@@ -192,5 +193,35 @@ describe("lobbySource", () => {
 		second.unsubscribe()
 		expect(live.closedByClient).toBe(true)
 		expect(first.closedByClient).toBe(false) // it had already dropped
+	})
+})
+
+describe("browserDeps().signedIn", () => {
+	let stub: ReturnType<typeof stubFetch>
+	// browserDeps reads the page's origin.
+	beforeEach(() => {
+		;(globalThis as { location?: unknown }).location = { origin: "https://dam.example" }
+	})
+	afterEach(() => {
+		stub.restore()
+		delete (globalThis as { location?: unknown }).location
+	})
+
+	test("is false only when /api/me says NotSignedIn", async () => {
+		stub = stubFetch(() => failure(Api.NotSignedIn, new Api.NotSignedIn(), 401))
+		expect(await browserDeps().signedIn()).toBe(false)
+		expect(stub.asked[0]!.url.pathname).toBe("/api/me")
+	})
+
+	test("is true for a user, a server error and a network error", async () => {
+		const me = { userId: `us_${"a".repeat(26)}`, name: "Sekar", avatarUrl: null, provider: null }
+		stub = stubFetch(() => Response.json(me))
+		expect(await browserDeps().signedIn()).toBe(true)
+		stub.restore()
+		stub = stubFetch(() => failure(Api.D1Failed, new Api.D1Failed(), 503))
+		expect(await browserDeps().signedIn()).toBe(true)
+		stub.restore()
+		stub = stubFetch(() => new TypeError("offline"))
+		expect(await browserDeps().signedIn()).toBe(true)
 	})
 })

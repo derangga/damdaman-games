@@ -121,6 +121,9 @@ Each package exports TypeScript source through `exports` in its `package.json`. 
 | ------------------------------------------------------------------ | ---------------------------------------------- |
 | Board, `legalTurns`, `applyTurn`, `claimDam`, `outcome`            | `packages/engine/src`                          |
 | `ClientMsg`, `ServerMsg`, `RulesConfig`, IDs                       | `packages/protocol/src`                        |
+| HTTP API contract: `DamdamanApi`, `DevApi`, their errors           | `packages/protocol/src/api.ts`                 |
+| The Worker's `Session` middleware for the contract                 | `apps/worker/src/http/api.ts`                  |
+| The web client derived from the contract: `runApi`, `runDevApi`    | `apps/web/src/net/api.ts`                      |
 | Route table, and the `/auth/dev` and `/api/dev/match` gate         | `apps/worker/src/http/routes.ts`               |
 | Dev match: a room for two user ids, until the Matchmaker           | `apps/worker/src/http/dev-match.ts`            |
 | Sign-in and sessions: HTTP handlers                                | `apps/worker/src/http/auth.ts`                 |

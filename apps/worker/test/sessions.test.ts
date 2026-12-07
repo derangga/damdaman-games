@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { UserId } from "@damdaman/protocol"
+import { Api, UserId } from "@damdaman/protocol"
 import { Effect, Layer, Schema } from "effect"
 import { Db } from "../src/services/db.ts"
 import { Digest, SecureRandom } from "effect/crypto"
@@ -17,6 +17,7 @@ import { memoryDb } from "./db-sqlite.ts"
 import { fakeRoomNs, roomId } from "./room-fakes.ts"
 import { fakeSocketLimiter } from "./rate-limit-fakes.ts"
 import { fakeUserNs } from "./user-fakes.ts"
+import { bodyOf } from "./wire.ts"
 
 const DAY = 24 * 60 * 60 * 1000
 const origin = "http://localhost:5173"
@@ -176,6 +177,19 @@ describe("extending a session", () => {
 	})
 })
 
+describe("the session lookup of a Session route", () => {
+	test("retries D1 once, then answers 503 with the D1Failed body", async () => {
+		const app = setup()
+		const cookie = await app.signIn()
+		app.db.failNext(1)
+		expect((await app.me(cookie)).status).toBe(200)
+		app.db.failNext(2)
+		const response = await app.me(cookie)
+		expect(response.status).toBe(503)
+		expect(await response.json()).toEqual(bodyOf(Api.D1Failed, new Api.D1Failed()))
+	})
+})
+
 describe("POST /auth/logout", () => {
 	test("deletes the row, expires the cookie, and the old cookie opens nothing", async () => {
 		const app = setup()
@@ -224,6 +238,7 @@ describe("POST /auth/logout", () => {
 		down.db.failNext(2)
 		const response = await down.logout(other)
 		expect(response.status).toBe(503)
+		expect(await response.json()).toEqual(bodyOf(Api.D1Failed, new Api.D1Failed()))
 		expect(response.headers.get("set-cookie")).toBeNull()
 		expect(sessionCount(down)).toBe(1)
 	})

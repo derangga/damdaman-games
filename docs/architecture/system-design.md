@@ -68,7 +68,7 @@ Every piece of state has exactly one owner. Other parts ask the owner and never 
 | Part                | Owns                                                                               |
 | ------------------- | ---------------------------------------------------------------------------------- |
 | `packages/engine`   | Nothing. It is a set of pure rule functions that the client and the Room both run. |
-| `packages/protocol` | The message schemas and `RulesConfig`                                              |
+| `packages/protocol` | The message schemas, the HTTP API contract and `RulesConfig`                       |
 | Worker              | Nothing between requests. It checks sessions and routes sockets.                   |
 | User object         | The user's status, their lobby sockets, and the invites they sent                  |
 | Matchmaker object   | One waiting list                                                                   |
@@ -422,11 +422,11 @@ Failure handling:
   -> send lobby:status with inviteOut           R: Sockets
 
 -> POST /api/invites/open { from, inviteId }    (Worker)
-  -> check the Origin header                    E: BadOrigin -> escape 403
   -> hash the session cookie, look it up        R: Db, Clock   E: NotSignedIn -> escape 401
-  -> decode the body as OpenInvite                              E: ParseError -> escape 400
+  -> decode the body as OpenInvite                              E: ParseError -> escape 400 (empty body)
+  -> check the Origin header                    E: BadOrigin -> escape 403
   -> load B's PlayerCard                        R: Db          E: D1Failed -> retry x1, then escape 503
-  -> User(from).openInvite(inviteId, opener)    R: UserNs      E: InviteClosed -> escape 404 { error: "InviteClosed", reason }
+  -> User(from).openInvite(inviteId, opener)    R: UserNs      E: InviteClosed -> escape 404 { _tag: "InviteClosed", reason }
                                                                E: InvalidTarget -> escape 400
                                                                E: InviteTaken -> escape 409
                                                                E: RpcFailed for the call to A -> retry x2, then escape 503
@@ -816,7 +816,7 @@ The players stay `in_match` until the rematch window closes or the move to the n
 ```
 -> GET /api/history?outcome=&cursor=           (Worker)
   -> check the session                          R: Db   E: NotSignedIn -> escape 401
-  -> decode the outcome and the cursor                  E: ParseError -> escape 400 BadQuery
+  -> decode the outcome and the cursor                  E: ParseError -> escape 400 (empty body)
   -> count wins, losses and draws               R: Db   E: D1Failed -> retry x1, then escape 503
                                                 (all of this user's matches, aborted left out)
   -> read up to 21 matches for this user        R: Db   E: D1Failed -> as above

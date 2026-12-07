@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { SessionToken, UserId } from "@damdaman/protocol"
+import { Api, SessionToken, UserId } from "@damdaman/protocol"
 import { Effect, Layer, Schema } from "effect"
 import { Digest, SecureRandom } from "effect/crypto"
 import * as HttpRouter from "effect/http/HttpRouter"
@@ -10,6 +10,7 @@ import { memoryDb } from "./db-sqlite.ts"
 import { budi, fakeRoomNs } from "./room-fakes.ts"
 import { fakeSocketLimiter } from "./rate-limit-fakes.ts"
 import { fakeUserNs } from "./user-fakes.ts"
+import { bodyOf } from "./wire.ts"
 
 const setup = (options: {
 	devAuth: boolean
@@ -172,7 +173,9 @@ describe("session cookie", () => {
 describe("GET /api/me", () => {
 	test("401 without a cookie, with a wrong token, and with an expired session", async () => {
 		const app = setup({ devAuth: true })
-		expect((await app.me()).status).toBe(401)
+		const anonymous = await app.me()
+		expect(anonymous.status).toBe(401)
+		expect(await anonymous.json()).toEqual(bodyOf(Api.NotSignedIn, new Api.NotSignedIn()))
 		expect((await app.me("session=not-a-token")).status).toBe(401)
 		expect((await app.me(`session=${"A".repeat(43)}`)).status).toBe(401)
 

@@ -1,4 +1,4 @@
-import type { HistoryFilter } from "@damdaman/protocol"
+import type { HistoryCursor, HistoryFilter } from "@damdaman/protocol"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { useNavigate } from "../app/router"
 import { fetchHistory } from "./api"
@@ -18,7 +18,7 @@ export const useHistory = () => {
 	const [gate] = useState(createGate)
 
 	const fetchPage = useCallback(
-		(cursor: string | null) => {
+		(cursor: HistoryCursor | null) => {
 			const mine = gate.next()
 			busy.current = true
 			void fetchHistory(cursor, filterRef.current).then((result) => {

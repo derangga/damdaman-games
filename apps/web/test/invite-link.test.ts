@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
+import { Api } from "@damdaman/protocol"
 import type { InviteId, UserId } from "@damdaman/protocol"
+import { Schema } from "effect"
 import { openInvite } from "../src/lobby/api"
 import { inviteUrl, parseInvitePath, savePendingInvite, takePendingInvite } from "../src/lobby/link"
+import { failure, stubFetch } from "./fake-fetch"
 
 const from = `us_${"a".repeat(26)}` as UserId
 const inviteId = `iv_${"b".repeat(26)}` as InviteId
@@ -77,64 +80,69 @@ describe("pending invite", () => {
 })
 
 describe("openInvite", () => {
-	const realFetch = globalThis.fetch
-	let calls: Array<[string, RequestInit]> = []
-	beforeEach(() => {
-		calls = []
-	})
-	afterEach(() => {
-		globalThis.fetch = realFetch
-	})
-	const answer = (response: Response | Error) => {
-		globalThis.fetch = ((url: string, init: RequestInit) => {
-			calls.push([url, init])
-			return response instanceof Error ? Promise.reject(response) : Promise.resolve(response)
-		}) as typeof fetch
-	}
+	let stub: ReturnType<typeof stubFetch>
+	afterEach(() => stub.restore())
+	const link = { from, inviteId }
 
 	test("posts the link as JSON", async () => {
-		answer(new Response(null, { status: 204 }))
-		await openInvite({ from, inviteId })
-		const [url, init] = calls[0]!
-		expect(url).toBe("/api/invites/open")
-		expect(init.method).toBe("POST")
-		expect(JSON.parse(init.body as string)).toEqual({ from, inviteId })
+		stub = stubFetch(() => new Response(null, { status: 204 }))
+		await openInvite(link)
+		const [asked] = stub.asked
+		expect(asked!.url.pathname).toBe("/api/invites/open")
+		expect(asked!.method).toBe("POST")
+		expect(JSON.parse(asked!.body!)).toEqual(link)
 	})
 
 	test("204 is delivered", async () => {
-		answer(new Response(null, { status: 204 }))
-		expect(await openInvite({ from, inviteId })).toEqual({ kind: "delivered" })
+		stub = stubFetch(() => new Response(null, { status: 204 }))
+		expect(await openInvite(link)).toEqual({ kind: "delivered" })
 	})
 
 	test.each(["declined", "expired", "cancelled", "busy", "accepted_elsewhere"] as const)(
-		"404 with the reason %s is closed",
+		"InviteClosed with the reason %s is closed",
 		async (reason) => {
-			answer(Response.json({ error: "InviteClosed", reason }, { status: 404 }))
-			expect(await openInvite({ from, inviteId })).toEqual({ kind: "closed", reason })
+			stub = stubFetch(() => failure(Api.InviteClosed, new Api.InviteClosed({ reason }), 404))
+			expect(await openInvite(link)).toEqual({ kind: "closed", reason })
 		},
 	)
 
-	test("409 is taken, 400 is self, 401 is signed out", async () => {
-		answer(new Response(null, { status: 409 }))
-		expect(await openInvite({ from, inviteId })).toEqual({ kind: "taken" })
-		answer(new Response(null, { status: 400 }))
-		expect(await openInvite({ from, inviteId })).toEqual({ kind: "self" })
-		answer(new Response(null, { status: 401 }))
-		expect(await openInvite({ from, inviteId })).toEqual({ kind: "signedOut" })
+	test("InviteTaken is taken, InvalidTarget is self, NotSignedIn is signed out", async () => {
+		stub = stubFetch(() => failure(Api.InviteTaken, new Api.InviteTaken(), 409))
+		expect(await openInvite(link)).toEqual({ kind: "taken" })
+		stub.restore()
+		stub = stubFetch(() => failure(Api.InvalidTarget, new Api.InvalidTarget(), 400))
+		expect(await openInvite(link)).toEqual({ kind: "self" })
+		stub.restore()
+		stub = stubFetch(() => failure(Api.NotSignedIn, new Api.NotSignedIn(), 401))
+		expect(await openInvite(link)).toEqual({ kind: "signedOut" })
+	})
+
+	test("a malformed link, a 400 with no body, is unavailable and not self", async () => {
+		stub = stubFetch(() => new Response(null, { status: 400 }))
+		expect(await openInvite(link)).toEqual({ kind: "unavailable" })
 	})
 
 	test("anything else is unavailable", async () => {
-		for (const response of [
-			new Response(null, { status: 503 }),
-			new Response(null, { status: 500 }),
-			new Response("not json", { status: 404 }),
-			Response.json({ error: "InviteClosed", reason: "mystery" }, { status: 404 }),
-			Response.json({ error: "Other", reason: "expired" }, { status: 404 }),
+		const closed = new Api.InviteClosed({ reason: "expired" })
+		for (const answer of [
+			() => failure(Api.BadOrigin, new Api.BadOrigin(), 403),
+			() => failure(Api.D1Failed, new Api.D1Failed(), 503),
+			() => failure(Api.UserUnavailable, new Api.UserUnavailable(), 503),
+			() => new Response(null, { status: 500 }),
+			() => new Response("not json", { status: 404 }),
+			// A reason no one knows, and the body the Worker sent before the contract.
+			() =>
+				Response.json(
+					{ ...Schema.encodeSync(Api.InviteClosed)(closed), reason: "mystery" },
+					{ status: 404 },
+				),
+			() => Response.json({ error: "InviteClosed", reason: "expired" }, { status: 404 }),
 		]) {
-			answer(response)
-			expect(await openInvite({ from, inviteId })).toEqual({ kind: "unavailable" })
+			stub = stubFetch(answer)
+			expect(await openInvite(link)).toEqual({ kind: "unavailable" })
+			stub.restore()
 		}
-		answer(new TypeError("network down"))
-		expect(await openInvite({ from, inviteId })).toEqual({ kind: "unavailable" })
+		stub = stubFetch(() => new TypeError("network down"))
+		expect(await openInvite(link)).toEqual({ kind: "unavailable" })
 	})
 })

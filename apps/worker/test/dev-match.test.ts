@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { presetRules } from "@damdaman/engine"
-import { RoomId } from "@damdaman/protocol"
+import { Api, RoomId } from "@damdaman/protocol"
 import type { UserId } from "@damdaman/protocol"
 import { Layer, Schema } from "effect"
 import { Digest, SecureRandom } from "effect/crypto"
@@ -10,6 +10,7 @@ import { memoryDb } from "./db-sqlite.ts"
 import { budi, fakeRoomNs } from "./room-fakes.ts"
 import { fakeSocketLimiter } from "./rate-limit-fakes.ts"
 import { fakeUserNs } from "./user-fakes.ts"
+import { bodyOf } from "./wire.ts"
 
 const setup = (failRooms = 0, failDb = 0) => {
 	const db = memoryDb({ failFirst: failDb })
@@ -111,7 +112,7 @@ describe("POST /api/dev/match", () => {
 			(await down.signIn()).cookie,
 		)
 		expect(response.status).toBe(502)
-		expect(await response.json()).toEqual({ error: "RoomUnavailable" })
+		expect(await response.json()).toEqual(bodyOf(Api.RoomUnavailable, new Api.RoomUnavailable()))
 		expect(down.rooms.inits).toHaveLength(3)
 	})
 })

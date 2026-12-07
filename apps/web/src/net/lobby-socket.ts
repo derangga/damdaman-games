@@ -1,5 +1,6 @@
 import { ClientMsg, ServerMsg } from "@damdaman/protocol"
-import { Exit, Schema } from "effect"
+import { Effect, Exit, Schema } from "effect"
+import { runApi } from "./api"
 import { RETRY_LAST_MS, RETRY_MS } from "./room-socket"
 
 /** What the socket needs from the browser. Tests swap in fakes. */
@@ -17,13 +18,22 @@ export const browserDeps = (): LobbySocketDeps => ({
 	WebSocket,
 	setTimeout: (run, ms) => window.setTimeout(run, ms),
 	clearTimeout: (handle) => window.clearTimeout(handle),
-	// A network error is not a sign-out: the retry decides.
-	signedIn: () =>
-		fetch("/api/me").then(
-			(response) => response.status !== 401,
-			() => true,
-		),
+	signedIn,
 })
+
+/** False only when the Worker says `NotSignedIn`. A network error or any other failure is not a sign-out: the retry decides. */
+const signedIn = () =>
+	runApi((client) =>
+		client.auth.me().pipe(
+			Effect.as(true),
+			Effect.catchTags({
+				NotSignedIn: () => Effect.succeed(false),
+				D1Failed: () => Effect.succeed(true),
+				HttpClientError: () => Effect.succeed(true),
+				SchemaError: () => Effect.succeed(true),
+			}),
+		),
+	)
 
 /** `limited` is a socket the Worker refused for too many upgrades: it stays down until the player reloads. */
 export type LobbyConnection = "connecting" | "live" | "closed" | "limited"

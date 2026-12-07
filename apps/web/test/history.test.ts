@@ -1,5 +1,7 @@
-import { afterEach, describe, expect, spyOn, test } from "bun:test"
-import type { HistoryEntry, HistoryPage, RoomId, UserId } from "@damdaman/protocol"
+import { afterEach, describe, expect, test } from "bun:test"
+import { Api, HistoryPage } from "@damdaman/protocol"
+import type { HistoryCursor, HistoryEntry, RoomId, UserId } from "@damdaman/protocol"
+import { Schema } from "effect"
 import { fetchHistory } from "../src/history/api"
 import {
 	createGate,
@@ -19,6 +21,7 @@ import {
 	whenLabel,
 } from "../src/history/format"
 import { phaseOf } from "../src/history/phase"
+import { failure, stubFetch } from "./fake-fetch"
 
 const entry = (n: number, overrides: Partial<HistoryEntry> = {}): HistoryEntry => ({
 	roomId: `rm_${"a".repeat(25)}${String.fromCharCode(97 + n)}` as RoomId,
@@ -40,11 +43,17 @@ const entry = (n: number, overrides: Partial<HistoryEntry> = {}): HistoryEntry =
 })
 
 const totals = { win: 12, loss: 5, draw: 2 }
-const pageOf = (matches: ReadonlyArray<HistoryEntry>, nextCursor: string | null): HistoryPage => ({
+const cursorOf = (n: number): HistoryCursor => [n, ".", entry(n).roomId]
+const pageOf = (
+	matches: ReadonlyArray<HistoryEntry>,
+	nextCursor: HistoryCursor | null,
+): HistoryPage => ({
 	matches,
 	nextCursor,
 	totals,
 })
+/** The page as the Worker sends it: the cursor is its `?cursor=` text. */
+const wire = (page: HistoryPage) => Response.json(Schema.encodeSync(HistoryPage)(page))
 
 describe("the history screen", () => {
 	test("a first page with no matches is the empty state", () => {
@@ -86,52 +95,50 @@ describe("when a match ended", () => {
 })
 
 describe("fetchHistory", () => {
-	const reply = (impl: () => Promise<Response>) =>
-		spyOn(globalThis, "fetch").mockImplementation(
-			Object.assign(impl, { preconnect: fetch.preconnect }),
-		)
-	let fetched: ReturnType<typeof reply>
-	afterEach(() => fetched.mockRestore())
+	let stub: ReturnType<typeof stubFetch>
+	afterEach(() => stub.restore())
+	const lastQuery = () => stub.asked.at(-1)!.url.search
 
 	test("decodes a page and sends the cursor, encoded", async () => {
-		fetched = reply(async () => new Response(JSON.stringify(pageOf([entry(0)], "5.rm_x"))))
-		const result = await fetchHistory("5.rm_x")
-		expect(result).toMatchObject({ kind: "page", page: { nextCursor: "5.rm_x" } })
-		expect(fetched).toHaveBeenCalledWith("/api/history?cursor=5.rm_x")
+		const next = cursorOf(5)
+		stub = stubFetch(() => wire(pageOf([entry(0)], next)))
+		const result = await fetchHistory(cursorOf(3))
+		expect(result).toMatchObject({ kind: "page", page: { nextCursor: next } })
+		expect(stub.asked[0]!.url.pathname).toBe("/api/history")
+		expect(lastQuery()).toBe(`?cursor=3.${entry(3).roomId}`)
 	})
 
 	test("the first page has no cursor", async () => {
-		fetched = reply(async () => new Response(JSON.stringify(pageOf([], null))))
+		stub = stubFetch(() => wire(pageOf([], null)))
 		expect(await fetchHistory(null)).toEqual({ kind: "page", page: pageOf([], null) })
-		expect(fetched).toHaveBeenCalledWith("/api/history")
+		expect(lastQuery()).toBe("")
 	})
 
 	test("a filter is sent as outcome, with or without a cursor", async () => {
-		fetched = reply(async () => new Response(JSON.stringify(pageOf([], null))))
+		stub = stubFetch(() => wire(pageOf([], null)))
 		await fetchHistory(null, "win")
-		expect(fetched).toHaveBeenLastCalledWith("/api/history?outcome=win")
-		await fetchHistory("5.rm_x", "loss")
-		expect(fetched).toHaveBeenLastCalledWith("/api/history?outcome=loss&cursor=5.rm_x")
+		expect(lastQuery()).toBe("?outcome=win")
+		await fetchHistory(cursorOf(3), "loss")
+		expect(new URLSearchParams(lastQuery()).get("outcome")).toBe("loss")
+		expect(new URLSearchParams(lastQuery()).get("cursor")).toBe(`3.${entry(3).roomId}`)
 	})
 
 	test("a page with no totals is unavailable", async () => {
-		fetched = reply(async () => new Response(JSON.stringify({ matches: [], nextCursor: null })))
+		stub = stubFetch(() => Response.json({ matches: [], nextCursor: null }))
 		expect(await fetchHistory(null)).toEqual({ kind: "unavailable" })
 	})
 
 	test("a 401 is signed out, and a 503, a bad body and a network error are unavailable", async () => {
-		fetched = reply(async () => new Response('{"error":"NotSignedIn"}', { status: 401 }))
+		stub = stubFetch(() => failure(Api.NotSignedIn, new Api.NotSignedIn(), 401))
 		expect(await fetchHistory(null)).toEqual({ kind: "signedOut" })
-		fetched.mockRestore()
-		fetched = reply(async () => new Response('{"error":"D1Failed"}', { status: 503 }))
+		stub.restore()
+		stub = stubFetch(() => failure(Api.D1Failed, new Api.D1Failed(), 503))
 		expect(await fetchHistory(null)).toEqual({ kind: "unavailable" })
-		fetched.mockRestore()
-		fetched = reply(async () => new Response("<html>"))
+		stub.restore()
+		stub = stubFetch(() => new Response("<html>"))
 		expect(await fetchHistory(null)).toEqual({ kind: "unavailable" })
-		fetched.mockRestore()
-		fetched = reply(async () => {
-			throw new TypeError("offline")
-		})
+		stub.restore()
+		stub = stubFetch(() => new TypeError("offline"))
 		expect(await fetchHistory(null)).toEqual({ kind: "unavailable" })
 	})
 })
@@ -156,7 +163,7 @@ describe("the filters", () => {
 
 describe("the history feed", () => {
 	test("a new filter drops the list but keeps the totals, and starts loading", () => {
-		const all = pageArrived(startFeed(null), null, pageOf([entry(0), entry(1)], "5.rm_x"))
+		const all = pageArrived(startFeed(null), null, pageOf([entry(0), entry(1)], cursorOf(5)))
 		const wins = withFilter(all, "win")
 		expect(wins).toMatchObject({
 			filter: "win",
@@ -175,10 +182,10 @@ describe("the history feed", () => {
 	})
 
 	test("the first page replaces the list and a later page adds to it", () => {
-		const first = pageArrived(startFeed(null), null, pageOf([entry(0)], "1.rm_x"))
+		const first = pageArrived(startFeed(null), null, pageOf([entry(0)], cursorOf(1)))
 		const again = pageArrived(first, null, pageOf([entry(1)], null))
 		expect(again.entries).toEqual([entry(1)])
-		const more = pageArrived(first, "1.rm_x", pageOf([entry(1)], null))
+		const more = pageArrived(first, cursorOf(1), pageOf([entry(1)], null))
 		expect(more.entries).toEqual([entry(0), entry(1)])
 		expect(more.nextCursor).toBeNull()
 	})
