@@ -27,6 +27,8 @@ const specs = {
 	effectsVolume: spec(Volume, DEFAULT_LEVELS.effects),
 	musicVolume: spec(Volume, DEFAULT_LEVELS.music),
 	muted: spec(Schema.Boolean, DEFAULT_LEVELS.muted),
+	/** Notify about invites while the tab is hidden. The browser's permission still decides whether one shows. */
+	inviteNotifications: spec(Schema.Boolean, true),
 }
 
 interface ToSchema extends Struct.Lambda {

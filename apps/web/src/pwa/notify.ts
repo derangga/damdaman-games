@@ -1,6 +1,8 @@
 import type { InviteId, InviteIn } from "@damdaman/protocol"
+import { useAtomValue } from "@effect/atom-react"
 import { useEffect } from "react"
 import { setupLabel } from "../app/lobby-messages"
+import { settingsAtom } from "../settings/settings"
 
 /** The invites not seen before, and remembers all of them, so one invite is never announced twice. Seen while the tab shows counts as seen. */
 export const takeUnseen = (
@@ -14,11 +16,12 @@ export const takeUnseen = (
 	return fresh
 }
 
-/** Only a hidden tab needs a notification: a visible one already shows the invite and reads it out. */
+/** Only a hidden tab needs a notification: a visible one already shows the invite and reads it out. `enabled` is the player's Settings switch. */
 export const shouldNotify = (
 	visibility: DocumentVisibilityState,
 	permission: NotificationPermission | null,
-) => visibility === "hidden" && permission === "granted"
+	enabled: boolean,
+) => enabled && visibility === "hidden" && permission === "granted"
 
 /** `null` where the browser has no Notification API. */
 export const notificationPermission = (): NotificationPermission | null =>
@@ -54,11 +57,40 @@ const show = async (invite: InviteIn) => {
 
 /** Shows a notification for each new incoming invite while the tab is hidden and the player allowed them. */
 export const useInviteNotifications = (invitesIn: ReadonlyArray<InviteIn>) => {
+	const { inviteNotifications } = useAtomValue(settingsAtom)
 	useEffect(() => {
 		for (const invite of takeUnseen(seen, invitesIn)) {
-			if (shouldNotify(document.visibilityState, notificationPermission())) {
+			if (shouldNotify(document.visibilityState, notificationPermission(), inviteNotifications)) {
 				void show(invite)
 			}
 		}
-	}, [invitesIn])
+	}, [invitesIn, inviteNotifications])
+}
+
+/** Asked at most once per page load, so a player who closes the prompt is not asked on every visit to the lobby. */
+let asked = false
+
+/**
+ * Asks for the permission on the player's first click or key press in the lobby. Firefox and Safari ignore a request
+ * that no user gesture started, so asking on mount would do nothing there. Settings can ask again.
+ */
+export const useAskNotifications = () => {
+	const { inviteNotifications } = useAtomValue(settingsAtom)
+	useEffect(() => {
+		if (asked || !inviteNotifications || notificationPermission() !== "default") {
+			return
+		}
+		const ask = () => {
+			asked = true
+			stop()
+			void Notification.requestPermission()
+		}
+		const stop = () => {
+			window.removeEventListener("click", ask)
+			window.removeEventListener("keydown", ask)
+		}
+		window.addEventListener("click", ask)
+		window.addEventListener("keydown", ask)
+		return stop
+	}, [inviteNotifications])
 }

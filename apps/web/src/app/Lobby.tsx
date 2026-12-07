@@ -10,6 +10,7 @@ import { useHistory } from "../history/use-history"
 import { openInvite } from "../lobby/api"
 import { takePendingInvite } from "../lobby/link"
 import { useLobby } from "../lobby/store"
+import { useAskNotifications } from "../pwa/notify"
 import { Button } from "../ui/Button"
 import { acceptingAtom } from "./accepting"
 import { Alert } from "./Alert"
@@ -145,6 +146,7 @@ const Action = ({
 
 export const Lobby = () => {
 	const { state, actions } = useLobby()
+	useAskNotifications()
 	const navigate = useNavigate()
 	const [me, setMe] = useState<Me | null>(null)
 	// What happened when this page opened an invite link, until the player dismisses it.

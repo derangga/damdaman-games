@@ -14,10 +14,14 @@ describe("invite notifications", () => {
 	})
 
 	test("only a hidden tab with the permission gets one", () => {
-		expect(shouldNotify("hidden", "granted")).toBe(true)
-		expect(shouldNotify("visible", "granted")).toBe(false)
-		expect(shouldNotify("hidden", "default")).toBe(false)
-		expect(shouldNotify("hidden", "denied")).toBe(false)
-		expect(shouldNotify("hidden", null)).toBe(false)
+		expect(shouldNotify("hidden", "granted", true)).toBe(true)
+		expect(shouldNotify("visible", "granted", true)).toBe(false)
+		expect(shouldNotify("hidden", "default", true)).toBe(false)
+		expect(shouldNotify("hidden", "denied", true)).toBe(false)
+		expect(shouldNotify("hidden", null, true)).toBe(false)
+	})
+
+	test("the Settings switch turned off stops them, even with the permission", () => {
+		expect(shouldNotify("hidden", "granted", false)).toBe(false)
 	})
 })

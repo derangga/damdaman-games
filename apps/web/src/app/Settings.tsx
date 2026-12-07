@@ -6,6 +6,7 @@ import { closeAudio } from "../audio/engine"
 import { fetchMe, logout } from "../auth/api"
 import type { Me } from "../auth/api"
 import { disconnectLobby } from "../lobby/store"
+import { notificationPermission } from "../pwa/notify"
 import { BoardPreview } from "../settings/BoardPreview"
 import { settingsAtom } from "../settings/settings"
 import type { Settings as SettingsValue } from "../settings/settings"
@@ -43,10 +44,12 @@ const Switch = ({
 	label,
 	checked,
 	onChange,
+	disabled = false,
 }: {
 	label: string
 	checked: boolean
 	onChange: (value: boolean) => void
+	disabled?: boolean
 }) => (
 	<label className="settings-switch">
 		{label}
@@ -55,6 +58,7 @@ const Switch = ({
 			role="switch"
 			aria-checked={checked}
 			checked={checked}
+			disabled={disabled}
 			onChange={(event) => onChange(event.target.checked)}
 		/>
 		<span className="settings-track" aria-hidden="true" />
@@ -88,6 +92,57 @@ const Slider = ({
 				onChange={(event) => onChange(Number(event.target.value) / 100)}
 			/>
 		</label>
+	)
+}
+
+/**
+ * Invite notifications. The switch is the player's choice on this device. The browser's permission decides the rest,
+ * and a page can neither take it back nor ask again once it is denied. Hidden where the browser has no Notification API.
+ */
+const Notifications = ({
+	enabled,
+	onChange,
+}: {
+	enabled: boolean
+	onChange: (value: boolean) => void
+}) => {
+	const [permission, setPermission] = useState(notificationPermission)
+	if (permission === null) {
+		return null
+	}
+	return (
+		<section className="settings-block" aria-labelledby="settings-notify-heading">
+			<h2 id="settings-notify-heading" className="settings-heading">
+				Notifications
+			</h2>
+			<div className="settings-card">
+				<Switch
+					label="Notify me about invites"
+					checked={enabled && permission !== "denied"}
+					disabled={permission === "denied"}
+					onChange={onChange}
+				/>
+				{permission === "default" && (
+					<Button.Slate
+						onClick={() => {
+							onChange(true)
+							// A refused or closed prompt leaves the permission as it was, and the button stays.
+							void Notification.requestPermission().then(() =>
+								setPermission(notificationPermission()),
+							)
+						}}
+					>
+						Allow notifications
+					</Button.Slate>
+				)}
+				{permission === "denied" && (
+					<p className="settings-note">
+						Your browser blocks notifications for this site. Allow them in the site settings of your
+						browser, then reload the page.
+					</p>
+				)}
+			</div>
+		</section>
 	)
 }
 
@@ -215,6 +270,10 @@ export const Settings = () => {
 						/>
 					</div>
 				</section>
+				<Notifications
+					enabled={settings.inviteNotifications}
+					onChange={(inviteNotifications) => change({ inviteNotifications })}
+				/>
 				<section className="settings-block" aria-labelledby="settings-account-heading">
 					<h2 id="settings-account-heading" className="settings-heading">
 						Account

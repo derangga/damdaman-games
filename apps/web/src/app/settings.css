@@ -176,7 +176,8 @@
 }
 
 /* Sound */
-.settings-sound {
+.settings-sound,
+.settings-card {
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-2);
@@ -255,6 +256,17 @@
 .settings-switch input:checked + .settings-track::after {
 	transform: translateX(24px);
 	background: var(--color-on-sun);
+}
+.settings-switch:has(input:disabled) {
+	opacity: 0.5;
+	cursor: not-allowed;
+}
+.settings-switch:has(input:disabled) input {
+	cursor: not-allowed;
+}
+.settings-note {
+	margin: 0 0 var(--space-2);
+	color: var(--color-text-muted);
 }
 .settings-switch:has(input:focus-visible) .settings-track {
 	outline: 3px solid var(--color-sun);
@@ -372,7 +384,8 @@
 	.settings-group legend {
 		font-size: 18px;
 	}
-	.settings-sound {
+	.settings-sound,
+	.settings-card {
 		padding: 14px 18px;
 	}
 	.settings-account {

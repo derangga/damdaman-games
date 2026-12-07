@@ -22,6 +22,7 @@ const chosen: Settings = {
 	effectsVolume: 0.25,
 	musicVolume: 0,
 	muted: true,
+	inviteNotifications: false,
 }
 
 describe("readSettings", () => {
@@ -34,6 +35,7 @@ describe("readSettings", () => {
 			effectsVolume: 0.8,
 			musicVolume: 0.4,
 			muted: false,
+			inviteNotifications: true,
 		})
 	})
 

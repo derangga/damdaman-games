@@ -8,7 +8,6 @@ import { History } from "./History"
 import { Landing } from "./Landing"
 import { Lobby } from "./Lobby"
 import { MatchScreen } from "./MatchScreen"
-import { NotifyPrompt } from "../pwa/NotifyPrompt"
 import { useInviteNotifications } from "../pwa/notify"
 import { noticeMessage, setupLabel } from "./lobby-messages"
 import { landingRedirect } from "./redirect"
@@ -83,7 +82,6 @@ const LobbyWatcher = () => {
 				))}
 			</div>
 			{notice && <Alert message={noticeMessage(notice)} onDismiss={dismissNotice} />}
-			<NotifyPrompt />
 		</>
 	)
 }
