@@ -25,7 +25,7 @@ Phase 1 creates the code folders. Until issue #12 lands, only `docs/` exists.
 - Prove your change before you commit: `bun run typecheck`, `bun run lint`, `bun run format:check`, `bun run test`, and `bun run verify` for engine changes. Run `bun run test:e2e` when a change crosses the client and the Worker.
 - When a change alters behaviour a doc describes, update that doc in the same commit.
 - Ask me before a choice that is hard to change later: a new dependency, a D1 table or column, a message schema, or an open question in the system design.
-- Commit straight to `main`.
+- Commit straight to `master`.
 
 ## Read before you start
 
