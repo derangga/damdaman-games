@@ -22,6 +22,7 @@ import {
 } from "../src/history/format"
 import { phaseOf } from "../src/history/phase"
 import { failure, stubFetch } from "./fake-fetch"
+import { inLocale, LOCALES } from "./locale"
 
 const entry = (n: number, overrides: Partial<HistoryEntry> = {}): HistoryEntry => ({
 	roomId: `rm_${"a".repeat(25)}${String.fromCharCode(97 + n)}` as RoomId,
@@ -75,22 +76,44 @@ describe("the history screen", () => {
 		expect(opponentLabel(entry(1, { opponent: null }))).toBe("vs Deleted player")
 		expect(opponentName(entry(0))).toBe("Sekar")
 		expect(opponentName(entry(1, { opponent: null }))).toBe("Deleted player")
+		expect(inLocale("id", () => opponentLabel(entry(1, { opponent: null })))).toBe(
+			"lawan Pemain yang dihapus",
+		)
 	})
 
 	test("the rules label is the table cell, and the phone detail adds when it ended", () => {
 		const now = new Date(2026, 11, 6, 15, 0).getTime()
 		const e = entry(0, { endedAt: new Date(2026, 11, 6, 14, 20).getTime() })
-		expect(rulesLabel(e)).toBe("Klasik · 16 stones")
-		expect(detailLabel(e, now)).toBe("Klasik · 16 stones · Today, 14:20")
+		expect(rulesLabel(e)).toBe("Klasik, 16 stones")
+		expect(detailLabel(e, now)).toBe("Klasik, 16 stones. Today, 14:20")
+		expect(inLocale("id", () => detailLabel(e, now))).toBe("Klasik, 16 bidak. Hari ini, 14.20")
 	})
 })
 
 describe("when a match ended", () => {
 	const now = new Date(2026, 11, 6, 15, 0).getTime()
-	test("today with the time, yesterday, then the date", () => {
-		expect(whenLabel(new Date(2026, 11, 6, 14, 20).getTime(), now)).toBe("Today, 14:20")
-		expect(whenLabel(new Date(2026, 11, 5, 23, 59).getTime(), now)).toBe("Yesterday")
-		expect(whenLabel(new Date(2026, 11, 3, 9, 0).getTime(), now)).toBe("3 Dec")
+	const ended = {
+		today: new Date(2026, 11, 6, 14, 20).getTime(),
+		yesterday: new Date(2026, 11, 5, 23, 59).getTime(),
+		older: new Date(2026, 11, 3, 9, 0).getTime(),
+	}
+	const labels = {
+		en: { today: "Today, 14:20", yesterday: "Yesterday", older: "3 Dec" },
+		id: { today: "Hari ini, 14.20", yesterday: "Kemarin", older: "3 Des" },
+	} as const
+
+	test("today with the time, yesterday, then the date, in each language", () => {
+		for (const locale of LOCALES) {
+			for (const when of ["today", "yesterday", "older"] as const) {
+				expect(inLocale(locale, () => whenLabel(ended[when], now))).toBe(labels[locale][when])
+			}
+		}
+	})
+
+	test("a match from the first minute of today is still today, and from the last of yesterday is not", () => {
+		const midnight = new Date(2026, 11, 6, 0, 0).getTime()
+		expect(whenLabel(midnight, now)).toBe("Today, 00:00")
+		expect(whenLabel(midnight - 1, now)).toBe("Yesterday")
 	})
 })
 
@@ -145,12 +168,15 @@ describe("fetchHistory", () => {
 
 describe("the filters", () => {
 	test("the pills are All, Wins, Losses and Draws, and All is no filter", () => {
-		expect(FILTERS).toEqual([
+		const pills = (locale: "en" | "id") =>
+			inLocale(locale, () => FILTERS.map(({ filter, label }) => ({ filter, label: label() })))
+		expect(pills("en")).toEqual([
 			{ filter: null, label: "All" },
 			{ filter: "win", label: "Wins" },
 			{ filter: "loss", label: "Losses" },
 			{ filter: "draw", label: "Draws" },
 		])
+		expect(pills("id").map((pill) => pill.label)).toEqual(["Semua", "Menang", "Kalah", "Seri"])
 	})
 
 	test("an empty filter says what is missing, and all says no matches", () => {
@@ -158,6 +184,8 @@ describe("the filters", () => {
 		expect(emptyTitle("win")).toBe("No wins yet.")
 		expect(emptyTitle("loss")).toBe("No losses yet.")
 		expect(emptyTitle("draw")).toBe("No draws yet.")
+		expect(inLocale("id", () => emptyTitle(null))).toBe("Belum ada pertandingan")
+		expect(inLocale("id", () => emptyTitle("win"))).toBe("Belum ada kemenangan.")
 	})
 })
 

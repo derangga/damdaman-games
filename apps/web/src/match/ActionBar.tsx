@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react"
+import { m } from "../paraglide/messages.js"
 import { Button } from "../ui/Button"
 import { jumpCount } from "./path"
 import { rejectionText } from "./rejection"
@@ -21,17 +22,17 @@ const statusOf = (s: {
 	}
 	if (s.picked !== null) {
 		return {
-			text: `Tap ${s.count} of ${s.against}'s stones (${s.picked} of ${s.count})`,
+			text: m.match_status_pick({ count: s.count, against: s.against, picked: s.picked }),
 			tone: "dam",
 		}
 	}
 	if (s.blocked) {
-		return { text: "Moving…", tone: "quiet" }
+		return { text: m.match_status_moving(), tone: "quiet" }
 	}
 	if (s.damLit) {
-		return { text: `${s.against} missed a capture!`, tone: "dam" }
+		return { text: m.match_status_missed({ against: s.against }), tone: "dam" }
 	}
-	return { text: `${s.mover} to move`, tone: "quiet" }
+	return { text: m.match_status_turn({ mover: s.mover }), tone: "quiet" }
 }
 
 /** Say what is going on, then the three buttons. Input is off while the board animates or a turn is pending. */
@@ -75,7 +76,7 @@ export const ActionBar = ({
 			</p>
 			<div className="buttons">
 				<Button.Undo
-					aria-label="Undo last step"
+					aria-label={m.match_undo()}
 					disabled={!canUndo || picking}
 					onClick={actions.undo}
 				/>
@@ -85,7 +86,11 @@ export const ActionBar = ({
 					<Button.DAM
 						badge={count}
 						disabled={!damLit}
-						aria-label={damLit ? `Call DAM: remove ${count} stones` : "DAM is not available"}
+						aria-label={
+							damLit
+								? m.match_dam_call({ stones: m.stones_count({ count }) })
+								: m.match_dam_unavailable()
+						}
 						onClick={onDam}
 					/>
 				)}

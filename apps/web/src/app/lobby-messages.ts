@@ -1,34 +1,36 @@
-import type { InviteClosedReason, MatchSetup, UserStatus } from "@damdaman/protocol"
+import type { InviteClosedReason, InviteIn, MatchSetup, Mode, UserStatus } from "@damdaman/protocol"
 import type { OpenResult } from "../lobby/api"
 import type { LobbyNotice, LobbyState } from "../lobby/store"
+import { m } from "../paraglide/messages.js"
+import { PRESET_LABELS } from "../presets"
 
 /** `mine` is true for the invite this player sent, false for one sent to them. */
 export const closedMessage = (reason: InviteClosedReason, mine: boolean): string => {
 	if (mine) {
 		switch (reason) {
 			case "declined":
-				return "Your friend declined the invite. You can send a new one."
+				return m.lobby_closed_mine_declined()
 			case "expired":
-				return "Your invite ran out of time. Send a new one when your friend is ready."
+				return m.lobby_closed_mine_expired()
 			case "cancelled":
-				return "You cancelled your invite."
+				return m.lobby_closed_mine_cancelled()
 			case "busy":
-				return "Your friend is in a match or the queue. Try again later."
+				return m.lobby_closed_mine_busy()
 			case "accepted_elsewhere":
-				return "Your friend accepted another invite. Try again later."
+				return m.lobby_closed_mine_accepted_elsewhere()
 		}
 	}
 	switch (reason) {
 		case "declined":
-			return "You declined the invite."
+			return m.lobby_closed_theirs_declined()
 		case "expired":
-			return "The invite ran out of time. Ask your friend to send a new one."
+			return m.lobby_closed_theirs_expired()
 		case "cancelled":
-			return "Your friend cancelled the invite."
+			return m.lobby_closed_theirs_cancelled()
 		case "busy":
-			return "The invite closed because you are in a match or the queue."
+			return m.lobby_closed_theirs_busy()
 		case "accepted_elsewhere":
-			return "You accepted another invite, so this one closed."
+			return m.lobby_closed_theirs_accepted_elsewhere()
 	}
 }
 
@@ -38,26 +40,26 @@ export const openMessage = (result: OpenResult): string | null => {
 		case "delivered":
 			return null
 		case "taken":
-			return "This invite was opened by someone else. Ask your friend for a new link."
+			return m.lobby_open_taken()
 		case "self":
-			return "This is your own invite link. Send it to a friend, and keep this page open."
+			return m.lobby_open_self()
 		case "signedOut":
-			return "You are signed out. Sign in, then open the link again."
+			return m.lobby_open_signed_out()
 		case "unavailable":
-			return "We could not open this invite. Check your connection, then try the link again."
+			return m.lobby_open_unavailable()
 		case "closed":
 			switch (result.reason) {
 				case "declined":
-					return "This invite is no longer open: it was declined."
+					return m.lobby_open_declined()
 				case "expired":
-					return "This invite is no longer open: it ran out of time. Ask your friend for a new link."
+					return m.lobby_open_expired()
 				case "cancelled":
-					return "This invite is no longer open: your friend cancelled it."
+					return m.lobby_open_cancelled()
 				// On this path `busy` is about the opener, and the closed invite stays closed for every later open.
 				case "busy":
-					return "This invite closed because you were in a match or the queue when you opened it. Ask your friend for a new link."
+					return m.lobby_open_busy()
 				case "accepted_elsewhere":
-					return "This invite is no longer open: your friend accepted another invite."
+					return m.lobby_open_accepted_elsewhere()
 			}
 	}
 }
@@ -66,15 +68,15 @@ export const openMessage = (result: OpenResult): string | null => {
 export const errorMessage = (tag: string): string => {
 	switch (tag) {
 		case "StatusConflict":
-			return "You cannot do that right now. Finish or leave your current match, queue or invite, then try again."
+			return m.lobby_error_status_conflict()
 		case "RpcFailed":
-			return "Something went wrong on our side. Try again in a moment."
+			return m.lobby_error_rpc_failed()
 		case "RateLimited":
-			return "You are sending invites too fast. Wait a minute, then try again."
+			return m.lobby_error_rate_limited()
 		case "ParseError":
-			return "The server did not understand that request. Reload the page, then try again."
+			return m.lobby_error_parse()
 		default:
-			return "Something went wrong. Try again, or reload the page."
+			return m.lobby_error_unknown()
 	}
 }
 
@@ -87,24 +89,24 @@ export const connectionMessage = (connection: LobbyState["connection"]): string 
 		case "live":
 			return null
 		case "connecting":
-			return "Connecting to the lobby..."
+			return m.lobby_connecting()
 		case "closed":
-			return "The lobby connection was lost. Check your connection, then reload the page."
+			return m.lobby_connection_closed()
 		case "limited":
-			return "You opened too many connections. Wait a minute, then reload the page."
+			return m.lobby_connection_limited()
 	}
 }
 
-const PRESET_NAMES: Record<MatchSetup["preset"], string> = {
-	klasik: "Klasik",
-	"wajib-makan": "Wajib makan",
-	"raja-terbang": "Raja terbang",
-	custom: "Custom",
-}
+/** "Klasik, 16 stones". */
+export const rulesLabel = (preset: MatchSetup["preset"], mode: Mode): string =>
+	`${PRESET_LABELS[preset]()}, ${m.stones_count({ count: mode })}`
 
-/** "Klasik · 16 stones". */
-export const setupLabel = (setup: MatchSetup): string =>
-	`${PRESET_NAMES[setup.preset]} · ${setup.rules.mode} stones`
+/** "Klasik, 16 stones". */
+export const setupLabel = (setup: MatchSetup): string => rulesLabel(setup.preset, setup.rules.mode)
+
+/** What a screen reader says for a new invite: "Sekar invites you, Klasik, 16 stones". */
+export const inviteAnnouncement = (invite: InviteIn): string =>
+	`${m.invite_invites_you({ name: invite.from.name })}, ${setupLabel(invite.setup)}`
 
 /** What each button may do. Joining the queue works from `idle` or `invited`, sending an invite only from `idle`. `accepting` is true after Accept, until the server answers. */
 export const can = (

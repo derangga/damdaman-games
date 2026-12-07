@@ -7,6 +7,7 @@ import { canLeave, rematchStatus } from "../match/rematch"
 import type { RematchStatus } from "../match/rematch"
 import type { Over, Rematch } from "../match/store"
 import type { Connection, MatchResult, MatchView } from "../match/types"
+import { m } from "../paraglide/messages.js"
 import { Button } from "../ui/Button"
 import { TimerRing } from "../ui/TimerRing"
 import { matchLine } from "./result-line"
@@ -17,17 +18,27 @@ const headline = (result: MatchResult | Over, view: MatchView) => {
 	const name = (seat: Seat) => view.seats[seat].name
 	if (result.kind === "win") {
 		const loser = result.winner === "A" ? "B" : "A"
-		const reason = `${name(loser)} ${reasons[result.reason]}.`
+		const reason = reasons[result.reason]({ name: name(loser) })
 		return result.winner === view.you
-			? { title: "You win!", cheer: "Menang!", reason, won: true }
-			: { title: `${name(result.winner)} wins`, cheer: null, reason, won: false }
+			? { title: m.result_you_win(), cheer: m.result_cheer(), reason, won: true }
+			: { title: m.result_wins({ name: name(result.winner) }), cheer: null, reason, won: false }
 	}
 	if (result.kind === "draw") {
-		return { title: "Draw", cheer: null, reason: drawReasons[result.reason], won: false }
+		return {
+			title: m.outcome_draw(),
+			cheer: null,
+			reason: drawReasons[result.reason](),
+			won: false,
+		}
 	}
 	return result.kind === "aborted"
-		? { title: "Match cancelled", cheer: null, reason: "A player never joined.", won: false }
-		: { title: "The match is over", cheer: null, reason: null, won: false }
+		? {
+				title: m.result_cancelled(),
+				cheer: null,
+				reason: m.result_never_joined(),
+				won: false,
+			}
+		: { title: m.result_over(), cheer: null, reason: null, won: false }
 }
 
 /**
@@ -133,19 +144,19 @@ const Stat = ({ label, you, opponent }: { label: string; you: number; opponent: 
 )
 
 const ZONE_TEXT = {
-	pending: "Getting the rematch ready…",
-	starting: "Starting the rematch…",
-	closed: "The rematch window has closed.",
+	pending: m.result_zone_pending,
+	starting: m.result_zone_starting,
+	closed: m.result_zone_closed,
 } as const
 
 const zoneText = (status: RematchStatus, opponent: string) => {
 	switch (status.kind) {
 		case "open":
-			return status.opponentReady ? `${opponent} wants a rematch` : "Play again?"
+			return status.opponentReady ? m.result_zone_they_want({ opponent }) : m.result_zone_open()
 		case "waiting":
-			return `Waiting for ${opponent}…`
+			return m.result_zone_waiting({ opponent })
 		default:
-			return ZONE_TEXT[status.kind]
+			return ZONE_TEXT[status.kind]()
 	}
 }
 
@@ -193,12 +204,12 @@ export const Result = ({
 				{reason && <p className="result-reason">{reason}</p>}
 			</header>
 			<div className="result-body">
-				<section className="result-card" role="table" aria-label="The match in numbers">
+				<section className="result-card" role="table" aria-label={m.result_table_label()}>
 					<div className="result-row result-names" role="row">
 						<span aria-hidden="true" />
 						<span role="columnheader">
 							<StoneIcon seat={you} />
-							You
+							{m.common_you()}
 						</span>
 						<span role="columnheader">
 							<StoneIcon seat={opponent} />
@@ -206,16 +217,20 @@ export const Result = ({
 						</span>
 					</div>
 					<Stat
-						label="Stones captured"
+						label={m.result_stat_captured()}
 						you={capturedBy(view.game, you)}
 						opponent={capturedBy(view.game, opponent)}
 					/>
 					<Stat
-						label="Kings made"
+						label={m.result_stat_kings()}
 						you={view.stats.kings[you]}
 						opponent={view.stats.kings[opponent]}
 					/>
-					<Stat label="DAM calls" you={view.stats.dams[you]} opponent={view.stats.dams[opponent]} />
+					<Stat
+						label={m.result_stat_dams()}
+						you={view.stats.dams[you]}
+						opponent={view.stats.dams[opponent]}
+					/>
 				</section>
 				<p className="result-line">{matchLine(view)}</p>
 				<div className="result-actions">
@@ -228,11 +243,11 @@ export const Result = ({
 					{/* Rematch comes first in the DOM, so a phone stacks it on top. A desktop row reverses it. */}
 					<div className="result-buttons">
 						<Button.Rematch disabled={!canPress} onClick={onRematch}>
-							Rematch
+							{m.result_rematch()}
 						</Button.Rematch>
 						{/* Once both seats are ready the Room ignores a leave, so a player who left would only be moved without the screen. */}
 						<Button.Paper disabled={!canLeave(status)} onClick={onLeave}>
-							Back to lobby
+							{m.result_back()}
 						</Button.Paper>
 					</div>
 				</div>

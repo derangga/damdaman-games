@@ -391,7 +391,7 @@ describe("room socket: folding messages", () => {
 		const settled = events.at(-1)
 		expect(MatchEvent.$is("updated")(settled)).toBe(true)
 		expect(MatchEvent.$is("updated")(settled) && matchLine(settled.view)).toBe(
-			"Klasik · 10 stones · " + game.ply + " moves · 1:05",
+			"Klasik, 10 stones, " + game.ply + " moves, 1:05",
 		)
 		expect(ws.sentMsgs).toEqual([])
 		expect(claims).toBeGreaterThanOrEqual(0)

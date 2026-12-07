@@ -249,12 +249,9 @@
 		color: var(--color-text);
 	}
 	.match-title h1::after {
-		content: " ·";
+		content: ".";
 		font-weight: 400;
 		color: var(--color-text-muted);
-	}
-	.match-title h1 + p::first-letter {
-		text-transform: lowercase;
 	}
 	.match-title p[role="status"] {
 		flex-basis: 100%;

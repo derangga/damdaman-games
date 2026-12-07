@@ -5,6 +5,8 @@ import { useState } from "react"
 import type { ReactNode } from "react"
 import { playSound } from "../audio/engine"
 import { useLobby } from "../lobby/store"
+import { m } from "../paraglide/messages.js"
+import { PRESET_LABELS } from "../presets"
 import { settingsAtom } from "../settings/settings"
 import { Button } from "../ui/Button"
 import { MiniBoard } from "../ui/MiniBoard"
@@ -25,15 +27,16 @@ const drawOf = (text: string): number | null => {
 	return value >= 1 && value <= 999 ? value : null
 }
 
-const MODES: ReadonlyArray<{ mode: Mode; label: string; line: string }> = [
-	{ mode: 16, label: "16 stones", line: "Full board" },
-	{ mode: 10, label: "10 stones", line: "Small board" },
+/** A `line` is a message: call it. The names come from `PRESET_LABELS`. */
+const MODES: ReadonlyArray<{ mode: Mode; line: () => string }> = [
+	{ mode: 16, line: m.setup_mode_16_line },
+	{ mode: 10, line: m.setup_mode_10_line },
 ]
 
-const PRESETS: ReadonlyArray<{ preset: PresetName; label: string; line: string }> = [
-	{ preset: "klasik", label: "Klasik", line: "Classic rules, DAM is on" },
-	{ preset: "wajib-makan", label: "Wajib makan", line: "You must capture. No DAM." },
-	{ preset: "raja-terbang", label: "Raja terbang", line: "Kings fly, stones step back" },
+const PRESETS: ReadonlyArray<{ preset: PresetName; line: () => string }> = [
+	{ preset: "klasik", line: m.setup_preset_klasik_line },
+	{ preset: "wajib-makan", line: m.setup_preset_wajib_makan_line },
+	{ preset: "raja-terbang", line: m.setup_preset_raja_terbang_line },
 ]
 
 const Icon = ({
@@ -162,7 +165,7 @@ const Toggle = ({
 )
 
 /** Every option of the rules, for an invite. Rules the player leaves alone stay as the chosen preset set them. */
-const CustomOptions = ({
+export const CustomOptions = ({
 	mode,
 	rules,
 	draw,
@@ -177,24 +180,24 @@ const CustomOptions = ({
 	onDrawChange: (text: string) => void
 }) => (
 	<fieldset className="custom">
-		<legend>Custom options</legend>
+		<legend>{m.setup_custom_legend()}</legend>
 		<Toggle
-			label="Stones may step backward"
+			label={m.setup_opt_backward()}
 			checked={rules.backwardMove}
 			onChange={(backwardMove) => onChange({ ...rules, backwardMove })}
 		/>
 		<Toggle
-			label="A player must capture"
+			label={m.setup_opt_must_capture()}
 			checked={rules.mustCapture}
 			onChange={(mustCapture) => onChange({ ...rules, mustCapture })}
 		/>
 		<Toggle
-			label="A stone must keep jumping"
+			label={m.setup_opt_must_jump()}
 			checked={rules.mustContinueJump}
 			onChange={(mustContinueJump) => onChange({ ...rules, mustContinueJump })}
 		/>
 		<label className="option">
-			DAM penalty
+			{m.setup_opt_dam_penalty()}
 			<select
 				value={rules.damPenalty}
 				onChange={(event) => {
@@ -204,14 +207,14 @@ const CustomOptions = ({
 					}
 				}}
 			>
-				<option value={0}>DAM off</option>
-				<option value={1}>1 stone</option>
-				<option value={2}>2 stones</option>
-				<option value={3}>3 stones</option>
+				<option value={0}>{m.setup_dam_off()}</option>
+				<option value={1}>{m.stones_count({ count: 1 })}</option>
+				<option value={2}>{m.stones_count({ count: 2 })}</option>
+				<option value={3}>{m.stones_count({ count: 3 })}</option>
 			</select>
 		</label>
 		<label className="option">
-			Kings
+			{m.setup_opt_king()}
 			<select
 				value={rules.king}
 				onChange={(event) => {
@@ -221,13 +224,13 @@ const CustomOptions = ({
 					}
 				}}
 			>
-				<option value="oddSteps">Slide an odd number of points</option>
-				<option value="flying">Fly any distance</option>
-				<option value="none">No kings</option>
+				<option value="oddSteps">{m.setup_king_odd_steps()}</option>
+				<option value="flying">{m.setup_king_flying()}</option>
+				<option value="none">{m.setup_king_none()}</option>
 			</select>
 		</label>
 		<label className="option">
-			A stone becomes a king on
+			{m.setup_opt_promotion()}
 			<select
 				value={mode === 10 ? "farRow" : rules.promotionTarget}
 				disabled={mode === 10}
@@ -238,12 +241,12 @@ const CustomOptions = ({
 					}
 				}}
 			>
-				<option value="apex">The apex</option>
-				<option value="farRow">The far row</option>
+				<option value="apex">{m.setup_promotion_apex()}</option>
+				<option value="farRow">{m.setup_promotion_far_row()}</option>
 			</select>
 		</label>
 		<label className="option">
-			Draw after quiet moves
+			{m.setup_opt_draw_after()}
 			<input
 				type="text"
 				inputMode="numeric"
@@ -255,7 +258,7 @@ const CustomOptions = ({
 		</label>
 		{drawOf(draw) === null && (
 			<p id="draw-error" className="option-error">
-				Enter a whole number from 1 to 999.
+				{m.setup_draw_error()}
 			</p>
 		)}
 	</fieldset>
@@ -299,21 +302,21 @@ export const Setup = () => {
 				<Link to="lobby" className="setup-back">
 					<BackIcon />
 					{/* Link takes no aria-label, so the name is text. */}
-					<span className="sr-only">Back</span>
+					<span className="sr-only">{m.common_back()}</span>
 				</Link>
-				<h1>Match setup</h1>
+				<h1>{m.title_setup()}</h1>
 			</header>
 
 			<div className="setup-columns">
 				<fieldset className="setup-group">
-					<legend>Stones</legend>
+					<legend>{m.setup_stones_legend()}</legend>
 					<div className="setup-modes">
 						{MODES.map((item) => (
 							<ModeCard
 								key={item.mode}
 								mode={item.mode}
-								label={item.label}
-								line={item.line}
+								label={m.stones_count({ count: item.mode })}
+								line={item.line()}
 								checked={mode === item.mode}
 								onChange={() => setMode(item.mode)}
 							/>
@@ -323,21 +326,21 @@ export const Setup = () => {
 
 				<div className="setup-side">
 					<fieldset className="setup-group">
-						<legend>Rules</legend>
+						<legend>{m.setup_rules_legend()}</legend>
 						{PRESETS.map((item) => (
 							<Radio
 								key={item.preset}
 								name="rules"
-								label={item.label}
-								line={item.line}
+								label={PRESET_LABELS[item.preset]()}
+								line={item.line()}
 								checked={choice === item.preset}
 								onChange={() => pick(item.preset)}
 							/>
 						))}
 						<Radio
 							name="rules"
-							label="Custom"
-							line="Custom rules are for invites only"
+							label={PRESET_LABELS.custom()}
+							line={m.setup_custom_line()}
 							checked={choice === "custom"}
 							onChange={() => pick("custom")}
 						/>
@@ -360,9 +363,7 @@ export const Setup = () => {
 					)}
 					{problem === null && !allowed.queue && !allowed.invite && (
 						<p className="lobby-connection" role="status">
-							{state.status === "in_match"
-								? "You are in a match. Return to it from the lobby first."
-								: "You are busy right now. Finish or leave your queue or invite in the lobby first."}
+							{state.status === "in_match" ? m.setup_in_match() : m.setup_busy()}
 						</p>
 					)}
 
@@ -378,7 +379,7 @@ export const Setup = () => {
 							}}
 						>
 							<FindIcon />
-							Find a match
+							{m.setup_find()}
 						</SunButton>
 						<Button.Paper
 							disabled={!allowed.invite || customInvalid}
@@ -388,7 +389,7 @@ export const Setup = () => {
 							}}
 						>
 							<SendIcon />
-							Invite a friend
+							{m.invite_a_friend()}
 						</Button.Paper>
 					</div>
 				</div>

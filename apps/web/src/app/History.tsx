@@ -12,25 +12,26 @@ import {
 import { OutcomeChip, OutcomeIcon } from "../history/OutcomeChip"
 import { phaseOf } from "../history/phase"
 import { useHistory } from "../history/use-history"
+import { m } from "../paraglide/messages.js"
 import { Button } from "../ui/Button"
 import { Avatar } from "./Avatar"
 import { useNavigate } from "./router"
 import "./history.css"
 
 /** Wins, losses and draws over all matches. It shows once the first answer is in, and a filter does not change it. */
-const HistoryTotals = ({ totals }: { totals: Totals }) => (
-	<section className="history-totals" aria-label="Your totals">
+export const HistoryTotals = ({ totals }: { totals: Totals }) => (
+	<section className="history-totals" aria-label={m.history_totals_label()}>
 		{(
 			[
-				["win", "Wins"],
-				["loss", "Losses"],
-				["draw", "Draws"],
+				["win", m.history_wins],
+				["loss", m.history_losses],
+				["draw", m.history_draws],
 			] as const
 		).map(([outcome, label]) => (
 			<div key={outcome} className="history-total" data-outcome={outcome}>
 				<OutcomeIcon outcome={outcome} />
 				<span className="history-total-count">{totals[outcome]}</span>
-				<span className="history-total-label">{label}</span>
+				<span className="history-total-label">{label()}</span>
 			</div>
 		))}
 	</section>
@@ -44,10 +45,10 @@ const HistoryFilters = ({
 	filter: HistoryFilter | null
 	onFilter: (filter: HistoryFilter | null) => void
 }) => (
-	<div className="history-filters" role="group" aria-label="Filter">
+	<div className="history-filters" role="group" aria-label={m.history_filter_label()}>
 		{FILTERS.map((f) => (
 			<button
-				key={f.label}
+				key={f.filter ?? "all"}
 				type="button"
 				className="history-pill"
 				aria-pressed={f.filter === filter}
@@ -68,7 +69,7 @@ const HistoryFilters = ({
 						<path d="M5 12.5 10 17.5 19 7" />
 					</svg>
 				)}
-				{f.label}
+				{f.label()}
 			</button>
 		))}
 	</div>
@@ -76,7 +77,7 @@ const HistoryFilters = ({
 
 /** The phone rows. */
 const HistoryList = ({ entries, now }: { entries: ReadonlyArray<HistoryEntry>; now: number }) => (
-	<ul className="history-list" aria-label="Your finished matches">
+	<ul className="history-list" aria-label={m.history_list_label()}>
 		{entries.map((entry) => (
 			<li key={entry.roomId} className="history-row">
 				<OutcomeChip outcome={entry.outcome} />
@@ -92,14 +93,14 @@ const HistoryList = ({ entries, now }: { entries: ReadonlyArray<HistoryEntry>; n
 /** The desktop table. CSS shows one of the list and the table, and `display: none` keeps the other out of the accessibility tree. */
 const HistoryTable = ({ entries, now }: { entries: ReadonlyArray<HistoryEntry>; now: number }) => (
 	<div className="history-panel">
-		<table className="history-table" aria-label="Your finished matches">
+		<table className="history-table" aria-label={m.history_list_label()}>
 			<thead>
 				<tr>
-					<th scope="col">Result</th>
-					<th scope="col">Opponent</th>
-					<th scope="col">Rules</th>
-					<th scope="col">Moves</th>
-					<th scope="col">Played</th>
+					<th scope="col">{m.history_col_result()}</th>
+					<th scope="col">{m.history_col_opponent()}</th>
+					<th scope="col">{m.history_col_rules()}</th>
+					<th scope="col">{m.history_col_moves()}</th>
+					<th scope="col">{m.history_col_played()}</th>
 				</tr>
 			</thead>
 			<tbody>
@@ -125,7 +126,7 @@ const HistoryTable = ({ entries, now }: { entries: ReadonlyArray<HistoryEntry>; 
 )
 
 /** `entries` is null until the first page arrives. */
-const HistoryView = ({
+export const HistoryView = ({
 	entries,
 	filter,
 	hasMore,
@@ -148,9 +149,9 @@ const HistoryView = ({
 	if (phase === "failed") {
 		return (
 			<section className="history-note" role="alert">
-				<p>We could not load your history. Check your connection, then try again.</p>
+				<p>{m.history_failed()}</p>
 				<Button.Slate disabled={busy} onClick={onMore}>
-					Try again
+					{m.history_retry()}
 				</Button.Slate>
 			</section>
 		)
@@ -158,7 +159,7 @@ const HistoryView = ({
 	if (phase === "loading") {
 		return (
 			<p className="history-note" role="status">
-				Loading your matches...
+				{m.history_loading()}
 			</p>
 		)
 	}
@@ -168,8 +169,8 @@ const HistoryView = ({
 				<div className="history-empty-title">{emptyTitle(filter)}</div>
 				{filter === null && (
 					<>
-						<p>Your finished matches show up here, newest first.</p>
-						<Button.Slate onClick={onPlay}>Play a match</Button.Slate>
+						<p>{m.history_empty_hint()}</p>
+						<Button.Slate onClick={onPlay}>{m.history_play()}</Button.Slate>
 					</>
 				)}
 			</section>
@@ -181,12 +182,12 @@ const HistoryView = ({
 			<HistoryTable entries={entries ?? []} now={now} />
 			{failed && (
 				<p className="history-note" role="alert">
-					We could not load more matches. Check your connection, then try again.
+					{m.history_more_failed()}
 				</p>
 			)}
 			{hasMore && (
 				<Button.Slate disabled={busy} onClick={onMore}>
-					{busy ? "Loading..." : "Load more"}
+					{busy ? m.history_busy() : m.history_more()}
 				</Button.Slate>
 			)}
 		</>
@@ -201,7 +202,7 @@ export const History = () => {
 	return (
 		<div className="history">
 			<div className="history-head">
-				<h1>History</h1>
+				<h1>{m.nav_history()}</h1>
 				{totals !== null && <HistoryTotals totals={totals} />}
 			</div>
 			<HistoryFilters filter={filter} onFilter={setFilter} />

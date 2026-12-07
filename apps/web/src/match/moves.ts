@@ -1,4 +1,5 @@
 import type { GameState, Seat } from "@damdaman/engine"
+import { m } from "../paraglide/messages.js"
 import type { AnimStep } from "./types"
 
 /** One line of the move list. */
@@ -20,7 +21,7 @@ export const moveEntry = (n: number, step: AnimStep, game: GameState): MoveEntry
 				text: `${step.path[0]} → ${step.path.at(-1)}`,
 				missed: game.pendingDam?.against === step.seat,
 			}
-		: { n, seat: step.seat, text: `DAM, took ${step.points.length}`, missed: false }
+		: { n, seat: step.seat, text: m.moves_dam_took({ count: step.points.length }), missed: false }
 
 /** The last `limit` moves, newest first. */
 export const recentMoves = (moves: ReadonlyArray<MoveEntry>, limit = 12) =>

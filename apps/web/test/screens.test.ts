@@ -1,0 +1,528 @@
+import { describe, expect, test } from "bun:test"
+import type { Seat } from "@damdaman/engine"
+import { presetRules } from "@damdaman/engine"
+import type {
+	HistoryEntry,
+	InviteId,
+	InviteIn,
+	InviteOut,
+	PlayerCard,
+	RoomId,
+	UserId,
+} from "@damdaman/protocol"
+import { RegistryContext } from "@effect/atom-react"
+import { AtomRegistry } from "effect/reactivity"
+import { createElement } from "react"
+import type { ReactNode } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+import { defaultSetup, localSource } from "../src/match/local-source"
+import type { LobbyState } from "../src/lobby/store"
+import { connectMatch, serverAtom } from "../src/match/store"
+import type { Rematch } from "../src/match/store"
+import type { MatchResult, MatchView } from "../src/match/types"
+import { inLocale } from "./locale"
+import { en, id } from "./message-files"
+
+// The router reads `window.location` when it loads, and the screens read it when they render.
+Object.defineProperty(globalThis, "window", {
+	value: { location: { pathname: "/", search: "", href: "http://x/", origin: "http://x" } },
+	configurable: true,
+})
+const { lobbyAtom } = await import("../src/lobby/store")
+const { lastRoomAtom } = await import("../src/app/room")
+const { Alert } = await import("../src/app/Alert")
+const { History, HistoryTotals, HistoryView } = await import("../src/app/History")
+const { InviteCard, InviteLinkCard } = await import("../src/app/InviteCards")
+const { Lobby } = await import("../src/app/Lobby")
+const { MatchHeader } = await import("../src/app/MatchHeader")
+const { MatchMenu } = await import("../src/app/MatchMenu")
+const { OtherTab, Skeleton } = await import("../src/app/MatchScreen")
+const { Result } = await import("../src/app/Result")
+const { CustomOptions, Setup } = await import("../src/app/Setup")
+const { ActionBar } = await import("../src/match/ActionBar")
+const { BoardView } = await import("../src/match/BoardView")
+const { CapturedStones } = await import("../src/match/CapturedStones")
+const { DrawControls } = await import("../src/match/DrawControls")
+const { DrawPrompt } = await import("../src/match/DrawPrompt")
+const { GameEndBanner } = await import("../src/match/GameEndBanner")
+const { MoveList } = await import("../src/match/MoveList")
+const { SoundToggle } = await import("../src/match/SoundToggle")
+const { OutcomeChip } = await import("../src/history/OutcomeChip")
+const { AwayNote } = await import("../src/ui/AwayNote")
+const { PlayerCard: PlayerCardView } = await import("../src/ui/PlayerCard")
+const { TimerRing } = await import("../src/ui/TimerRing")
+
+const userId = (letter: string) => `us_${letter.repeat(26)}` as UserId
+const card = (letter: string, name: string): PlayerCard => ({
+	userId: userId(letter),
+	name,
+	avatarUrl: null,
+	connected: true,
+})
+
+/** A local match on the board, with names that are no word of either language. */
+const registry = AtomRegistry.make()
+const actions = connectMatch(registry, localSource(defaultSetup, "A"))
+const started = registry.get(serverAtom)
+if (started === null) {
+	throw new Error("The local match should start with a view")
+}
+const view: MatchView = {
+	...started,
+	seats: { A: card("a", "Sekar"), B: card("b", "Dimas") },
+	you: "A",
+}
+
+const now = Date.now()
+const setup = { rules: presetRules("klasik", 16), preset: "klasik" } as const
+const inviteIn: InviteIn = {
+	inviteId: `iv_${"a".repeat(26)}` as InviteId,
+	from: card("a", "Sekar"),
+	setup,
+	expiresAt: now + 42_000,
+}
+const inviteOut: InviteOut = {
+	inviteId: `iv_${"b".repeat(26)}` as InviteId,
+	to: null,
+	setup,
+	expiresAt: now + 581_000,
+}
+const entry = (outcome: HistoryEntry["outcome"], n: number): HistoryEntry => ({
+	roomId: `rm_${"a".repeat(25)}${String.fromCharCode(97 + n)}` as RoomId,
+	mode: 16,
+	preset: "klasik",
+	seat: "A",
+	outcome,
+	reason: "resign",
+	opponent: n === 0 ? null : card("b", "Dimas"),
+	turns: 12,
+	startedAt: now - 600_000,
+	endedAt: now - 60_000 - n * 86_400_000,
+})
+const entries = (["win", "loss", "draw", "aborted"] as const).map(entry)
+
+const lobbyWith = (state: Partial<LobbyState>) => {
+	const lobby = AtomRegistry.make()
+	lobby.set(lobbyAtom, {
+		connection: "live",
+		status: "idle",
+		invitesIn: [],
+		inviteOut: null,
+		notice: null,
+		matchFound: null,
+		...state,
+	})
+	return lobby
+}
+const within = (lobby: AtomRegistry.AtomRegistry, node: ReactNode) =>
+	createElement(RegistryContext.Provider, { value: lobby }, node)
+
+const rematchOf = (
+	ready: ReadonlyArray<Seat>,
+	deadline: number | null,
+	closed = false,
+): Rematch => ({
+	ready,
+	deadline,
+	closed,
+})
+const result = (
+	rematch: Rematch,
+	outcome: MatchResult | { kind: "over" },
+	connection: "live" | "reconnecting" = "live",
+) =>
+	createElement(Result, {
+		view,
+		result: outcome,
+		rematch,
+		connection: { kind: connection },
+		onRematch: () => {},
+		onLeave: () => {},
+	})
+
+const noop = () => {}
+const menu = (panel: "menu" | "resign", online: boolean, offered: boolean) =>
+	createElement(MatchMenu, {
+		panel,
+		onPanel: noop,
+		online,
+		offered,
+		locked: offered,
+		hint: online ? "hint" : null,
+		opponent: "Dimas",
+		actions,
+		onLeave: noop,
+	})
+
+/** Every screen and piece of a screen in a state worth showing. A function, so each render reads the locale. */
+const screens: ReadonlyArray<readonly [string, () => ReactNode]> = [
+	["Lobby, connecting", () => createElement(Lobby)],
+	["Lobby, live and idle", () => within(lobbyWith({}), createElement(Lobby))],
+	["Lobby, queued", () => within(lobbyWith({ status: "queued" }), createElement(Lobby))],
+	["Lobby, in a match", () => within(lobbyWith({ status: "in_match" }), createElement(Lobby))],
+	["Lobby, closed", () => within(lobbyWith({ connection: "closed" }), createElement(Lobby))],
+	["Lobby, limited", () => within(lobbyWith({ connection: "limited" }), createElement(Lobby))],
+	[
+		"Lobby, with an invite and a room",
+		() => {
+			const lobby = lobbyWith({ status: "invited", invitesIn: [inviteIn] })
+			lobby.set(lastRoomAtom, "rm_x")
+			return within(lobby, createElement(Lobby))
+		},
+	],
+	[
+		"invite cards",
+		() =>
+			createElement("div", null, [
+				createElement(InviteCard, {
+					key: "in",
+					invite: inviteIn,
+					canAnswer: true,
+					onAccept: noop,
+					onDecline: noop,
+				}),
+				createElement(InviteLinkCard, {
+					key: "out",
+					invite: inviteOut,
+					from: userId("a"),
+					canCancel: true,
+					onCancel: noop,
+				}),
+				createElement(InviteLinkCard, {
+					key: "opened",
+					invite: { ...inviteOut, to: card("b", "Dimas") },
+					from: null,
+					canCancel: false,
+					onCancel: noop,
+				}),
+			]),
+	],
+	["Alert", () => createElement(Alert, { message: "x", onDismiss: noop })],
+	["Setup", () => createElement(Setup)],
+	[
+		"Setup, custom options",
+		() =>
+			createElement(CustomOptions, {
+				mode: 16,
+				rules: presetRules("klasik", 16),
+				draw: "",
+				onChange: noop,
+				onDrawChange: noop,
+			}),
+	],
+	["History, loading", () => createElement(History)],
+	[
+		"History, list",
+		() =>
+			createElement(HistoryView, {
+				entries,
+				filter: null,
+				hasMore: true,
+				busy: false,
+				failed: true,
+				now,
+				onMore: noop,
+				onPlay: noop,
+			}),
+	],
+	[
+		"History, busy and loading",
+		() =>
+			createElement(HistoryView, {
+				entries: null,
+				filter: null,
+				hasMore: false,
+				busy: true,
+				failed: false,
+				now,
+				onMore: noop,
+				onPlay: noop,
+			}),
+	],
+	[
+		"History, failed",
+		() =>
+			createElement(HistoryView, {
+				entries: null,
+				filter: null,
+				hasMore: false,
+				busy: false,
+				failed: true,
+				now,
+				onMore: noop,
+				onPlay: noop,
+			}),
+	],
+	...([null, "win", "loss", "draw"] as const).map(
+		(filter) =>
+			[
+				`History, empty under ${filter ?? "all"}`,
+				() =>
+					createElement(HistoryView, {
+						entries: [],
+						filter,
+						hasMore: false,
+						busy: false,
+						failed: false,
+						now,
+						onMore: noop,
+						onPlay: noop,
+					}),
+			] as const,
+	),
+	["History totals", () => createElement(HistoryTotals, { totals: { win: 1, loss: 2, draw: 3 } })],
+	[
+		"outcome chips",
+		() =>
+			createElement(
+				"div",
+				null,
+				entries.map((e) => createElement(OutcomeChip, { key: e.roomId, outcome: e.outcome })),
+			),
+	],
+	[
+		"match header, online",
+		() => createElement(MatchHeader, { title: "Klasik", online: true, onMenu: noop }),
+	],
+	[
+		"match header, local",
+		() => createElement(MatchHeader, { title: "Klasik", online: false, onMenu: noop }),
+	],
+	["match menu", () => menu("menu", true, false)],
+	["match menu, local", () => menu("menu", false, false)],
+	["match menu, draw offered", () => menu("menu", true, true)],
+	["match menu, resign", () => menu("resign", true, false)],
+	["match skeleton", () => createElement(Skeleton, { notice: "x" })],
+	["match in another tab", () => createElement(OtherTab, { onTakeOver: noop })],
+	[
+		"draw prompt and controls",
+		() =>
+			createElement("div", null, [
+				createElement(DrawPrompt, { key: "p", name: "Dimas", onAnswer: noop }),
+				createElement(DrawControls, {
+					key: "c",
+					offered: false,
+					locked: false,
+					onOffer: noop,
+					onResign: noop,
+				}),
+			]),
+	],
+	[
+		"action bar",
+		() =>
+			createElement(ActionBar, {
+				view,
+				actions,
+				picked: null,
+				onDam: noop,
+				onCancelDam: noop,
+			}),
+	],
+	[
+		"action bar, picking for DAM",
+		() => createElement(ActionBar, { view, actions, picked: 1, onDam: noop, onCancelDam: noop }),
+	],
+	[
+		"move list, empty",
+		() => createElement(MoveList, { moves: [], you: "A", names: { A: "Sekar", B: "Dimas" } }),
+	],
+	[
+		"move list",
+		() =>
+			createElement(MoveList, {
+				moves: [
+					{ n: 1, seat: "A", text: "3,3 → 3,4", missed: true },
+					{ n: 2, seat: "B", text: "DAM", missed: false },
+				],
+				you: "A",
+				names: { A: "Sekar", B: "Dimas" },
+			}),
+	],
+	[
+		"board",
+		() => createElement(BoardView, { view, orientation: "A", actions, picks: null, onTap: noop }),
+	],
+	["sound toggle", () => createElement(SoundToggle)],
+	[
+		"captured stones",
+		() =>
+			createElement("div", null, [
+				createElement(CapturedStones, { key: "0", seat: "A", count: 0 }),
+				createElement(CapturedStones, { key: "3", seat: "A", count: 3 }),
+				createElement(CapturedStones, { key: "12", seat: "A", count: 12 }),
+			]),
+	],
+	[
+		"away note",
+		() =>
+			createElement("div", null, [
+				createElement(AwayNote, { key: "a", deadline: null }),
+				createElement(AwayNote, { key: "b", deadline: Date.now() + 9000 }),
+			]),
+	],
+	["timer ring", () => createElement(TimerRing, { seconds: 12, fraction: 0.4, warning: false })],
+	[
+		"player cards",
+		() =>
+			createElement("div", null, [
+				createElement(PlayerCardView, {
+					key: "a",
+					seat: "A",
+					name: "Sekar",
+					left: 16,
+					captured: null,
+					clock: null,
+					label: "x",
+					away: { deadline: null },
+				}),
+				createElement(PlayerCardView, {
+					key: "b",
+					seat: "B",
+					name: "Dimas",
+					left: 1,
+					captured: null,
+					clock: { seconds: 3, fraction: 0.1, warning: true },
+					label: null,
+				}),
+			]),
+	],
+	[
+		"result, win by resign",
+		() => result(rematchOf([], now + 9000), { kind: "win", winner: "A", reason: "resign" }),
+	],
+	[
+		"result, loss by timeout",
+		() => result(rematchOf(["B"], now + 9000), { kind: "win", winner: "B", reason: "timeout" }),
+	],
+	[
+		"result, no stones",
+		() => result(rematchOf(["A"], now + 9000), { kind: "win", winner: "B", reason: "no_stones" }),
+	],
+	[
+		"result, no moves",
+		() => result(rematchOf([], null), { kind: "win", winner: "B", reason: "no_moves" }),
+	],
+	[
+		"result, disconnect",
+		() =>
+			result(
+				rematchOf(["A", "B"], now + 9000),
+				{ kind: "win", winner: "A", reason: "disconnect" },
+				"reconnecting",
+			),
+	],
+	[
+		"result, quiet draw",
+		() => result(rematchOf([], now - 1), { kind: "draw", reason: "quiet_moves" }),
+	],
+	[
+		"result, repetition draw",
+		() => result(rematchOf([], now + 9000, true), { kind: "draw", reason: "repetition" }),
+	],
+	[
+		"result, agreed draw",
+		() => result(rematchOf([], now + 9000), { kind: "draw", reason: "agreed" }),
+	],
+	["result, aborted", () => result(rematchOf([], now + 9000), { kind: "aborted" })],
+	["result, over", () => result(rematchOf([], now + 9000), { kind: "over" })],
+	...(
+		[
+			["win", { kind: "win", winner: "A", reason: "no_moves" }],
+			["draw", { kind: "draw", reason: "agreed" }],
+			["aborted", { kind: "aborted" }],
+		] as const
+	).map(
+		([name, outcome]) =>
+			[
+				`game end banner, ${name}`,
+				() => createElement(GameEndBanner, { outcome, view, onAgain: noop }),
+			] as const,
+	),
+	[
+		"game end banner, over",
+		() => createElement(GameEndBanner, { outcome: { kind: "over" }, view, onAgain: noop }),
+	],
+]
+
+const unescape = (text: string) =>
+	text
+		.replaceAll("&#x27;", "'")
+		.replaceAll("&quot;", '"')
+		.replaceAll("&lt;", "<")
+		.replaceAll("&gt;", ">")
+		.replaceAll("&amp;", "&")
+
+/** What the markup tells a person: its text and its aria-labels, one per line. Other attributes are code. */
+const shownBy = (markup: string) =>
+	unescape(
+		[
+			...markup.replaceAll(/<[^>]*>/g, "\n").split("\n"),
+			...[...markup.matchAll(/aria-label="([^"]*)"/g)].map((label) => label[1] ?? ""),
+		].join("\n"),
+	)
+
+const asked = new Set([...id.values()].flat())
+/**
+ * The English the Indonesian screens must not show. A text both files share, such as a brand name, cannot tell them
+ * apart. A text with a placeholder counts by its fixed parts of 4 letters or more.
+ */
+const english = [...en.values()]
+	.flat()
+	.filter((text) => !asked.has(text))
+	.flatMap((text) =>
+		text.includes("{")
+			? text
+					.split(/\{\w+\}/)
+					.map((part) => part.trim())
+					.filter((part) => part.length >= 4 && !asked.has(part))
+			: [text],
+	)
+
+const expectNoEnglish = (shown: string, where: string) => {
+	for (const text of english) {
+		expect(shown, `English text "${text}" on ${where}`).not.toContain(text)
+	}
+}
+
+describe("the screens under Indonesian", () => {
+	for (const [name, screen] of screens) {
+		test(`${name} has no English message`, () => {
+			expectNoEnglish(shownBy(inLocale("id", () => renderToStaticMarkup(screen()))), name)
+		})
+	}
+
+	test("the same screens under English do show English, so the check can fail", () => {
+		const shown = shownBy(
+			inLocale("en", () =>
+				renderToStaticMarkup(
+					result(rematchOf([], now + 9000), { kind: "win", winner: "A", reason: "resign" }),
+				),
+			),
+		)
+		expect(shown).toContain("You win!")
+		expect(shown).toContain("Dimas")
+		const indonesian = shownBy(
+			inLocale("id", () =>
+				renderToStaticMarkup(
+					result(rematchOf([], now + 9000), { kind: "win", winner: "A", reason: "resign" }),
+				),
+			),
+		)
+		expect(indonesian).toContain("Kamu menang!")
+		expect(indonesian).not.toContain("You win!")
+	})
+
+	test("the check fails on a leftover English message", () => {
+		expect(() => expectNoEnglish("You win!", "a screen")).toThrow()
+	})
+
+	test("preset names stay Indonesian in both languages", () => {
+		for (const locale of ["en", "id"] as const) {
+			const shown = shownBy(inLocale(locale, () => renderToStaticMarkup(createElement(Setup))))
+			expect(shown).toContain("Klasik")
+			expect(shown).toContain("Wajib makan")
+			expect(shown).toContain("Raja terbang")
+		}
+	})
+})

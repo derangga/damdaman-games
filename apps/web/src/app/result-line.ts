@@ -1,4 +1,5 @@
 import type { MatchView } from "../match/types"
+import { m } from "../paraglide/messages.js"
 import { setupLabel } from "./lobby-messages"
 
 /** The match length as `m:ss`. Null when the clocks disagree, so a wrong number never shows. */
@@ -14,5 +15,6 @@ const lengthOf = ({ startedAt, serverNow }: Pick<MatchView, "startedAt" | "serve
  */
 export const matchLine = (view: Pick<MatchView, "setup" | "game" | "startedAt" | "serverNow">) => {
 	const length = lengthOf(view)
-	return `${setupLabel(view.setup)} · ${view.game.ply} moves${length === null ? "" : ` · ${length}`}`
+	const parts = [setupLabel(view.setup), m.moves_count({ count: view.game.ply })]
+	return (length === null ? parts : [...parts, length]).join(", ")
 }

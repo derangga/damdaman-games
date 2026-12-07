@@ -1,20 +1,13 @@
 import { afterEach, describe, expect, test } from "bun:test"
-import english from "../messages/en.json"
-import indonesian from "../messages/id.json"
 import { signInMessage } from "../src/auth/signin"
 import type { SignInProblem } from "../src/auth/signin"
 import { tabs } from "../src/app/shell-tabs"
 import { resolveLocale } from "../src/locale"
 import { m } from "../src/paraglide/messages.js"
 import type * as RuntimeModule from "../src/paraglide/runtime.js"
+import { en, id } from "./message-files"
 
 type Runtime = typeof RuntimeModule
-
-/** The words of a message file: every key except the schema link. */
-const messagesOf = (file: Record<string, string>) =>
-	new Map(Object.entries(file).filter(([key]) => key !== "$schema"))
-const en = messagesOf(english)
-const id = messagesOf(indonesian)
 
 const globals = ["window", "localStorage", "navigator"] as const
 const original = Object.fromEntries(
@@ -135,14 +128,22 @@ describe("the message files", () => {
 	})
 
 	test("every Indonesian message differs from its English one", () => {
-		const untranslated = [...en].filter(([key, text]) => id.get(key) === text)
-		expect(untranslated).toEqual([])
+		const untranslated = [...en].filter(
+			([key, texts]) => id.get(key)?.join("|") === texts.join("|"),
+		)
+		expect(untranslated.map(([key]) => key)).toEqual([])
 	})
 
 	test("both languages keep the same placeholders", () => {
-		const names = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1])
-		for (const [key, text] of en) {
-			expect({ key, names: names(id.get(key) ?? "") }).toEqual({ key, names: names(text) })
+		/** The placeholders of all variants of a message, each once. */
+		const names = (texts: ReadonlyArray<string>) =>
+			[
+				...new Set(
+					texts.flatMap((text) => [...text.matchAll(/\{(\w+)\}/g)].map((match) => match[1])),
+				),
+			].sort((a, b) => String(a).localeCompare(String(b)))
+		for (const [key, texts] of en) {
+			expect({ key, names: names(id.get(key) ?? []) }).toEqual({ key, names: names(texts) })
 		}
 	})
 })
@@ -171,6 +172,25 @@ describe("the screens under Indonesian", () => {
 		]
 		const texts = problems.map((problem) => signInMessage(problem))
 		expect(new Set(texts).size).toBe(problems.length)
+	})
+
+	test("a count picks its plural form, and Indonesian has one form", () => {
+		const stones = (count: number, locale: "en" | "id") =>
+			String(m.stones_count({ count }, { locale }))
+		expect([1, 10, 16].map((count) => stones(count, "en"))).toEqual([
+			"1 stone",
+			"10 stones",
+			"16 stones",
+		])
+		expect([1, 10, 16].map((count) => stones(count, "id"))).toEqual([
+			"1 bidak",
+			"10 bidak",
+			"16 bidak",
+		])
+		expect(String(m.ring_label({ seconds: 1 }, { locale: "en" }))).toBe("1 second left")
+		expect(String(m.card_label({ name: "Sekar", count: 3 }, inIndonesian))).toBe(
+			"Sekar, sisa 3 bidak",
+		)
 	})
 
 	test("a message with a placeholder fills it in", () => {

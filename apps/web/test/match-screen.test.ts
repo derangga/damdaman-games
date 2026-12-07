@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { customRules, initialState, legalTurns, applyTurn } from "@damdaman/engine"
+import { applyTurn, customRules, initialState, legalTurns, presetRules } from "@damdaman/engine"
 import type { GameState, PointId } from "@damdaman/engine"
 import { AtomRegistry } from "effect/reactivity"
 import { capturedBy, stonesLeft } from "../src/match/captured"
@@ -8,7 +8,9 @@ import { damCandidates, pickDam } from "../src/match/dam"
 import { jumpCount } from "../src/match/path"
 import { defaultSetup, localSource } from "../src/match/local-source"
 import { IllegalDam, IllegalTurn, NotPlaying, StaleSeq } from "@damdaman/protocol"
+import { rulesHint } from "../src/match/hint"
 import { rejectionText } from "../src/match/rejection"
+import { inLocale, LOCALES } from "./locale"
 import { connectMatch, serverAtom, settledAtom, settledOutcomeAtom } from "../src/match/store"
 
 const p = (id: string) => id as PointId
@@ -120,11 +122,50 @@ describe("play badge", () => {
 	})
 })
 
-test("every rejection has a line to show", () => {
-	expect(rejectionText(new IllegalTurn({ reason: "must_capture" }))).toContain("capture")
-	expect(rejectionText(new IllegalDam({ reason: "wrong_count" }))).toBeTruthy()
-	expect(rejectionText(new StaleSeq({ expected: 1, got: 0 }))).toBeTruthy()
-	expect(rejectionText(new NotPlaying({ status: "ended" }))).toBeTruthy()
+describe("every rejection has a line to show, in both languages", () => {
+	const turnReasons = IllegalTurn.fields.reason.literals
+	const damReasons = IllegalDam.fields.reason.literals
+	const rejections = [
+		...turnReasons.map((reason) => new IllegalTurn({ reason })),
+		...damReasons.map((reason) => new IllegalDam({ reason })),
+		new StaleSeq({ expected: 1, got: 0 }),
+		new NotPlaying({ status: "ended" }),
+	]
+
+	test("each one has its own text", () => {
+		for (const locale of LOCALES) {
+			const texts = inLocale(locale, () => rejections.map(rejectionText))
+			expect(new Set(texts).size).toBe(rejections.length)
+		}
+	})
+
+	test("the words", () => {
+		expect(rejectionText(new IllegalTurn({ reason: "must_capture" }))).toContain("capture")
+		expect(
+			String(inLocale("id", () => rejectionText(new IllegalTurn({ reason: "must_capture" })))),
+		).toBe("Kamu wajib makan kalau bisa.")
+		expect(String(inLocale("id", () => rejectionText(new NotPlaying({ status: "ended" }))))).toBe(
+			"Pertandingan sudah selesai.",
+		)
+	})
+})
+
+describe("the rules hint", () => {
+	const rules = presetRules("klasik", 16)
+
+	test("names the side and where a stone becomes a king, in both languages", () => {
+		expect(rulesHint("A", "Dimas", rules)).toBe(
+			"You play the ring stones from the bottom. A stone that reaches the far tip of Dimas's triangle, point 2,8, becomes a king.",
+		)
+		expect(
+			inLocale("id", () => rulesHint("B", "Dimas", { ...rules, promotionTarget: "farRow" })),
+		).toBe(
+			"Kamu memainkan bidak merah dari bawah. Bidak yang sampai di titik mana pun pada baris belakang Dimas menjadi raja.",
+		)
+		expect(inLocale("id", () => rulesHint("A", "Dimas", { ...rules, king: "none" }))).toBe(
+			"Kamu memainkan bidak cincin dari bawah. Tidak ada bidak yang menjadi raja di pertandingan ini.",
+		)
+	})
 })
 
 describe("settled view", () => {

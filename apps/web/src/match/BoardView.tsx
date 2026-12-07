@@ -4,6 +4,7 @@ import { createRenderer } from "@damdaman/renderer"
 import type { AnimStep as RenderStep, Renderer, StoneInstance } from "@damdaman/renderer"
 import { RegistryContext, useAtomValue } from "@effect/atom-react"
 import { useContext, useEffect, useRef, useState } from "react"
+import { m } from "../paraglide/messages.js"
 import { pickTheme, settingsAtom } from "../settings/settings"
 import { useReducedMotion } from "../ui/useReducedMotion"
 import { hintsAtom, localAtom } from "./store"
@@ -40,7 +41,7 @@ export const BoardView = ({
 }) => {
 	const canvas = useRef<HTMLCanvasElement>(null)
 	const [renderer, setRenderer] = useState<Renderer | null>(null)
-	const [failure, setFailure] = useState<string | null>(null)
+	const [failed, setFailed] = useState(false)
 	// The renderer that is live now. A pick that resolves after it changed is dropped.
 	const current = useRef<Renderer | null>(null)
 	const registry = useContext(RegistryContext)
@@ -67,8 +68,11 @@ export const BoardView = ({
 			try {
 				await created.init(target)
 			} catch (error) {
+				// The renderer's own message is English diagnostics: the player gets one translated line, a developer the error.
+				// `reportError` reaches the browser console and any error handler, and needs no lint exemption like `console`.
+				reportError(error)
 				if (live) {
-					setFailure(error instanceof Error ? error.message : "The board could not start.")
+					setFailed(true)
 				}
 				return
 			}
@@ -138,21 +142,21 @@ export const BoardView = ({
 				key={mode}
 				ref={canvas}
 				role="img"
-				aria-label="Dam-daman board"
+				aria-label={m.board_label()}
 				aria-busy={animating || pending}
 				onPointerDown={onPointerDown}
 			/>
-			<BoardNote failure={failure} ready={renderer !== null} />
+			<BoardNote failed={failed} ready={renderer !== null} />
 		</div>
 	)
 }
 
-/** Why the board failed to start, or a skeleton until it is ready, or nothing. */
-const BoardNote = ({ failure, ready }: { failure: string | null; ready: boolean }) => {
-	if (failure) {
+/** That the board failed to start, or a skeleton until it is ready, or nothing. */
+const BoardNote = ({ failed, ready }: { failed: boolean; ready: boolean }) => {
+	if (failed) {
 		return (
 			<p className="board-note" role="alert">
-				The board could not start: {failure}
+				{m.board_failed()}
 			</p>
 		)
 	}

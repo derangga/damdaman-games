@@ -1,4 +1,5 @@
 import type { ReactNode } from "react"
+import { m } from "../paraglide/messages.js"
 import { AwayNote } from "./AwayNote"
 import { TimerRing } from "./TimerRing"
 import type { Clock } from "./TimerRing"
@@ -29,7 +30,7 @@ export const PlayerCard = ({
 		className="card"
 		data-active={clock !== null}
 		data-seat={seat}
-		aria-label={`${name}, ${left} stones left`}
+		aria-label={m.card_label({ name, count: left })}
 	>
 		<div className="avatar" data-seat={seat} aria-hidden="true">
 			{seat}
@@ -37,7 +38,7 @@ export const PlayerCard = ({
 		<div className="card-body">
 			<div className="card-name">
 				{name}
-				<span className="card-left">{left} left</span>
+				<span className="card-left">{m.card_left({ count: left })}</span>
 			</div>
 			{away && <AwayNote deadline={away.deadline} />}
 			{captured}

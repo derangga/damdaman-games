@@ -1,5 +1,6 @@
 import { useAtom } from "@effect/atom-react"
 import { mutedAtom } from "../audio/sound"
+import { m } from "../paraglide/messages.js"
 
 /** The header's sound button. It flips "Mute everything", the same switch as Settings. */
 export const SoundToggle = () => {
@@ -8,7 +9,7 @@ export const SoundToggle = () => {
 		<button
 			type="button"
 			className="icon-btn"
-			aria-label={muted ? "Sound off" : "Sound on"}
+			aria-label={muted ? m.match_sound_off() : m.match_sound_on()}
 			aria-pressed={!muted}
 			onClick={() => setMuted(!muted)}
 		>

@@ -259,6 +259,11 @@ Every word the player reads lives in `apps/web/messages/en.json` (the base langu
 Rules:
 
 - Do not translate preset names or game terms: Klasik, Wajib makan, Raja terbang, DAM, gunungan and ngeracik read the same in both languages. Translate only the line that explains them.
+- A count uses a plural message, as `stones_count` does: `declarations` names the input and applies `plural`, `selectors` picks it, and `match` holds one text per case (`countPlural=one`, and `countPlural=*` for the rest). Indonesian has one form, so its `match` holds only `countPlural=*`. Call it with the number: `m.stones_count({ count: 16 })`.
+- Dates and times go through `Intl` with the current locale (`history/format.ts`). Do not format them by hand.
+- A tag or code from the server maps to a message on the client (`app/lobby-messages.ts`). The server's own `message` is for logs and is never shown.
+- Do not use " · " between parts of a text. Use a comma or start a new sentence.
+- A test that needs the other language calls the message with a locale, `m.key({}, { locale: "id" })`, or wraps the call in `inLocale("id", () => ...)` from `apps/web/test/locale.ts`. `apps/web/test/screens.test.ts` renders each screen under `id` and fails on any English message.
 - A table of labels holds the message function, not its text: `{ label: m.nav_play }`, called as `label()`. The text is then read when it is drawn.
 - `apps/web/test/i18n.test.ts` fails when the two files differ in keys or placeholders, or when an Indonesian message is the same as its English one.
 - `apps/web/src/paraglide` is generated and not committed. It is ignored by git, oxlint and oxfmt. The first compile of a fresh clone fetches the message format plugin from the CDN named in `apps/web/project.inlang/settings.json`, so it needs a network once.

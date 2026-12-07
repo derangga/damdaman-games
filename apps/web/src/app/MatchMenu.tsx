@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react"
 import { DrawControls } from "../match/DrawControls"
 import type { MatchActions } from "../match/store"
+import { m } from "../paraglide/messages.js"
 
 export type Panel = "menu" | "resign" | null
 
@@ -57,10 +58,10 @@ export const MatchMenu = ({
 		>
 			{panel === "resign" ? (
 				<>
-					<h2 id="match-sheet-title">Resign this match?</h2>
-					<p>{opponent} wins if you resign.</p>
+					<h2 id="match-sheet-title">{m.match_resign_title()}</h2>
+					<p>{m.match_resign_body({ opponent })}</p>
 					<button type="button" className="ghost-btn" onClick={() => onPanel(null)}>
-						Keep playing
+						{m.match_keep_playing()}
 					</button>
 					<button
 						type="button"
@@ -70,12 +71,12 @@ export const MatchMenu = ({
 							onPanel(null)
 						}}
 					>
-						Resign
+						{m.match_resign()}
 					</button>
 				</>
 			) : (
 				<>
-					<h2 id="match-sheet-title">Match menu</h2>
+					<h2 id="match-sheet-title">{m.match_menu()}</h2>
 					{hint && <p>{hint}</p>}
 					{online && (
 						<DrawControls
@@ -89,10 +90,10 @@ export const MatchMenu = ({
 						/>
 					)}
 					<button type="button" className="ghost-btn" onClick={onLeave}>
-						Leave match
+						{m.match_leave()}
 					</button>
 					<button type="button" className="ghost-btn" onClick={() => onPanel(null)}>
-						Close
+						{m.match_close()}
 					</button>
 				</>
 			)}

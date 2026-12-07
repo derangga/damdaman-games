@@ -1,5 +1,6 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react"
 import { playSound } from "../audio/engine"
+import { m } from "../paraglide/messages.js"
 import "./button.css"
 
 type Props = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "type" | "className" | "children">
@@ -40,7 +41,7 @@ const Badge = ({ count }: { count: number }) => (
 /** The white Play button. `badge` is the number of stones the move captures. */
 const Play = ({
 	badge,
-	label = "Play",
+	label = m.button_play(),
 	onClick,
 	...props
 }: Props & { badge?: number; label?: string }) => (
@@ -94,7 +95,7 @@ const DAM = ({ badge = 3, ...props }: Props & { badge?: number }) => (
 /** Leaves DAM picking. Sits where DAM sits and looks like Undo. */
 const Cancel = (props: Props) => (
 	<Base variant="cancel" {...props}>
-		Cancel
+		{m.button_cancel()}
 	</Base>
 )
 

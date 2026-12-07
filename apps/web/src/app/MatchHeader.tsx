@@ -1,4 +1,5 @@
 import { SoundToggle } from "../match/SoundToggle"
+import { m } from "../paraglide/messages.js"
 import type { ReactNode } from "react"
 
 /**
@@ -21,7 +22,7 @@ export const MatchHeader = ({
 		<button
 			type="button"
 			className="icon-btn match-menu-btn"
-			aria-label="Match menu"
+			aria-label={m.match_menu()}
 			aria-haspopup="dialog"
 			onClick={onMenu}
 		>
@@ -42,7 +43,7 @@ export const MatchHeader = ({
 		</button>
 		<div className="match-title">
 			<h1>{title}</h1>
-			<p>{online ? "Rules locked · 30 s a turn" : "Two players, one screen"}</p>
+			<p>{online ? m.match_sub_online() : m.match_sub_local()}</p>
 			{children}
 		</div>
 		<span className="match-sound">

@@ -8,6 +8,7 @@ import { moveEntry, recentMoves } from "../src/match/moves"
 import type { MoveEntry } from "../src/match/moves"
 import { connectMatch, movesAtom, serverAtom } from "../src/match/store"
 import type { MatchEvent, MatchSource } from "../src/match/types"
+import { inLocale } from "./locale"
 
 const entry = (n: number): MoveEntry => ({ n, seat: "A", text: `${n}`, missed: false })
 
@@ -32,6 +33,11 @@ describe("move list", () => {
 		expect(
 			moveEntry(3, { kind: "dam", seat: "B", points: ["0,0", "1,0"] as Array<PointId> }, game),
 		).toMatchObject({ seat: "B", text: "DAM, took 2", missed: false })
+		expect(
+			inLocale("id", () =>
+				moveEntry(3, { kind: "dam", seat: "B", points: ["0,0", "1,0"] as Array<PointId> }, game),
+			).text,
+		).toBe("DAM, memakan 2")
 	})
 
 	test("a turn that left a DAM pending against its mover is a missed capture", () => {

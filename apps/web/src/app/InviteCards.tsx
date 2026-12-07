@@ -3,6 +3,7 @@ import { useState } from "react"
 import { Button } from "../ui/Button"
 import { TimerRing } from "../ui/TimerRing"
 import { inviteUrl } from "../lobby/link"
+import { m } from "../paraglide/messages.js"
 import { Avatar } from "./Avatar"
 import { formatLeft, secondsLeft, setupLabel } from "./lobby-messages"
 import { SunButton } from "./SunButton"
@@ -26,11 +27,14 @@ export const InviteCard = ({
 }) => {
 	const seconds = secondsLeft(invite.expiresAt, useNow())
 	return (
-		<section className="invite-card invite-row" aria-label={`Invite from ${invite.from.name}`}>
+		<section
+			className="invite-card invite-row"
+			aria-label={m.invite_label_in({ name: invite.from.name })}
+		>
 			<div className="invite-head">
 				<Avatar name={invite.from.name} seat="B" />
 				<div className="invite-who">
-					<div className="invite-title">{invite.from.name} invites you</div>
+					<div className="invite-title">{m.invite_invites_you({ name: invite.from.name })}</div>
 					<div className="invite-sub">{setupLabel(invite.setup)}</div>
 				</div>
 				<TimerRing
@@ -44,10 +48,10 @@ export const InviteCard = ({
 					disabled={!canAnswer || seconds === 0}
 					onClick={() => onDecline(invite.inviteId)}
 				>
-					Decline
+					{m.common_decline()}
 				</Button.Slate>
 				<SunButton disabled={!canAnswer || seconds === 0} onClick={() => onAccept(invite.inviteId)}>
-					Accept
+					{m.common_accept()}
 				</SunButton>
 			</div>
 		</section>
@@ -87,59 +91,61 @@ export const InviteLinkCard = ({
 			return
 		}
 		try {
-			await navigator.share({ title: "Dam-daman", text: "Play Dam-daman with me.", url })
+			await navigator.share({ title: "Dam-daman", text: m.invite_share_text(), url })
 		} catch {
 			// The player closed the share sheet, or the browser refused: Copy is still there.
 		}
 	}
 
 	return (
-		<section className="invite-card invite-out" aria-label="Your invite">
+		<section className="invite-card invite-out" aria-label={m.invite_label_out()}>
 			<div className="invite-head">
 				{invite.to === null ? null : <Avatar name={invite.to.name} seat="B" />}
 				<div className="invite-who">
 					<div className="invite-title">
-						{invite.to === null ? "Invite a friend" : `${invite.to.name} opened your invite`}
+						{invite.to === null
+							? m.invite_a_friend()
+							: m.invite_opened_your({ name: invite.to.name })}
 					</div>
 					<div className="invite-sub">
-						{setupLabel(invite.setup)} ·{" "}
 						{invite.to === null
-							? `link works for ${formatLeft(seconds)}`
-							: `${formatLeft(seconds)} to answer`}
+							? m.invite_link_works({ setup: setupLabel(invite.setup), time: formatLeft(seconds) })
+							: m.invite_time_to_answer({
+									setup: setupLabel(invite.setup),
+									time: formatLeft(seconds),
+								})}
 					</div>
 				</div>
 			</div>
-			{invite.to === null && (
-				<p className="invite-hint">
-					Send the link to a friend. Keep this page open until they join.
-				</p>
-			)}
+			{invite.to === null && <p className="invite-hint">{m.invite_send_hint()}</p>}
 			{url === null ? (
-				<p className="invite-hint">Getting your link...</p>
+				<p className="invite-hint">{m.invite_getting_link()}</p>
 			) : (
 				<>
 					<input
 						className="invite-url"
-						aria-label="Invite link"
+						aria-label={m.invite_link_label()}
 						readOnly
 						value={url}
 						onFocus={(event) => event.currentTarget.select()}
 					/>
 					<div className="invite-actions">
-						{"share" in navigator && <SunButton onClick={() => void share()}>Share</SunButton>}
+						{"share" in navigator && (
+							<SunButton onClick={() => void share()}>{m.invite_share()}</SunButton>
+						)}
 						<Button.Slate onClick={() => void copyLink()}>
-							{copy === "copied" ? "Copied" : "Copy link"}
+							{copy === "copied" ? m.invite_copied() : m.invite_copy()}
 						</Button.Slate>
 					</div>
 					{copy === "failed" && (
 						<p className="invite-hint" role="status">
-							We could not copy it. Select the link and copy it by hand.
+							{m.invite_copy_failed()}
 						</p>
 					)}
 				</>
 			)}
 			<Button.Slate disabled={!canCancel} onClick={() => onCancel(invite.inviteId)}>
-				Cancel invite
+				{m.invite_cancel()}
 			</Button.Slate>
 		</section>
 	)

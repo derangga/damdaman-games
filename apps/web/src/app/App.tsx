@@ -9,7 +9,7 @@ import { Landing } from "./Landing"
 import { Lobby } from "./Lobby"
 import { MatchScreen } from "./MatchScreen"
 import { useInviteNotifications } from "../pwa/notify"
-import { noticeMessage, setupLabel } from "./lobby-messages"
+import { inviteAnnouncement, noticeMessage } from "./lobby-messages"
 import { landingRedirect } from "./redirect"
 import { lastRoomAtom, useOpenMatch } from "./room"
 import { routeAtom, screens, useNavigate, useRouteSync } from "./router"
@@ -76,9 +76,7 @@ const LobbyWatcher = () => {
 			{/* A new card is added as a new line, so only new invites are read out. Muted players get this cue too. */}
 			<div className="sr-only" role="status" aria-atomic="false">
 				{invitesIn.map((invite) => (
-					<p key={invite.inviteId}>
-						{invite.from.name} invites you, {setupLabel(invite.setup)}
-					</p>
+					<p key={invite.inviteId}>{inviteAnnouncement(invite)}</p>
 				))}
 			</div>
 			{notice && <Alert message={noticeMessage(notice)} onDismiss={dismissNotice} />}

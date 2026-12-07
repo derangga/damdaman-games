@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react"
+import { m } from "../paraglide/messages.js"
 import { Button } from "../ui/Button"
 import "./lobby.css"
 
@@ -11,7 +12,7 @@ export const Alert = ({ message, onDismiss }: { message: string; onDismiss: () =
 	return (
 		<div ref={alert} tabIndex={-1} role="alert" className="lobby-alert">
 			<p>{message}</p>
-			<Button.Slate onClick={onDismiss}>Dismiss</Button.Slate>
+			<Button.Slate onClick={onDismiss}>{m.common_dismiss()}</Button.Slate>
 		</div>
 	)
 }

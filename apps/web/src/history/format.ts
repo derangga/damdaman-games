@@ -1,67 +1,74 @@
-import type { HistoryEntry, HistoryFilter, MatchSetup } from "@damdaman/protocol"
+import type { HistoryEntry, HistoryFilter } from "@damdaman/protocol"
+import { rulesLabel as presetRulesLabel } from "../app/lobby-messages"
+import { m } from "../paraglide/messages.js"
+import { getLocale } from "../paraglide/runtime.js"
+import type { Locale } from "../paraglide/runtime.js"
 
-const PRESET_NAMES: Record<MatchSetup["preset"], string> = {
-	klasik: "Klasik",
-	"wajib-makan": "Wajib makan",
-	"raja-terbang": "Raja terbang",
-	custom: "Custom",
-}
+/** The tags `Intl` formats with. English keeps the 24-hour clock and "3 Dec" of en-GB. */
+const FORMAT_TAGS = { en: "en-GB", id: "id-ID" } as const satisfies Record<Locale, string>
 
-export const OUTCOME_LABELS: Record<HistoryEntry["outcome"], string> = {
-	win: "Win",
-	loss: "Loss",
-	draw: "Draw",
-	aborted: "Aborted",
+export const OUTCOME_LABELS: Record<HistoryEntry["outcome"], () => string> = {
+	win: m.outcome_win,
+	loss: m.outcome_loss,
+	draw: m.outcome_draw,
+	aborted: m.outcome_aborted,
 }
 
 /** The opponent's name, or "Deleted player" when the account is gone. */
 export const opponentName = (entry: HistoryEntry): string =>
-	entry.opponent?.name ?? "Deleted player"
+	entry.opponent?.name ?? m.history_deleted_player()
 
 /** "vs Sekar W.", or "vs Deleted player" when the opponent's account is gone. */
-export const opponentLabel = (entry: HistoryEntry): string => `vs ${opponentName(entry)}`
+export const opponentLabel = (entry: HistoryEntry): string =>
+	m.history_vs({ name: opponentName(entry) })
 
-/** "Today, 14:20", "Yesterday", or "3 Dec", in the player's time zone. `now` is passed in so a test can fix it. */
+/** "Today, 14:20", "Yesterday", or "3 Dec", in the player's time zone and language. `now` is passed in so a test can fix it. */
 export const whenLabel = (endedAt: number, now: number): string => {
+	const tag = FORMAT_TAGS[getLocale()]
 	const ended = new Date(endedAt)
 	const startOfToday = new Date(now)
 	startOfToday.setHours(0, 0, 0, 0)
 	if (endedAt >= startOfToday.getTime()) {
-		return `Today, ${ended.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`
+		const time = new Intl.DateTimeFormat(tag, {
+			hour: "2-digit",
+			minute: "2-digit",
+			hourCycle: "h23",
+		}).format(ended)
+		return m.history_today({ time })
 	}
 	const startOfYesterday = new Date(startOfToday)
 	startOfYesterday.setDate(startOfYesterday.getDate() - 1)
 	if (endedAt >= startOfYesterday.getTime()) {
-		return "Yesterday"
+		return m.history_yesterday()
 	}
-	return ended.toLocaleDateString("en-GB", { day: "numeric", month: "short" })
+	return new Intl.DateTimeFormat(tag, { day: "numeric", month: "short" }).format(ended)
 }
 
-/** "Klasik · 16 stones". */
+/** "Klasik, 16 stones". */
 export const rulesLabel = (entry: HistoryEntry): string =>
-	`${PRESET_NAMES[entry.preset]} · ${entry.mode} stones`
+	presetRulesLabel(entry.preset, entry.mode)
 
-/** "Klasik · 16 stones · Today, 14:20". */
+/** "Klasik, 16 stones. Today, 14:20". */
 export const detailLabel = (entry: HistoryEntry, now: number): string =>
-	`${rulesLabel(entry)} · ${whenLabel(entry.endedAt, now)}`
+	`${rulesLabel(entry)}. ${whenLabel(entry.endedAt, now)}`
 
-/** The filter pills, in order. A null `filter` is all matches. */
+/** The filter pills, in order. A null `filter` is all matches. `label` is a message: call it. */
 export const FILTERS: ReadonlyArray<{
 	readonly filter: HistoryFilter | null
-	readonly label: string
+	readonly label: () => string
 }> = [
-	{ filter: null, label: "All" },
-	{ filter: "win", label: "Wins" },
-	{ filter: "loss", label: "Losses" },
-	{ filter: "draw", label: "Draws" },
+	{ filter: null, label: m.history_filter_all },
+	{ filter: "win", label: m.history_wins },
+	{ filter: "loss", label: m.history_losses },
+	{ filter: "draw", label: m.history_draws },
 ]
 
-const EMPTY_TITLES: Record<HistoryFilter, string> = {
-	win: "No wins yet.",
-	loss: "No losses yet.",
-	draw: "No draws yet.",
+const EMPTY_TITLES: Record<HistoryFilter, () => string> = {
+	win: m.history_empty_win,
+	loss: m.history_empty_loss,
+	draw: m.history_empty_draw,
 }
 
 /** What an empty first page says: "No matches yet" for all, "No wins yet." under a filter. */
 export const emptyTitle = (filter: HistoryFilter | null): string =>
-	filter === null ? "No matches yet" : EMPTY_TITLES[filter]
+	filter === null ? m.history_empty_all() : EMPTY_TITLES[filter]()

@@ -33,6 +33,7 @@ import {
 import type { MatchActions, Over } from "../match/store"
 import type { Connection, MatchResult } from "../match/types"
 import { roomSource } from "../net/room-socket"
+import { m } from "../paraglide/messages.js"
 import { useTabClaim } from "../pwa/use-tab-claim"
 import { useWakeLock } from "../pwa/wake-lock"
 import { Button } from "../ui/Button"
@@ -67,36 +68,39 @@ const connectionText = (connection: Connection) => {
 		return null
 	}
 	if (connection.kind === "reconnecting") {
-		return "Connection lost. Reconnecting…"
+		return m.match_conn_reconnecting()
 	}
 	switch (connection.why) {
 		case "replaced":
-			return "This match is open in another tab. Close the other tab, then reload this one."
+			return m.match_conn_replaced()
 		case "no_seat":
-			return "You have no seat in this match."
+			return m.match_conn_no_seat()
 		case "rate_limited":
-			return "You opened too many connections. Wait a minute, then reload this page."
+			return m.match_conn_rate_limited()
 		case "lost":
-			return "Could not reconnect. Reload the page to try again."
+			return m.match_conn_lost()
 	}
 }
 
 /** The word on a player's card once the game is decided, or while it waits to start. */
 const seatLabel = (result: MatchResult | Over | null, seat: Seat) => {
 	if (result === null) {
-		return "Waiting"
+		return m.match_seat_waiting()
 	}
 	if (result.kind === "win") {
-		return result.winner === seat ? "Winner" : null
+		return result.winner === seat ? m.match_seat_winner() : null
 	}
-	return result.kind === "draw" ? "Draw" : null
+	return result.kind === "draw" ? m.outcome_draw() : null
 }
 
-const Skeleton = ({ notice }: { notice: string | null }) => (
-	<div className="match" aria-busy="true" aria-label="Loading the match">
+/** Leaves the match: a link back to the lobby. The arrow is a mark, not a word. */
+const LeaveLink = () => <Link to="lobby">‹ {m.match_leave_link()}</Link>
+
+export const Skeleton = ({ notice }: { notice: string | null }) => (
+	<div className="match" aria-busy="true" aria-label={m.match_loading()}>
 		{notice && (
 			<p role="status" style={{ gridArea: "head" }}>
-				{notice} <Link to="lobby">‹ Leave</Link>
+				{notice} <LeaveLink />
 			</p>
 		)}
 		<div className="card-slot" data-slot="top">
@@ -133,13 +137,22 @@ export const MatchScreen = () => {
 	)
 	return room === "bad" ? (
 		<main>
-			<p role="alert">That is not a match link.</p>
-			<Link to="lobby">‹ Leave</Link>
+			<p role="alert">{m.match_bad_link()}</p>
+			<LeaveLink />
 		</main>
 	) : (
 		<Match room={room} onMoved={onMoved} />
 	)
 }
+
+/** Shown when another tab of this browser plays the room. */
+export const OtherTab = ({ onTakeOver }: { onTakeOver: () => void }) => (
+	<main className="other-tab">
+		<p role="status">{m.match_other_tab()}</p>
+		<Button.Slate onClick={onTakeOver}>{m.match_play_here()}</Button.Slate>
+		<LeaveLink />
+	</main>
+)
 
 const Match = ({ room, onMoved }: { room: RoomId | null; onMoved: (roomId: RoomId) => void }) => {
 	const registry = useContext(RegistryContext)
@@ -238,13 +251,7 @@ const Match = ({ room, onMoved }: { room: RoomId | null; onMoved: (roomId: RoomI
 	)
 
 	if (claim === "other") {
-		return (
-			<main className="other-tab">
-				<p role="status">This match is open in another tab.</p>
-				<Button.Slate onClick={takeOver}>Play here instead</Button.Slate>
-				<Link to="lobby">‹ Leave</Link>
-			</main>
-		)
+		return <OtherTab onTakeOver={takeOver} />
 	}
 	const notice = connectionText(connection)
 	if (!view || !settled || !actions) {
@@ -316,7 +323,7 @@ const Match = ({ room, onMoved }: { room: RoomId | null; onMoved: (roomId: RoomI
 				)}
 				{offered && !ended && (
 					<p className="draw-note" role="status">
-						Draw offered. Waiting for {opponent}.
+						{m.match_draw_waiting({ opponent })}
 					</p>
 				)}
 				{ended ? (

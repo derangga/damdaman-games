@@ -10,6 +10,7 @@ import { useHistory } from "../history/use-history"
 import { openInvite } from "../lobby/api"
 import { takePendingInvite } from "../lobby/link"
 import { useLobby } from "../lobby/store"
+import { m } from "../paraglide/messages.js"
 import { useAskNotifications } from "../pwa/notify"
 import { Button } from "../ui/Button"
 import { acceptingAtom } from "./accepting"
@@ -26,14 +27,14 @@ import "./lobby.css"
 
 /** The queue's waiting state. It lives in the lobby, where Setup sends the player after "Find a match". */
 const Waiting = ({ canLeave, onLeave }: { canLeave: boolean; onLeave: () => void }) => (
-	<section className="lobby-waiting" role="status" aria-label="Waiting for a match">
+	<section className="lobby-waiting" role="status" aria-label={m.lobby_waiting_label()}>
 		<div className="lobby-spinner" aria-hidden="true" />
 		<div>
-			<div className="invite-title">Looking for a player</div>
-			<div className="invite-sub">We match you with someone who picked the same rules.</div>
+			<div className="invite-title">{m.lobby_waiting_title()}</div>
+			<div className="invite-sub">{m.lobby_waiting_sub()}</div>
 		</div>
 		<Button.Slate disabled={!canLeave} onClick={onLeave}>
-			Leave the queue
+			{m.lobby_leave_queue()}
 		</Button.Slate>
 	</section>
 )
@@ -67,7 +68,7 @@ const RecentMatches = () => {
 	}
 	return (
 		<section className="lobby-recent" aria-labelledby="lobby-recent-title">
-			<h2 id="lobby-recent-title">Recent matches</h2>
+			<h2 id="lobby-recent-title">{m.lobby_recent_title()}</h2>
 			<ul>
 				{recent.map((entry) => (
 					<li key={entry.roomId}>
@@ -121,11 +122,11 @@ const Action = ({
 		return (
 			<div className="lobby-play">
 				{room === null ? (
-					<p className="lobby-connection">You are in a match. Open its link to return to it.</p>
+					<p className="lobby-connection">{m.lobby_in_match()}</p>
 				) : (
 					<SunButton onClick={() => onReturn(room)}>
-						<span className="lobby-play-title">Return to the match</span>
-						<span className="lobby-play-sub">Your match is still going</span>
+						<span className="lobby-play-title">{m.lobby_return()}</span>
+						<span className="lobby-play-sub">{m.lobby_return_sub()}</span>
 					</SunButton>
 				)}
 			</div>
@@ -136,9 +137,9 @@ const Action = ({
 			<SunButton disabled={!allowed.queue && !allowed.invite} onClick={onPlay}>
 				<span className="lobby-play-title">
 					<PlayIcon />
-					Play
+					{m.nav_play()}
 				</span>
-				<span className="lobby-play-sub">Pick rules, then find a match</span>
+				<span className="lobby-play-sub">{m.lobby_play_sub()}</span>
 			</SunButton>
 		</div>
 	)
@@ -177,8 +178,8 @@ export const Lobby = () => {
 			<header className="lobby-header">
 				{me && <Avatar name={me.name} />}
 				<div>
-					<div className="lobby-welcome">Welcome back</div>
-					<h1 className="lobby-name">{me?.name ?? "Player"}</h1>
+					<div className="lobby-welcome">{m.lobby_welcome()}</div>
+					<h1 className="lobby-name">{me?.name ?? m.lobby_player()}</h1>
 				</div>
 			</header>
 
@@ -190,7 +191,7 @@ export const Lobby = () => {
 			)}
 
 			{state.invitesIn.length > 0 && (
-				<ul className="lobby-list" aria-label="Invites for you">
+				<ul className="lobby-list" aria-label={m.lobby_invites_for_you()}>
 					{state.invitesIn.map((invite) => (
 						<li key={invite.inviteId} className="lobby-arrive">
 							<InviteCard

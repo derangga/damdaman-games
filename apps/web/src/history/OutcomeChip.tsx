@@ -39,6 +39,6 @@ export const OutcomeIcon = ({ outcome }: { outcome: HistoryEntry["outcome"] }) =
 export const OutcomeChip = ({ outcome }: { outcome: HistoryEntry["outcome"] }) => (
 	<span className="history-outcome" data-outcome={outcome}>
 		<OutcomeIcon outcome={outcome} />
-		{OUTCOME_LABELS[outcome]}
+		{OUTCOME_LABELS[outcome]()}
 	</span>
 )

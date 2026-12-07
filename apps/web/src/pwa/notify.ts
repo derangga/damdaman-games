@@ -2,6 +2,7 @@ import type { InviteId, InviteIn } from "@damdaman/protocol"
 import { useAtomValue } from "@effect/atom-react"
 import { useEffect } from "react"
 import { setupLabel } from "../app/lobby-messages"
+import { m } from "../paraglide/messages.js"
 import { settingsAtom } from "../settings/settings"
 
 /** The invites not seen before, and remembers all of them, so one invite is never announced twice. Seen while the tab shows counts as seen. */
@@ -27,6 +28,12 @@ export const shouldNotify = (
 export const notificationPermission = (): NotificationPermission | null =>
 	"Notification" in globalThis ? Notification.permission : null
 
+/** The words of an invite's notification, in the page's language. */
+export const inviteNotice = (invite: InviteIn) => ({
+	title: m.invite_invites_you({ name: invite.from.name }),
+	body: setupLabel(invite.setup),
+})
+
 /** Kept for the page's life, not the component's: a remount while the tab is hidden must not notify again. */
 const seen = new Set<InviteId>()
 
@@ -36,9 +43,9 @@ const seen = new Set<InviteId>()
  */
 const show = async (invite: InviteIn) => {
 	try {
-		const title = `${invite.from.name} invites you`
+		const { title, body } = inviteNotice(invite)
 		// The same tag replaces a notification instead of stacking one.
-		const options = { body: setupLabel(invite.setup), tag: invite.inviteId }
+		const options = { body, tag: invite.inviteId }
 		const registration =
 			"serviceWorker" in navigator ? await navigator.serviceWorker.getRegistration() : undefined
 		if (registration?.active) {

@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { m } from "../paraglide/messages.js"
 
 /** The other seat offered a draw. Both buttons stop once one is pressed: the Room answers with the next view. */
 export const DrawPrompt = ({
@@ -15,13 +16,13 @@ export const DrawPrompt = ({
 	}
 	return (
 		<div className="draw-prompt" role="alert">
-			<p>{name} offers a draw.</p>
+			<p>{m.match_draw_offer_from({ name })}</p>
 			<div className="draw-prompt-buttons">
 				<button type="button" className="ghost-btn" disabled={sent} onClick={() => answer(true)}>
-					Accept
+					{m.common_accept()}
 				</button>
 				<button type="button" className="ghost-btn" disabled={sent} onClick={() => answer(false)}>
-					Decline
+					{m.common_decline()}
 				</button>
 			</div>
 		</div>

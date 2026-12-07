@@ -1,28 +1,30 @@
+import { m } from "../paraglide/messages.js"
 import { Button } from "../ui/Button"
 import type { Over } from "./store"
 import type { MatchResult, MatchView } from "./types"
 
+/** Why a player lost, as a sentence about the loser: `reasons.resign({ name })` is "Sekar resigned." */
 export const reasons = {
-	no_stones: "has no stones left",
-	no_moves: "cannot move",
-	timeout: "ran out of time",
-	disconnect: "did not come back",
-	resign: "resigned",
+	no_stones: m.result_reason_no_stones,
+	no_moves: m.result_reason_no_moves,
+	timeout: m.result_reason_timeout,
+	disconnect: m.result_reason_disconnect,
+	resign: m.result_reason_resign,
 } as const
 
 export const drawReasons = {
-	quiet_moves: "No capture for too long.",
-	repetition: "The same position came up three times.",
-	agreed: "Both players agreed to a draw.",
+	quiet_moves: m.result_draw_quiet_moves,
+	repetition: m.result_draw_repetition,
+	agreed: m.result_draw_agreed,
 } as const
 
 const Message = ({ result, view }: { result: MatchResult | Over; view: MatchView }) => {
 	if (result.kind === "win") {
 		return (
 			<>
-				<h2>{view.seats[result.winner].name} wins</h2>
+				<h2>{m.result_wins({ name: view.seats[result.winner].name })}</h2>
 				<p>
-					{view.seats[result.winner === "A" ? "B" : "A"].name} {reasons[result.reason]}.
+					{reasons[result.reason]({ name: view.seats[result.winner === "A" ? "B" : "A"].name })}
 				</p>
 			</>
 		)
@@ -30,18 +32,18 @@ const Message = ({ result, view }: { result: MatchResult | Over; view: MatchView
 	if (result.kind === "draw") {
 		return (
 			<>
-				<h2>Draw</h2>
-				<p>{drawReasons[result.reason]}</p>
+				<h2>{m.outcome_draw()}</h2>
+				<p>{drawReasons[result.reason]()}</p>
 			</>
 		)
 	}
 	return result.kind === "aborted" ? (
 		<>
-			<h2>Match cancelled</h2>
-			<p>A player never joined.</p>
+			<h2>{m.result_cancelled()}</h2>
+			<p>{m.result_never_joined()}</p>
 		</>
 	) : (
-		<h2>The match is over</h2>
+		<h2>{m.result_over()}</h2>
 	)
 }
 
@@ -57,6 +59,6 @@ export const GameEndBanner = ({
 }) => (
 	<div className="banner" role="status">
 		<Message result={outcome} view={view} />
-		<Button.Play label="Play again" onClick={onAgain} />
+		<Button.Play label={m.result_play_again()} onClick={onAgain} />
 	</div>
 )
