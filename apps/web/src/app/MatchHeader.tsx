@@ -1,3 +1,4 @@
+import { CLOCK } from "@damdaman/protocol"
 import { SoundToggle } from "../match/SoundToggle"
 import { m } from "../paraglide/messages.js"
 import type { ReactNode } from "react"
@@ -45,7 +46,15 @@ export const MatchHeader = ({
 		</button>
 		<div className="match-title">
 			<h1>{title}</h1>
-			<p>{sub ?? (online ? m.match_sub_online() : m.match_sub_local())}</p>
+			<p>
+				{sub ??
+					(online
+						? m.match_sub_online({
+								minutes: CLOCK.bankSeconds / 60,
+								increment: CLOCK.incrementSeconds,
+							})
+						: m.match_sub_local())}
+			</p>
 			{children}
 		</div>
 		<span className="match-sound">

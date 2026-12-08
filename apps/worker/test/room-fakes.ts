@@ -156,7 +156,12 @@ export const roomHarness = (
 		/** After those, this many `User.release` calls die with a defect. */
 		dieReleases?: number
 		duringProfileLoad?: () => Promise<unknown>
-		turnSeconds?: number
+		/** The bank. 30 s by default, the old turn length, so a test that does not move times out as it always did. */
+		bankSeconds?: number
+		/** 0 by default, so a move leaves the mover exactly what it had. */
+		incrementSeconds?: number
+		afkCheckSeconds?: number
+		afkAnswerSeconds?: number
 		reconnectSeconds?: number
 	} = {},
 ) => {
@@ -193,7 +198,10 @@ export const roomHarness = (
 				Effect.provide(
 					layerRoom({
 						roomId,
-						turnSeconds: options.turnSeconds ?? 30,
+						bankSeconds: options.bankSeconds ?? 30,
+						incrementSeconds: options.incrementSeconds ?? 0,
+						afkCheckSeconds: options.afkCheckSeconds ?? 60,
+						afkAnswerSeconds: options.afkAnswerSeconds ?? 15,
 						reconnectSeconds: options.reconnectSeconds ?? 60,
 					}).pipe(Layer.provide(services)),
 				),

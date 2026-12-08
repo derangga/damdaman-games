@@ -66,13 +66,29 @@ export type RoomState = {
 	readonly seatsSeen: ReadonlyArray<Seat>
 	/** Kings made and DAM calls so far, from `tallies`. */
 	readonly stats: MatchStats
+	/**
+	 * Each seat's bank from `clock`, saved when its last turn ended. `None` is a full bank: the seat has not moved, or the
+	 * Room began before the bank clock. The seat to move runs on `turnDeadline` instead.
+	 */
+	readonly banks: Readonly<Record<Seat, Option.Option<number>>>
 }
 
 /**
  * One row of `deadlines`. A reconnect deadline belongs to a seat. `release` is the mark "the users are not released
  * yet": its row exists from `close` until both `User.release` calls have answered, and its time is the next try.
+ * `afk_ask` is when the seat to move is asked whether it is still there, and `afk_answer` is when an unanswered ask
+ * ends the match. A playing match has one or the other, never both.
  */
-const SEATLESS = ["start", "turn", "rematch", "outbox", "release", "cleanup"] as const
+const SEATLESS = [
+	"start",
+	"turn",
+	"afk_ask",
+	"afk_answer",
+	"rematch",
+	"outbox",
+	"release",
+	"cleanup",
+] as const
 export type Deadline =
 	| { readonly kind: (typeof SEATLESS)[number]; readonly at: number }
 	| { readonly kind: "reconnect"; readonly seat: Seat; readonly at: number }
@@ -112,12 +128,16 @@ export class RoomStorage extends Context.Service<
 		readonly init: (room: NewRoom) => Effect.Effect<void, StorageFailed>
 		/**
 		 * Records that the seat connected. When both seats have, a waiting match starts: status `playing`,
-		 * `turn_deadline` and the turn deadline row saved, and the start deadline dropped, all in one transaction.
+		 * `turn_deadline`, the turn and `afk_ask` deadline rows saved, and the start deadline dropped, all in one transaction.
 		 */
-		readonly markSeen: (seat: Seat, turnDeadline: number) => Effect.Effect<void, StorageFailed>
+		readonly markSeen: (
+			seat: Seat,
+			start: { readonly turnDeadline: number; readonly afkAt: number },
+		) => Effect.Effect<void, StorageFailed>
 		/**
-		 * One transaction: the new `game`, `seq`, `turn_deadline` and the turn deadline row, and a `moves` row (kind
-		 * turn), and a king counted in `tallies` when the turn promoted. It drops a pending draw offer unless `seat` made it.
+		 * One transaction: the new `game`, `seq`, `turn_deadline` and the turn deadline row, the mover's `bank` in `clock`,
+		 * a fresh `afk_ask` at `afkAt` with no `afk_answer`, a `moves` row (kind turn), and a king counted in `tallies` when
+		 * the turn promoted. It drops a pending draw offer unless `seat` made it.
 		 */
 		readonly commitTurn: (turn: {
 			readonly seq: number
@@ -128,20 +148,27 @@ export class RoomStorage extends Context.Service<
 			/** The turn made a king: `tallies` counts it for `seat`. */
 			readonly promoted: boolean
 			readonly turnDeadline: number
+			/** The mover's ms left, the increment included. */
+			readonly bank: number
+			readonly afkAt: number
 			readonly at: number
 		}) => Effect.Effect<void, StorageFailed>
-		/** One transaction: the new `game`, `seq` (the turn deadline stays), a `moves` row (kind dam), and a DAM call counted in `tallies`. */
+		/**
+		 * One transaction: the new `game`, `seq` (the turn deadline stays), a fresh `afk_ask` at `afkAt` with no
+		 * `afk_answer`, a `moves` row (kind dam), and a DAM call counted in `tallies`.
+		 */
 		readonly commitDam: (claim: {
 			readonly seq: number
 			readonly seat: Seat
 			readonly game: GameState
 			readonly points: ReadonlyArray<PointId>
+			readonly afkAt: number
 			readonly at: number
 		}) => Effect.Effect<void, StorageFailed>
 		readonly setDrawOffer: (seq: number, by: Seat) => Effect.Effect<void, StorageFailed>
 		readonly clearDrawOffer: (seq: number) => Effect.Effect<void, StorageFailed>
 		/**
-		 * One transaction: status `ended`, `seq`, no turn deadline or draw offer, no start, turn or reconnect deadline
+		 * One transaction: status `ended`, `seq`, no turn deadline or draw offer, no start, turn, afk or reconnect deadline
 		 * rows, the summary in the `outbox`, and the `outbox` deadline (at `outboxAt`) and `rematch` deadline (at
 		 * `rematchAt`) saved.
 		 */
@@ -192,6 +219,13 @@ export class RoomStorage extends Context.Service<
 		 * the seat had no reconnect deadline, and then nothing changes.
 		 */
 		readonly clearReconnect: (seat: Seat) => Effect.Effect<Option.Option<number>, StorageFailed>
+		/** One transaction: `afk_ask` removed, `afk_answer` saved at `answerAt`, and `seq` + 1. Answers the new `seq`. */
+		readonly askAfk: (answerAt: number) => Effect.Effect<number, StorageFailed>
+		/**
+		 * One transaction: `afk_answer` removed, `afk_ask` saved at `askAt`, and `seq` + 1. Answers the new `seq`, or `None`
+		 * when no ask was waiting, and then nothing changes.
+		 */
+		readonly answerAfk: (askAt: number) => Effect.Effect<Option.Option<number>, StorageFailed>
 	}
 >()("RoomStorage") {}
 
@@ -239,6 +273,11 @@ const TABLES = [
 		kings INTEGER NOT NULL DEFAULT 0,
 		dams INTEGER NOT NULL DEFAULT 0
 	)`,
+	// A table of its own, like `tallies`: a Room from before the bank clock gets it empty, which is a full bank for both.
+	`CREATE TABLE IF NOT EXISTS clock (
+		seat TEXT PRIMARY KEY,
+		bank_ms INTEGER NOT NULL
+	)`,
 	`CREATE TABLE IF NOT EXISTS deadlines (
 		kind TEXT NOT NULL,
 		seat TEXT NOT NULL DEFAULT '',
@@ -256,6 +295,9 @@ const TABLES = [
 const TallyRow = Schema.Struct({ seat: Seat, kings: Schema.Int, dams: Schema.Int })
 
 const NO_STATS: MatchStats = { kings: { A: 0, B: 0 }, dams: { A: 0, B: 0 } }
+
+/** One row of `clock`. */
+const BankRow = Schema.Struct({ seat: Seat, bank_ms: Schema.Int })
 
 const attempt = <A>(use: () => A) =>
 	Effect.try({
@@ -276,6 +318,11 @@ export const layerSql = (sql: SqlRunner) => {
 			ON CONFLICT (seat) DO UPDATE SET ${column} = ${column} + 1`,
 			[seat],
 		)
+	/** The seat to move starts a fresh wait for the still-there ask. Call it inside a transaction. */
+	const restartAfk = (askAt: number) => {
+		sql.exec("DELETE FROM deadlines WHERE kind = 'afk_answer'")
+		sql.exec("INSERT OR REPLACE INTO deadlines (kind, seat, at) VALUES ('afk_ask', '', ?)", [askAt])
+	}
 	return Layer.succeed(RoomStorage, {
 		migrate: attempt(() =>
 			sql.transaction(() => {
@@ -294,18 +341,20 @@ export const layerSql = (sql: SqlRunner) => {
 				FROM meta m JOIN state s ON s.id = 1`,
 			),
 			tallies: sql.exec("SELECT seat, kings, dams FROM tallies"),
+			clock: sql.exec("SELECT seat, bank_ms FROM clock"),
 		})).pipe(
-			Effect.flatMap(({ rows, tallies }) =>
+			Effect.flatMap(({ rows, tallies, clock }) =>
 				// Our own rows: one that does not decode is a bug, so die.
 				rows.length === 0
 					? Effect.succeedNone
 					: Effect.all([
 							Schema.decodeUnknownEffect(RoomRow)(rows[0]),
 							Schema.decodeUnknownEffect(Schema.Array(TallyRow))(tallies),
+							Schema.decodeUnknownEffect(Schema.Array(BankRow))(clock),
 						]).pipe(Effect.orDie, Effect.asSome),
 			),
 			Effect.map(
-				Option.map(([row, tallies]) => ({
+				Option.map(([row, tallies, clock]) => ({
 					meta: {
 						roomId: row.room_id,
 						setup: row.setup,
@@ -328,6 +377,10 @@ export const layerSql = (sql: SqlRunner) => {
 							}),
 							NO_STATS,
 						),
+						banks: {
+							A: Option.fromUndefinedOr(clock.find((bank) => bank.seat === "A")?.bank_ms),
+							B: Option.fromUndefinedOr(clock.find((bank) => bank.seat === "B")?.bank_ms),
+						},
 					},
 				})),
 			),
@@ -355,7 +408,7 @@ export const layerSql = (sql: SqlRunner) => {
 					])
 				}),
 			),
-		markSeen: (seat, turnDeadline) =>
+		markSeen: (seat, { turnDeadline, afkAt }) =>
 			attempt(() =>
 				sql.transaction(() => {
 					const [row] = sql.exec(
@@ -379,10 +432,11 @@ export const layerSql = (sql: SqlRunner) => {
 						sql.exec("INSERT OR REPLACE INTO deadlines (kind, seat, at) VALUES ('turn', '', ?)", [
 							turnDeadline,
 						])
+						restartAfk(afkAt)
 					}
 				}),
 			),
-		commitTurn: ({ seq, seat, game, path, captured, promoted, turnDeadline, at }) =>
+		commitTurn: ({ seq, seat, game, path, captured, promoted, turnDeadline, bank, afkAt, at }) =>
 			attempt(() =>
 				sql.transaction(() => {
 					sql.exec(
@@ -393,6 +447,8 @@ export const layerSql = (sql: SqlRunner) => {
 					sql.exec("INSERT OR REPLACE INTO deadlines (kind, seat, at) VALUES ('turn', '', ?)", [
 						turnDeadline,
 					])
+					sql.exec("INSERT OR REPLACE INTO clock (seat, bank_ms) VALUES (?, ?)", [seat, bank])
+					restartAfk(afkAt)
 					sql.exec(
 						"INSERT INTO moves (seq, seat, kind, points, captured, at) VALUES (?, ?, 'turn', ?, ?, ?)",
 						[seq, seat, JSON.stringify(path), JSON.stringify(captured), at],
@@ -402,13 +458,14 @@ export const layerSql = (sql: SqlRunner) => {
 					}
 				}),
 			),
-		commitDam: ({ seq, seat, game, points, at }) =>
+		commitDam: ({ seq, seat, game, points, afkAt, at }) =>
 			attempt(() =>
 				sql.transaction(() => {
 					sql.exec("UPDATE state SET seq = ?, game = ? WHERE id = 1", [
 						seq,
 						Schema.encodeSync(GameJson)(game),
 					])
+					restartAfk(afkAt)
 					sql.exec(
 						"INSERT INTO moves (seq, seat, kind, points, captured, at) VALUES (?, ?, 'dam', ?, ?, ?)",
 						[seq, seat, JSON.stringify(points), JSON.stringify(points), at],
@@ -432,7 +489,9 @@ export const layerSql = (sql: SqlRunner) => {
 						"UPDATE state SET seq = ?, turn_deadline = NULL, draw_offer = NULL WHERE id = 1",
 						[seq],
 					)
-					sql.exec("DELETE FROM deadlines WHERE kind IN ('start', 'turn', 'reconnect')")
+					sql.exec(
+						"DELETE FROM deadlines WHERE kind IN ('start', 'turn', 'afk_ask', 'afk_answer', 'reconnect')",
+					)
 					sql.exec("INSERT INTO outbox (room_id, summary) VALUES (?, ?)", [
 						summary.roomId,
 						Schema.encodeSync(SummaryJson)(summary),
@@ -571,6 +630,27 @@ export const layerSql = (sql: SqlRunner) => {
 						return Option.none<number>()
 					}
 					sql.exec("DELETE FROM deadlines WHERE kind = 'reconnect' AND seat = ?", [seat])
+					return Option.some(bumpSeq())
+				}),
+			),
+		askAfk: (answerAt) =>
+			attempt(() =>
+				sql.transaction(() => {
+					sql.exec("DELETE FROM deadlines WHERE kind = 'afk_ask'")
+					sql.exec(
+						"INSERT OR REPLACE INTO deadlines (kind, seat, at) VALUES ('afk_answer', '', ?)",
+						[answerAt],
+					)
+					return bumpSeq()
+				}),
+			),
+		answerAfk: (askAt) =>
+			attempt(() =>
+				sql.transaction(() => {
+					if (sql.exec("SELECT 1 FROM deadlines WHERE kind = 'afk_answer'").length === 0) {
+						return Option.none<number>()
+					}
+					restartAfk(askAt)
 					return Option.some(bumpSeq())
 				}),
 			),

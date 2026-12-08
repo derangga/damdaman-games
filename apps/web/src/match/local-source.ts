@@ -36,6 +36,8 @@ export const localSource = (setup: MatchSetup, first: Seat, start?: GameState): 
 		game,
 		turnDeadline: Number.POSITIVE_INFINITY, // no clock in local play
 		serverNow: Date.now(),
+		banks: { A: 0, B: 0 },
+		afkDeadline: null,
 		drawOffer: null,
 		status: outcome(game).kind === "ongoing" ? "playing" : "ended",
 		stats,
@@ -55,6 +57,8 @@ export const localSource = (setup: MatchSetup, first: Seat, start?: GameState): 
 		resign: () => undefined,
 		offerDraw: () => undefined,
 		answerDraw: () => undefined,
+		// Nobody waits on one device, so the check never runs.
+		present: () => undefined,
 		submitTurn: (path: ReadonlyArray<PointId>) => {
 			if (outcome(game).kind !== "ongoing") {
 				return emit(MatchEvent.rejected({ error: new NotPlaying({ status: "ended" }) }))

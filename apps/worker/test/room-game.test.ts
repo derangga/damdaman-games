@@ -58,8 +58,8 @@ const missed = (aStones: Array<string>) => {
 }
 
 /** Both seats connected, so the match is playing at seq 0. `game` replaces the start position. */
-const playing = async (game?: GameState) => {
-	const h = roomHarness()
+const playing = async (game?: GameState, options: Parameters<typeof roomHarness>[0] = {}) => {
+	const h = roomHarness(options)
 	const room = await h.build()
 	await room.init()
 	const a = await room.connect(alice)
@@ -212,6 +212,8 @@ describe("game:turn", () => {
 			promoted: false,
 			pendingDam: null,
 			turnDeadline: t.h.clock.now + 30_000,
+			// A spent 7 of its 30 s, and the harness gives no increment.
+			bank: 23_000,
 		})
 		expect(t.since(before, "A")).toEqual([played])
 		expect(t.since(before, "B")).toEqual([played])
@@ -387,6 +389,22 @@ describe("IllegalTurn", () => {
 
 describe("game:claim_dam", () => {
 	const aStones = ["0,0", "2,0", "4,0", "2,3"]
+
+	test("earns no increment: the move after it earns the only one", async () => {
+		const t = await playing(missed(aStones), { incrementSeconds: 5 })
+		const deadline = (t.stored().state as { turn_deadline: number }).turn_deadline
+		await t.h.clock.advance(4000)
+		await t.room.send(
+			t.b,
+			client["game:claim_dam"].make({ seq: 0, points: points("0,0", "2,0", "4,0") }),
+		)
+		expect(t.h.sqlite.query("SELECT * FROM clock").all()).toEqual([])
+		await t.h.clock.advance(2000)
+		const turn = legalTurns(t.game())[0]!
+		await t.room.send(t.b, client["game:turn"].make({ seq: 1, path: turn.path }))
+		const turns = messages(t.b).filter(ServerMsg.guards["game:turn_played"])
+		expect(turns.at(-1)!.bank).toBe(deadline - t.h.clock.now + 5000)
+	})
 
 	test("removes the stones, bumps seq, keeps the deadline, and tells both seats", async () => {
 		const t = await playing(missed(aStones))

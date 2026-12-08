@@ -63,8 +63,10 @@ type MatchView = {
 	seats: { A: PlayerCard; B: PlayerCard }
 	you: Seat
 	game: GameState
-	turnDeadline: number // epoch ms, server time. 0 while no turn clock runs
+	turnDeadline: number // epoch ms, server time: when the bank of the seat to move runs out. 0 while no clock runs
 	serverNow: number // lets the client work out its clock offset
+	banks: { A: number; B: number } // ms each seat has left, as of serverNow
+	afkDeadline: number | null // epoch ms, server time: when an unanswered still-there check ends the match
 	drawOffer: Seat | null
 	status: RoomStatus
 	stats: MatchStats
@@ -97,7 +99,7 @@ type MatchSummary = {
 	endedAt: number
 }
 
-type WinReason = "no_stones" | "no_moves" | "timeout" | "disconnect" | "resign"
+type WinReason = "no_stones" | "no_moves" | "timeout" | "disconnect" | "resign" | "abandoned"
 type DrawReason = "quiet_moves" | "repetition" | "agreed"
 ```
 
@@ -226,6 +228,7 @@ These laws hold for every input. Bend 2 proves them (see [Proofs with Bend 2](te
 | Room   | `game:resign`      | `seq`                    |
 | Room   | `game:offer_draw`  | `seq`                    |
 | Room   | `game:answer_draw` | `seq`, `accept: boolean` |
+| Room   | `game:present`     |                          |
 | Room   | `room:rematch`     |                          |
 | Room   | `room:leave`       |                          |
 
@@ -271,22 +274,23 @@ The player who opens an invite link calls this route after signing in. The Worke
 
 ### Server to client
 
-| Socket | Message              | Fields                                                                      |
-| ------ | -------------------- | --------------------------------------------------------------------------- |
-| Lobby  | `lobby:status`       | `status`, `invitesIn`, `inviteOut: InviteOut \| null`                       |
-| Lobby  | `match:found`        | `roomId`, `opponent: PlayerCard`                                            |
-| Lobby  | `invite:received`    | `inviteId`, `from: PlayerCard`, `setup`, `expiresAt`                        |
-| Lobby  | `invite:closed`      | `inviteId`, `reason`                                                        |
-| Lobby  | `error`              | `tag`, `message`                                                            |
-| Room   | `room:snapshot`      | `view: MatchView`                                                           |
-| Room   | `game:turn_played`   | `seq`, `seat`, `path`, `captured`, `promoted`, `pendingDam`, `turnDeadline` |
-| Room   | `game:dam_claimed`   | `seq`, `seat`, `points`                                                     |
-| Room   | `game:draw_offered`  | `seq`, `by`                                                                 |
-| Room   | `game:presence`      | `seq` (bumped), `seat`, `connected`, `reconnectDeadline` (null when back)   |
-| Room   | `room:ended`         | `seq`, `summary: MatchSummary`                                              |
-| Room   | `room:rematch_state` | `seq` (not bumped), `ready: Seat[]`, `deadline`                             |
-| Room   | `room:moved`         | `newRoomId`                                                                 |
-| Room   | `game:rejected`      | `seq`, `error`: `IllegalTurn`, `IllegalDam`, `StaleSeq` or `NotPlaying`     |
+| Socket | Message              | Fields                                                                              |
+| ------ | -------------------- | ----------------------------------------------------------------------------------- |
+| Lobby  | `lobby:status`       | `status`, `invitesIn`, `inviteOut: InviteOut \| null`                               |
+| Lobby  | `match:found`        | `roomId`, `opponent: PlayerCard`                                                    |
+| Lobby  | `invite:received`    | `inviteId`, `from: PlayerCard`, `setup`, `expiresAt`                                |
+| Lobby  | `invite:closed`      | `inviteId`, `reason`                                                                |
+| Lobby  | `error`              | `tag`, `message`                                                                    |
+| Room   | `room:snapshot`      | `view: MatchView`                                                                   |
+| Room   | `game:turn_played`   | `seq`, `seat`, `path`, `captured`, `promoted`, `pendingDam`, `turnDeadline`, `bank` |
+| Room   | `game:dam_claimed`   | `seq`, `seat`, `points`                                                             |
+| Room   | `game:draw_offered`  | `seq`, `by`                                                                         |
+| Room   | `game:presence`      | `seq` (bumped), `seat`, `connected`, `reconnectDeadline` (null when back)           |
+| Room   | `game:afk`           | `seq` (bumped), `seat`, `deadline` (null once answered)                             |
+| Room   | `room:ended`         | `seq`, `summary: MatchSummary`                                                      |
+| Room   | `room:rematch_state` | `seq` (not bumped), `ready: Seat[]`, `deadline`                                     |
+| Room   | `room:moved`         | `newRoomId`                                                                         |
+| Room   | `game:rejected`      | `seq`, `error`: `IllegalTurn`, `IllegalDam`, `StaleSeq` or `NotPlaying`             |
 
 ### Socket close codes
 
@@ -329,18 +333,20 @@ The tables in D1 and in each Durable Object are in [the database design](databas
 
 Each object sets its one alarm to its earliest deadline.
 
-| Owner | Deadline                               | Length                                                       | When it passes                                                                                            |
-| ----- | -------------------------------------- | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
-| Room  | Start                                  | 30 s after `init`                                            | The match ends as aborted if a player never connected.                                                    |
-| Room  | Turn                                   | `TURN_SECONDS`, 30 s by default, for each turn               | The player whose turn it is loses by timeout.                                                             |
-| Room  | Reconnect, one for each seat           | `RECONNECT_SECONDS`, 60 s by default, after the close        | That player loses by disconnect.                                                                          |
-| Room  | Rematch                                | 15 s after the match ends                                    | The room closes and releases both users. With both seats ready, the move to the new room runs again.      |
-| Room  | History outbox                         | At once, then 10 s, 20 s, 40 s and so on, up to 1 h          | The Room writes the summary to D1. A failed write is tried again.                                         |
-| Room  | Release                                | 10 s after the room closes, if the calls made at once failed | The Room calls `User.release` for both players until both calls have answered.                            |
-| Room  | Cleanup                                | 3 days after the room closes                                 | The Room deletes all its storage. While D1 has no summary or a player is not released, it waits 1 h more. |
-| User  | Invite expiry, one for the open invite | 10 min unopened, then 60 s after it is opened                | The invite expires. The inviter is told, and so is the invitee if there is one.                           |
-| User  | Claim                                  | 30 s after `claimedAt`                                       | A user who is `in_match` with no opponent saved goes to `idle`.                                           |
-| User  | Accept retry                           | 10 s after the accept, and again after each failed ask       | A user who is `accepting` asks the inviter again, until the inviter answers.                              |
+| Owner | Deadline                               | Length                                                                                                                                       | When it passes                                                                                            |
+| ----- | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Room  | Start                                  | 30 s after `init`                                                                                                                            | The match ends as aborted if a player never connected.                                                    |
+| Room  | Turn                                   | The bank of the seat to move: `BANK_SECONDS`, 300 s by default, at the start, and `INCREMENT_SECONDS`, 5 s by default, added after each move | The player whose turn it is loses by timeout.                                                             |
+| Room  | Still-there ask                        | `AFK_CHECK_SECONDS`, 60 s by default, after the turn starts, a DAM claim or an answer                                                        | The player to move is asked with `game:afk`. With no open socket, it waits 60 s more.                     |
+| Room  | Still-there answer                     | `AFK_ANSWER_SECONDS`, 15 s by default, after the ask                                                                                         | The player to move loses as abandoned.                                                                    |
+| Room  | Reconnect, one for each seat           | `RECONNECT_SECONDS`, 60 s by default, after the close                                                                                        | That player loses by disconnect.                                                                          |
+| Room  | Rematch                                | 15 s after the match ends                                                                                                                    | The room closes and releases both users. With both seats ready, the move to the new room runs again.      |
+| Room  | History outbox                         | At once, then 10 s, 20 s, 40 s and so on, up to 1 h                                                                                          | The Room writes the summary to D1. A failed write is tried again.                                         |
+| Room  | Release                                | 10 s after the room closes, if the calls made at once failed                                                                                 | The Room calls `User.release` for both players until both calls have answered.                            |
+| Room  | Cleanup                                | 3 days after the room closes                                                                                                                 | The Room deletes all its storage. While D1 has no summary or a player is not released, it waits 1 h more. |
+| User  | Invite expiry, one for the open invite | 10 min unopened, then 60 s after it is opened                                                                                                | The invite expires. The inviter is told, and so is the invitee if there is one.                           |
+| User  | Claim                                  | 30 s after `claimedAt`                                                                                                                       | A user who is `in_match` with no opponent saved goes to `idle`.                                           |
+| User  | Accept retry                           | 10 s after the accept, and again after each failed ask                                                                                       | A user who is `accepting` asks the inviter again, until the inviter answers.                              |
 
 The Worker has one timer, a cron trigger and not an alarm: "Delete expired sessions" runs daily at 03:00 UTC (`0 3 * * *`). A failure is logged and the next day retries.
 
@@ -496,7 +502,7 @@ An online match that has ended shows `app/Result.tsx` in place of the board, on 
 
 Back leads to the screen the player came from. `useNavigate` saves a marker in the history entry it makes, and `cameFromApp()` reads it: when it is there Back calls `history.back()`. A page opened cold has no marker, so Back goes to the landing page, and a signed-in player is sent from there to the lobby.
 
-The page says what the code does. `app/rules-content.ts` holds its data: the stone counts come from `initialState`, the turn length from `TURN_MS`, the defaults from `customRules`, and each preset's changes from the difference between `presetRules(name, mode)` and `customRules({ mode })`. Option labels, option values and the preset lines are the messages Setup shows (`setup_opt_*`, `setup_king_*`, `setup_promotion_*`, `setup_dam_off`, `PRESET_LINES`), so the two screens cannot drift. Only the plain-words help (`rules_opt_*_help`) and the how-to steps (`rules_step_*`) are written for this page. The pictures are `MiniBoard` positions with a move path, and `apps/web/test/rules.test.ts` plays each one in the engine. Links to the page: Landing, Setup and the About block in Settings (`ABOUT_LINKS`).
+The page says what the code does. `app/rules-content.ts` holds its data: the stone counts come from `initialState`, the bank and the increment from `CLOCK`, the defaults from `customRules`, and each preset's changes from the difference between `presetRules(name, mode)` and `customRules({ mode })`. Option labels, option values and the preset lines are the messages Setup shows (`setup_opt_*`, `setup_king_*`, `setup_promotion_*`, `setup_dam_off`, `PRESET_LINES`), so the two screens cannot drift. Only the plain-words help (`rules_opt_*_help`) and the how-to steps (`rules_step_*`) are written for this page. The pictures are `MiniBoard` positions with a move path, and `apps/web/test/rules.test.ts` plays each one in the engine. Links to the page: Landing, Setup and the About block in Settings (`ABOUT_LINKS`).
 
 ### Privacy page
 

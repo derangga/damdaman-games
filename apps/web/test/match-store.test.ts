@@ -307,6 +307,7 @@ describe("presence and a Room end the engine did not decide", () => {
 			resign: () => {},
 			offerDraw: () => {},
 			answerDraw: () => {},
+			present: () => {},
 		}
 		connectMatch(registry, source)
 		return { registry, emit: (event: MatchEvent) => emit(event) }
@@ -373,6 +374,7 @@ describe("rematch", () => {
 			resign: () => {},
 			offerDraw: () => {},
 			answerDraw: () => {},
+			present: () => {},
 		})
 		return { registry, actions, calls, emit: (event: MatchEvent) => emit(event) }
 	}

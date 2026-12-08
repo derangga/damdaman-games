@@ -35,6 +35,7 @@ Read these in order the first time.
 | [Phase 0 decisions](decisions/phase-0-decisions.md)   | See what was agreed in the design phase: rules, flow, look, motion and sound                                             |
 | [Engine and proofs](decisions/engine-and-proofs.md)   | See why the engine is TypeScript with a Bend 2 model next to it, and the spike's timings                                 |
 | [Account deletion](decisions/account-deletion.md)     | See how a player deletes their account, what it removes, and what it does not reach                                      |
+| [Turn clock](decisions/turn-clock.md)                 | See why each player has a 5-minute bank with 5 seconds a move, and how the still-there check finds a player who left     |
 | [Build research](research/build-research.md)          | Read the research the plan started from: rules sources, board geometry, Cloudflare, Effect, rendering, roadmap and risks |
 | [Phase 0 design handover](handover/phase-0-design.md) | See the prompt that started the Phase 0 design session                                                                   |
 | [Phase 1 build handover](handover/phase-1-build.md)   | Start the Phase 1 build session in Claude Code                                                                           |

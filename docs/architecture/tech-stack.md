@@ -253,7 +253,7 @@ The design swaps each service for an in-memory fake in tests (see [Tests swap th
 Playwright opens two browser contexts, signs in two players with the dev sign-in, and plays matches through `alchemy dev`. These tests are the only check on the real Cloudflare bindings: socket forwarding, Durable Object storage, alarms and D1.
 
 - The tests live in `e2e/`, a workspace package of its own, as `*.e2e.ts` files. The suffix keeps `bun test` from running them. `@playwright/test` is pinned there to 1.64.1, the version of the nixpkgs `playwright-driver` that supplies the browsers.
-- `e2e/playwright.config.ts` starts `bun run dev` with `DEV_AUTH=true` and `TURN_SECONDS=10`, so the timeout test waits 10 s instead of 30 s. It fails when something already uses the dev ports, because a running stack has its own turn clock.
+- `e2e/playwright.config.ts` starts `bun run dev` with `DEV_AUTH=true` and a short clock from `e2e/env.ts` (a 30 s bank, 10 s a move, the still-there check after 12 s), so the timeout test waits 30 s instead of 5 minutes. It fails when something already uses the dev ports, because a running stack has its own clock.
 - Each player signs in with `POST /auth/dev` in a context of their own. The route is the one the dev form calls. The form itself shows only under Vite's dev mode, so the tests do not depend on it.
 - The board is a canvas with no element for a point. Every renderer backend draws a point on the pixel `layout()` gives it, so a test computes the pixel from the same function and clicks it. The engine chooses each turn, so the tests need no move script.
 

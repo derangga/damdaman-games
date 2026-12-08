@@ -45,7 +45,7 @@ export const rematchStatus = (
 	if (deadline === null) {
 		return { kind: "pending" }
 	}
-	const ring = reading(REMATCH_MS - (deadline - now), REMATCH_MS)
+	const ring = reading(deadline - now, REMATCH_MS, 5000)
 	return ready.includes(you)
 		? { kind: "waiting", ring }
 		: { kind: "open", opponentReady: ready.length > 0, ring }

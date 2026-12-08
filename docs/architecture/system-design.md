@@ -147,7 +147,7 @@ stateDiagram-v2
   [*] --> waiting: init
   waiting --> playing: both players connect
   waiting --> ended: 30 seconds pass, match aborted
-  playing --> ended: win, draw, resign, timeout or disconnect
+  playing --> ended: win, draw, resign, timeout, disconnect or abandoned
   ended --> closed: rematch window closes, or a player leaves
   ended --> closed: both press Rematch, players move to a new room
   closed --> [*]: storage deleted after 3 days
@@ -159,7 +159,7 @@ If a player never connects, the match ends as aborted after 30 seconds and nobod
 
 ```mermaid
 stateDiagram-v2
-  state "Turn starts, clock set to 30 s" as start
+  state "Turn starts, the player's bank runs" as start
   state "DAM button lit" as dam
   state "Waiting for a move" as wait
   state "Turn ends" as done
@@ -172,7 +172,9 @@ stateDiagram-v2
   done --> [*]
 ```
 
-A DAM claim does not reset the clock. The claim and the move together must fit in one 30-second turn. If the clock runs out in any state, the player whose turn it is loses.
+Each player has a bank of time for the whole match, 5 minutes by default, and it runs only on their own turn. A move adds 5 seconds to the mover's bank, so a quick move can grow it past 5 minutes. A DAM claim adds nothing and does not reset the clock: the claim and the move after it are one turn, and only the move earns the increment. If the bank runs out in any state, the player whose turn it is loses by timeout.
+
+A player who has not moved, claimed DAM or answered for 60 seconds of their turn is asked whether they are still there. They have 15 seconds to answer, and the bank keeps running. An answer, a move or a DAM claim ends the check, and the next one comes 60 seconds later. No answer loses the match, with the reason `abandoned`. The Room skips the check while the player to move has no open socket, because the reconnect deadline covers that player.
 
 ## Flows
 
@@ -653,7 +655,8 @@ Failure handling:
   -> require seq to match                       E: StaleSeq -> escape, game:rejected
   -> Engine.applyTurn(state, turn)              E: IllegalTurn -> escape, game:rejected
   -> in one storage transaction                 R: RoomStorage   E: StorageFailed -> die
-    -> save the state, seq + 1, deadline = now + 30 s
+    -> save the state, seq + 1, the mover's bank = deadline - now + increment, deadline = now + the next seat's bank
+    -> restart the still-there ask at now + 60 s
     -> add the turn to the moves table
   -> set the alarm to the earliest deadline     R: Alarm, Clock
   -> send game:turn_played to both seats        R: Sockets
@@ -691,12 +694,37 @@ Each of these checks the seat, the status `playing` and the `seq` first, like a 
 -> game:claim_dam { seq, points }               (Room)
   -> decode, find the seat, require playing, require seq
   -> Engine.claimDam(state, seat, points)       E: IllegalDam -> escape, game:rejected
-  -> in one storage transaction, save state and seq + 1   R: RoomStorage   E: StorageFailed -> die
+  -> in one storage transaction, save state and seq + 1, and restart the still-there ask   R: RoomStorage   E: StorageFailed -> die
+  -> set the alarm to the earliest deadline     R: Alarm
   -> send game:dam_claimed to both seats
   -> if the other player has no stones left, end the match
 ```
 
 `points` must name exactly as many stones as DAM removes: `damPenalty`, or fewer if the other player has fewer stones left. Every point must hold one of the other player's stones. The turn deadline does not change.
+
+### Still-there check
+
+```
+-> afk_ask deadline passes                      (Room alarm)
+  -> if the match is not playing, drop the row
+  -> if the seat to move has no open socket, move the ask 60 s later
+  -> in one storage transaction: afk_ask out, afk_answer = now + 15 s in, seq + 1   R: RoomStorage   E: StorageFailed -> die
+  -> send game:afk(seat, deadline) to both seats
+
+-> game:present {}                              (Room)
+  -> if the match is not playing, or the sender is not the seat to move, do nothing and send nothing
+  -> if no afk_answer row is waiting, do nothing and send nothing
+  -> in one storage transaction: afk_answer out, afk_ask = now + 60 s in, seq + 1   R: RoomStorage   E: StorageFailed -> die
+  -> set the alarm to the earliest deadline
+  -> send game:afk(seat, null) to both seats
+
+-> afk_answer deadline passes                   (Room alarm)
+  -> if the match is not playing, drop the row
+  -> if the seat to move has no open socket, end the check as if answered and send game:afk(seat, null): the reconnect deadline covers it
+  -> otherwise the other seat wins, reason abandoned
+```
+
+`game:present` carries no `seq`, so a tap that crosses a move is never rejected as stale. A move or a DAM claim restarts the ask in its own transaction, and the client clears the check when it applies `game:turn_played` or `game:dam_claimed`. The client shows the player to move a dialog with one button, plays the turn sound and changes the tab title. The other player sees a line that says the Room is waiting.
 
 ### Disconnect and reconnect
 
@@ -714,7 +742,7 @@ sequenceDiagram
   R-->>B: game:presence(A back)
 ```
 
-The turn clock keeps running while a player is away. The match ends at whichever deadline comes first: the turn deadline or the reconnect deadline. The reconnect length is `RECONNECT_SECONDS`, 60 by default.
+The bank keeps running while a player is away. The match ends at whichever deadline comes first: the turn deadline or the reconnect deadline. The reconnect length is `RECONNECT_SECONDS`, 60 by default. With a 5-minute bank the reconnect deadline usually comes first, unless the player away has less than 60 seconds left. The still-there check is skipped while the player to move has no open socket.
 
 ```
 -> socket closes                                (Room)
@@ -756,6 +784,8 @@ Each Durable Object has one alarm. The Room keeps a list of deadlines in storage
   -> for each deadline at or before now
     -> start deadline      -> if the match is waiting, end it as aborted
     -> turn deadline       -> if the match is playing and `turn_deadline` has passed, the other seat wins by timeout
+    -> afk_ask             -> if the match is playing, ask the seat to move (see "Still-there check")
+    -> afk_answer          -> if the match is playing, the other seat wins, reason abandoned
     -> reconnect deadline  -> if the match is playing and the seat has no open socket, the other seat wins by disconnect
     -> any of these whose saved state no longer holds -> drop the row, do nothing
     -> rematch deadline    -> if the match is ended, close the room; with both seats ready, run the move to the new room again (see "End the match and offer a rematch")
@@ -773,9 +803,9 @@ The Room also enforces the turn deadline when an action arrives late. A `game:tu
 
 Each write that changes a deadline is followed by `Alarm.set` with the earliest `at` of the rows left, or no alarm when there are none: `init` (start), the second seat's first connect (start out, turn in), a turn (turn), a socket close and a reconnect (reconnect), and `endMatch` (start, turn and reconnect out, outbox and rematch in), a failed `moveRoom` (rematch moved 10 s on), a finished rematch (rematch out, cleanup in), a failed D1 write (outbox moved to the next try), and `close` (rematch out, cleanup and release in, then release out when both calls have answered).
 
-With the default lengths a disconnect rarely ends the match: the turn deadline comes first for the player who is away, because 30 s is shorter than 60 s. Set `RECONNECT_SECONDS` below `TURN_SECONDS` to see a loss by disconnect.
+With the default lengths a disconnect usually ends the match before the bank does, because 60 s is shorter than a 5-minute bank. Set `BANK_SECONDS` below `RECONNECT_SECONDS` to see a loss by timeout while a player is away.
 
-The client draws the clock from `turnDeadline` and the gap between `serverNow` and its own clock. The client clock is only for display. The Room's alarm decides.
+The client draws both players' clocks: the player to move counts down to `turnDeadline`, and the other stands at its entry in `banks`. It counts from `serverNow` and the time since it first saw that value. The client clock is only for display. The Room's alarm decides.
 
 The full list of deadlines is in [Timers](system-reference.md#timers).
 
@@ -911,7 +941,7 @@ Tests, play a turn:
   -> send to both seats          R: Sockets.recording
 ```
 
-With these fakes, `bun test` can play a whole match without Cloudflare. To check a timeout, move `TestClock` forward 30 seconds and fire the alarm. The Playwright tests then run full matches through `alchemy dev`, to check the real bindings.
+With these fakes, `bun test` can play a whole match without Cloudflare. To check a timeout, move `TestClock` forward past the bank and fire the alarm. The Playwright tests then run full matches through `alchemy dev`, to check the real bindings.
 
 The engine needs no services at all. Its correctness comes from Bend 2 proofs, described in [Prove the rules, then play real matches](tech-stack.md#prove-the-rules-then-play-real-matches).
 
@@ -1002,3 +1032,4 @@ These choices are hard to change later. A question that starts with "Decided:" i
 8. Decided: the backend uses Effect everywhere except the rules engine, which stays plain TypeScript. [The engine choice](tech-stack.md#use-effect-for-the-backend-and-keep-the-engine-plain) explains why.
 9. Decided: `packages/engine` stays plain TypeScript, and `verification/` holds a Bend 2 model of the rules with the proofs. [The decision](../decisions/engine-and-proofs.md) has the measurements and reasons.
 10. Decided: a player deletes their own account from Settings, at once. Their `users` row cascades, and opponents keep the match as "Deleted player". [The decision](../decisions/account-deletion.md) has the options and reasons.
+11. Decided: each player has a 5-minute bank with 5 seconds added for each move (5+5), the same for every match, with no choice in Setup. A DAM claim earns no increment. A player who has not acted for 60 seconds of their turn is asked whether they are still there, and loses as `abandoned` without an answer in 15 seconds. The bank keeps running while a player is away, and the reconnect deadline or the bank ends the match, whichever comes first. Local play and games against the computer show no clock. [The decision](../decisions/turn-clock.md) has the options and reasons.

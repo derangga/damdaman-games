@@ -285,6 +285,7 @@ export const connectMatch = (
 		resign: () => source.resign(),
 		offerDraw: () => source.offerDraw(),
 		answerDraw: (accept: boolean) => source.answerDraw(accept),
+		present: () => source.present(),
 		/** Presses Rematch. */
 		rematch: () => source.rematch(),
 		/** Back to lobby. The caller leaves the screen. */

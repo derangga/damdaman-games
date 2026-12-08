@@ -11,6 +11,7 @@ export const reasons = {
 	timeout: m.result_reason_timeout,
 	disconnect: m.result_reason_disconnect,
 	resign: m.result_reason_resign,
+	abandoned: m.result_reason_abandoned,
 } as const
 
 export const drawReasons = {

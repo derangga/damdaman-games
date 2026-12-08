@@ -80,7 +80,8 @@ describe("tutorial lessons", () => {
 		expect(states[2]!.board.get(p(2, 5))).toEqual({ seat: "A", king: true })
 	})
 
-	test("lesson 4 says the turn length in seconds", () => {
-		expect(LESSONS[3]!.done()).toContain("30")
+	test("lesson 4 says the clock: the bank in minutes and the increment in seconds", () => {
+		expect(LESSONS[3]!.done()).toContain("5 minutes")
+		expect(LESSONS[3]!.done()).toContain("5 seconds")
 	})
 })

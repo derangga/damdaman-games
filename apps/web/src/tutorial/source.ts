@@ -140,5 +140,6 @@ export const tutorialSource = (lesson: Lesson): TutorialSource => {
 		resign: () => undefined,
 		offerDraw: () => undefined,
 		answerDraw: () => undefined,
+		present: () => undefined,
 	}
 }

@@ -67,7 +67,10 @@ export default Room.make(
 				Effect.provide(
 					layerRoom({
 						roomId,
-						turnSeconds: config.turnSeconds,
+						bankSeconds: config.bankSeconds,
+						incrementSeconds: config.incrementSeconds,
+						afkCheckSeconds: config.afkCheckSeconds,
+						afkAnswerSeconds: config.afkAnswerSeconds,
 						reconnectSeconds: config.reconnectSeconds,
 					}).pipe(Layer.provide(services)),
 				),

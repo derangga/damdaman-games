@@ -1,5 +1,11 @@
 import { defineConfig, devices } from "@playwright/test"
-import { REUSE, TURN_SECONDS } from "./env"
+import {
+	AFK_ANSWER_SECONDS,
+	AFK_CHECK_SECONDS,
+	BANK_SECONDS,
+	INCREMENT_SECONDS,
+	REUSE,
+} from "./env"
 
 const web = "http://localhost:5173"
 
@@ -19,15 +25,18 @@ export default defineConfig({
 		// `/api/me` goes through Vite to the Worker and answers 401 for a signed-out client, so it is up when both are.
 		url: `${web}/api/me`,
 		timeout: 180_000,
-		// A stack already running has its own TURN_SECONDS, so the timeout test cannot tell what it waits for.
-		// Only `E2E_REUSE=true` takes it, together with a matching TURN_SECONDS.
+		// A stack already running has its own clock, so the timeout test cannot tell what it waits for.
+		// Only `E2E_REUSE=true` takes it, together with matching clock values.
 		reuseExistingServer: REUSE,
 		stdout: "pipe",
 		env: {
 			DEV_AUTH: "true",
 			APP_ORIGIN: web,
 			SESSION_COOKIE_SECURE: "false",
-			TURN_SECONDS: String(TURN_SECONDS),
+			BANK_SECONDS: String(BANK_SECONDS),
+			INCREMENT_SECONDS: String(INCREMENT_SECONDS),
+			AFK_CHECK_SECONDS: String(AFK_CHECK_SECONDS),
+			AFK_ANSWER_SECONDS: String(AFK_ANSWER_SECONDS),
 			RECONNECT_SECONDS: "60",
 		},
 	},

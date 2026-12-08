@@ -127,6 +127,8 @@ const viewOf = (game: GameState, seq: number, you: "A" | "B" = "A"): MatchView =
 	game,
 	turnDeadline: 5_000_000,
 	serverNow: 1_000_000,
+	banks: { A: 4_000_000, B: 300_000 },
+	afkDeadline: null,
 	drawOffer: null,
 	status: "playing",
 	stats: { kings: { A: 0, B: 0 }, dams: { A: 0, B: 0 } },
@@ -153,6 +155,7 @@ const turnPlayed = (game: GameState, seq: number): { msg: ServerMsg; after: Game
 			promoted: played.value.promoted,
 			pendingDam: played.value.state.pendingDam,
 			turnDeadline: 6_000_000,
+			bank: 250_000,
 		}),
 	}
 }
@@ -214,6 +217,8 @@ describe("room socket: folding messages", () => {
 		}
 		expect(played.view.seq).toBe(1)
 		expect(played.view.turnDeadline).toBe(6_000_000)
+		// The mover's bank, the increment included. The other seat's stays.
+		expect(played.view.banks).toEqual({ A: 250_000, B: 300_000 })
 		expect(board(played.view.game)).toBe(board(after))
 		expect(played.step).toMatchObject({ kind: "turn", seat: "A" })
 		expect(ws.sentMsgs).toEqual([])
@@ -456,6 +461,41 @@ describe("room socket: folding messages", () => {
 			// The view's clock stops at the Room's end time, so the match length counts to it.
 			expect(events.at(-1)).toMatchObject({ view: { serverNow: 1 } })
 		}
+	})
+})
+
+describe("room socket: still-there check", () => {
+	test("a check and its answer fold into the view, and a turn clears a check", () => {
+		const t = rig()
+		const { events, ws } = open(t.deps)
+		const game = start()
+		ws.receive(server["room:snapshot"].make({ view: viewOf(game, 0) }))
+		ws.receive(server["game:afk"].make({ seq: 1, seat: "A", deadline: 1_015_000 }))
+		expect(MatchEvent.$is("updated")(events.at(-1))).toBe(true)
+		expect(events.at(-1)).toMatchObject({ view: { seq: 1, afkDeadline: 1_015_000 } })
+		ws.receive(server["game:afk"].make({ seq: 2, seat: "A", deadline: null }))
+		expect(MatchEvent.$is("updated")(events.at(-1))).toBe(true)
+		expect(events.at(-1)).toMatchObject({ view: { seq: 2, afkDeadline: null } })
+		ws.receive(server["game:afk"].make({ seq: 3, seat: "A", deadline: 1_090_000 }))
+		ws.receive(turnPlayed(game, 4).msg)
+		expect(MatchEvent.$is("played")(events.at(-1))).toBe(true)
+		expect(events.at(-1)).toMatchObject({ view: { seq: 4, afkDeadline: null } })
+	})
+
+	test("a check that skips a seq resyncs", () => {
+		const t = rig()
+		const { ws } = open(t.deps)
+		ws.receive(server["room:snapshot"].make({ view: viewOf(start(), 0) }))
+		ws.receive(server["game:afk"].make({ seq: 2, seat: "A", deadline: 1_015_000 }))
+		expect(ws.sentMsgs).toEqual([client["room:sync"].make({})])
+	})
+
+	test("present sends game:present", () => {
+		const t = rig()
+		const { source, ws } = open(t.deps)
+		ws.receive(server["room:snapshot"].make({ view: viewOf(start(), 0) }))
+		source.present()
+		expect(ws.sentMsgs).toEqual([client["game:present"].make({})])
 	})
 })
 

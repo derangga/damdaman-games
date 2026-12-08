@@ -28,8 +28,12 @@ const playing = async (options: Parameters<typeof roomHarness>[0] = {}) => {
 	return { h, room, a, b }
 }
 
+/** The deadline rows, less the still-there ones, which "the still-there check" tests on their own. */
 const rows = (h: { sqlite: { query: (sql: string) => { all: () => Array<unknown> } } }) =>
-	h.sqlite.query("SELECT kind, seat, at FROM deadlines ORDER BY at").all()
+	h.sqlite
+		.query("SELECT kind, seat, at FROM deadlines WHERE kind NOT LIKE 'afk_%' ORDER BY at")
+		.all()
+
 const status = (h: { sqlite: { query: (sql: string) => { get: () => unknown } } }) =>
 	(h.sqlite.query("SELECT status FROM meta").get() as { status: string }).status
 const outbox = (h: { sqlite: { query: (sql: string) => { all: () => Array<unknown> } } }) =>

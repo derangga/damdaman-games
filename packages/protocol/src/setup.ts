@@ -8,6 +8,18 @@ const JsonMap = <K extends Schema.Constraint, V extends Schema.Constraint>(key: 
 /** Epoch milliseconds. */
 const Millis = Schema.Int
 
+/**
+ * The clock ("Turn clock" in the rules): each player has a bank that runs only on their turn, and each move adds the
+ * increment. A player who has not acted for `afkCheckSeconds` is asked whether they are still there, and has
+ * `afkAnswerSeconds` to say yes. The Worker reads its own values from config. These defaults are what the copy says.
+ */
+export const CLOCK = {
+	bankSeconds: 300,
+	incrementSeconds: 5,
+	afkCheckSeconds: 60,
+	afkAnswerSeconds: 15,
+} as const
+
 export const Mode = Schema.Literals([10, 16])
 export type Mode = typeof Mode.Type
 
@@ -70,6 +82,7 @@ export const WinReason = Schema.Literals([
 	"timeout",
 	"disconnect",
 	"resign",
+	"abandoned", // the player to move left a still-there check unanswered
 ])
 export type WinReason = typeof WinReason.Type
 
@@ -105,8 +118,10 @@ export const MatchView = Schema.Struct({
 	seats: Schema.Struct({ A: PlayerCard, B: PlayerCard }),
 	you: Seat,
 	game: GameState,
-	turnDeadline: Millis, // server time
+	turnDeadline: Millis, // server time: when the bank of the seat to move runs out
 	serverNow: Millis, // lets the client work out its clock offset
+	banks: Schema.Struct({ A: Schema.Int, B: Schema.Int }), // ms each seat has left, as of `serverNow`
+	afkDeadline: Schema.NullOr(Millis), // server time: when an unanswered still-there check ends the match
 	drawOffer: Schema.NullOr(Seat),
 	status: RoomStatus,
 	stats: MatchStats,

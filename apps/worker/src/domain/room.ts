@@ -14,7 +14,7 @@ import { History } from "../services/history.ts"
 import { RoomNs } from "../services/room-ns.ts"
 import { retryRpc } from "../services/rpc-retry.ts"
 import { RoomStorage } from "../services/room-storage.ts"
-import type { RoomState, Seats } from "../services/room-storage.ts"
+import type { RoomMeta, RoomState, Seats } from "../services/room-storage.ts"
 import { UserNs } from "../services/user-ns.ts"
 import { Sockets } from "../services/sockets.ts"
 import type { Socket } from "../services/sockets.ts"
@@ -69,7 +69,10 @@ export const BAD_MESSAGE_WINDOW_MS = 60_000
 /** What one Room instance keeps in memory. Hibernation drops it, and the constructor builds it again. */
 type RoomMemory = {
 	readonly roomId: RoomId
-	readonly turnSeconds: number
+	readonly bankSeconds: number
+	readonly incrementSeconds: number
+	readonly afkCheckSeconds: number
+	readonly afkAnswerSeconds: number
 	readonly reconnectSeconds: number
 	readonly profiles: Map<UserId, Profile>
 	/** Times of the recent bad messages of a socket. Waking from hibernation resets the count. */
@@ -87,6 +90,32 @@ const seatOf = (seats: Seats, userId: UserId): Option.Option<Seat> => {
 }
 
 const sameSetup = Schema.toEquivalence(MatchSetup)
+
+/** The seat's bank as saved when its last turn ended, or the full bank. */
+const bankOf = (memory: RoomMemory, state: RoomState, seat: Seat) =>
+	Option.getOrElse(state.banks[seat], () => memory.bankSeconds * 1000)
+
+/** When the seat to move is next asked whether it is still there: a full wait from `now`. */
+const afkAskAt = (memory: RoomMemory, now: number) => now + memory.afkCheckSeconds * 1000
+
+/**
+ * The mover's bank after its turn: what is left on `turn_deadline`, and the increment. A seat with no `clock` row once
+ * both seats have moved (ply 2 and on) is in a Room from before the bank clock, which ran a 30 s turn: it gets a full
+ * bank, so it does not play on with what was left of an old turn.
+ */
+const bankAfterTurn = (memory: RoomMemory, state: RoomState, seat: Seat, now: number) =>
+	Option.isNone(state.banks[seat]) && state.game.ply >= 2
+		? memory.bankSeconds * 1000
+		: (state.turnDeadline ?? now) - now + memory.incrementSeconds * 1000
+
+/** What each seat has left at `now`: the seat to move runs on `turn_deadline`, the other stands at its bank. */
+const banksAt = (memory: RoomMemory, meta: RoomMeta, state: RoomState, now: number) => {
+	const left = (seat: Seat) =>
+		meta.status === "playing" && state.turnDeadline !== null && state.game.turn === seat
+			? Math.max(0, state.turnDeadline - now)
+			: bankOf(memory, state, seat)
+	return { A: left("A"), B: left("B") }
+}
 
 /** A Room with no `meta` was never set up. Only `init` makes one, so a missing row here is a bug. */
 const requireRoom = RoomStorage.use((storage) => storage.load).pipe(
@@ -166,12 +195,18 @@ const sendSnapshot = Effect.fn("room.sendSnapshot")(
 			profileOf(memory, seated.seats.B),
 		])
 		const { meta, state } = yield* requireRoom
-		const held = (yield* (yield* RoomStorage).deadlines).find((d) => d.kind === "rematch")
+		const deadlines = yield* (yield* RoomStorage).deadlines
+		const held = deadlines.find((d) => d.kind === "rematch")
+		const afk = deadlines.find((d) => d.kind === "afk_answer")
 		const connected = {
 			A: (yield* sockets.bySeat("A")).length > 0,
 			B: (yield* sockets.bySeat("B")).length > 0,
 		}
-		const view = toMatchView(meta, state, { A, B }, connected, you, yield* Clock.currentTimeMillis)
+		const now = yield* Clock.currentTimeMillis
+		const view = toMatchView(meta, state, { A, B }, connected, you, now, {
+			banks: banksAt(memory, meta, state, now),
+			afkDeadline: afk?.at ?? null,
+		})
 		yield* sockets.send(socket, ServerMsg.cases["room:snapshot"].make({ view }))
 		// A closed room with both seats in `rematch_ready` closed by a move (`close` empties it, and a room that cannot
 		// close with both ready runs the move instead), so `room:moved` is not lost with a socket that dropped as it went out.
@@ -234,11 +269,13 @@ const connect = Effect.fn("room.connect")(
 		yield* Effect.forEach(replaced, (old) =>
 			sockets.close(old, CLOSE.replaced, "opened in another tab"),
 		)
-		// The second seat starts the match and drops the start deadline. A seat that was away is back.
-		yield* storage.markSeen(
-			seat.value,
-			(yield* Clock.currentTimeMillis) + memory.turnSeconds * 1000,
-		)
+		// The second seat starts the match and drops the start deadline. A seat that was away is back. A new match has
+		// full banks, a rematch included, because it is a new room.
+		const now = yield* Clock.currentTimeMillis
+		yield* storage.markSeen(seat.value, {
+			turnDeadline: now + memory.bankSeconds * 1000,
+			afkAt: afkAskAt(memory, now),
+		})
 		const back = yield* storage.clearReconnect(seat.value)
 		// A seat that left before play began has no reconnect deadline yet, and the match has just started.
 		const started =
@@ -370,7 +407,7 @@ const flushOutbox = Effect.fn("room.flushOutbox")(
 )
 
 /**
- * Ends the match in one storage transaction, which drops the start, turn and reconnect deadlines and saves the summary
+ * Ends the match in one storage transaction, which drops the start, turn, afk and reconnect deadlines and saves the summary
  * with the outbox and rematch deadlines, then sets the alarm, tells both seats with `room:ended`, and tries the D1
  * write at once.
  */
@@ -599,7 +636,10 @@ const playTurn = Effect.fn("room.playTurn")(function* (
 	const played = yield* applyTurnE(state.game, { seat, path: msg.path })
 	const now = yield* Clock.currentTimeMillis
 	const seq = state.seq + 1
-	const turnDeadline = now + memory.turnSeconds * 1000
+	// `endIfTimedOut` found time left.
+	const bank = bankAfterTurn(memory, state, seat, now)
+	const next = played.state.turn
+	const turnDeadline = now + (next === seat ? bank : bankOf(memory, state, next))
 	yield* storage.commitTurn({
 		seq,
 		seat,
@@ -608,6 +648,8 @@ const playTurn = Effect.fn("room.playTurn")(function* (
 		captured: played.captured,
 		promoted: played.promoted,
 		turnDeadline,
+		bank,
+		afkAt: afkAskAt(memory, now),
 		at: now,
 	})
 	yield* rearm()
@@ -620,12 +662,14 @@ const playTurn = Effect.fn("room.playTurn")(function* (
 			promoted: played.promoted,
 			pendingDam: played.state.pendingDam,
 			turnDeadline,
+			bank,
 		}),
 	)
 	yield* endIfOver(played.state)
 })
 
 const claimDam = Effect.fn("room.claimDam")(function* (
+	memory: RoomMemory,
 	seat: Seat,
 	msg: Extract<ClientMsg, { _tag: "game:claim_dam" }>,
 ) {
@@ -636,15 +680,44 @@ const claimDam = Effect.fn("room.claimDam")(function* (
 	}
 	const game = yield* claimDamE(state.game, seat, msg.points)
 	const seq = state.seq + 1
+	const now = yield* Clock.currentTimeMillis
+	// The claim earns no increment and keeps the turn deadline: the claim and the move after it are one turn.
 	yield* storage.commitDam({
 		seq,
 		seat,
 		game,
 		points: msg.points,
-		at: yield* Clock.currentTimeMillis,
+		afkAt: afkAskAt(memory, now),
+		at: now,
 	})
+	yield* rearm()
 	yield* broadcast(ServerMsg.cases["game:dam_claimed"].make({ seq, seat, points: msg.points }))
 	yield* endIfOver(game)
+})
+
+/**
+ * `game:present`: the seat to move answers a still-there check. The check ends and the next one waits a full
+ * `afkCheckSeconds` again. With no check waiting, or from the other seat, it changes nothing and gets no reply.
+ */
+const present = Effect.fn("room.present")(function* (memory: RoomMemory, seat: Seat) {
+	const { meta, state } = yield* requireRoom
+	if (meta.status !== "playing" || state.game.turn !== seat) {
+		return
+	}
+	yield* endAfkCheck(memory, seat, yield* Clock.currentTimeMillis)
+	yield* rearm()
+})
+
+/** Ends a waiting still-there check and tells both seats. With no check waiting it changes nothing and sends nothing. */
+const endAfkCheck = Effect.fn("room.endAfkCheck")(function* (
+	memory: RoomMemory,
+	seat: Seat,
+	now: number,
+) {
+	const seq = yield* (yield* RoomStorage).answerAfk(afkAskAt(memory, now))
+	if (Option.isSome(seq)) {
+		yield* broadcast(ServerMsg.cases["game:afk"].make({ seq: seq.value, seat, deadline: null }))
+	}
 })
 
 const resign = Effect.fn("room.resign")(function* (
@@ -718,7 +791,8 @@ const routeToGame = Effect.fn("room.routeToGame")(
 	) {
 		return yield* Match.valueTags(msg, {
 			"game:turn": (turn) => playTurn(memory, seat, turn),
-			"game:claim_dam": (claim) => claimDam(seat, claim),
+			"game:claim_dam": (claim) => claimDam(memory, seat, claim),
+			"game:present": () => present(memory, seat),
 			"game:resign": (resignation) => resign(seat, resignation),
 			"game:offer_draw": (offer) => offerDraw(seat, offer),
 			"game:answer_draw": (answer) => answerDraw(memory, seat, answer),
@@ -834,13 +908,14 @@ const webSocketClose = Effect.fn("room.webSocketClose")(
  * The alarm: each deadline at or before now is checked against the saved match, in time order, and the match is read
  * again for each one, because an earlier one may have ended it. A deadline that the saved state no longer backs
  * (a turn a move replaced, a reconnect the seat answered, a start after play began, anything after the end) is
- * dropped and changes nothing, so a late or repeated alarm is harmless. The end-of-match deadlines work the same way:
+ * dropped and changes nothing, so a late or repeated alarm is harmless. `afk_ask` asks the seat to move whether it is
+ * still there (or waits again while it has no socket), and `afk_answer` ends an unanswered ask with a loss. The end-of-match deadlines work the same way:
  * rematch closes an ended room (or, with both seats ready, tries the move again), outbox writes the summary to D1, release calls `User.release` again, and cleanup
  * empties the storage of a closed room once D1 has the match and both users are released. Then the alarm is set to what
  * is left.
  */
 const alarm = Effect.fn("room.alarm")(
-	function* () {
+	function* (memory: RoomMemory) {
 		const storage = yield* RoomStorage
 		const sockets = yield* Sockets
 		const now = yield* Clock.currentTimeMillis
@@ -861,6 +936,30 @@ const alarm = Effect.fn("room.alarm")(
 					} else {
 						// The saved deadline decides, so a row that disagrees with it is written again.
 						yield* storage.putDeadline({ kind: "turn", at: state.turnDeadline })
+					}
+					break
+				case "afk_ask":
+					if (meta.status !== "playing") {
+						yield* storage.dropDeadline(deadline)
+					} else if ((yield* sockets.bySeat(state.game.turn)).length === 0) {
+						// The reconnect deadline covers a seat with no socket. Ask again once the wait has passed.
+						yield* storage.putDeadline({ kind: "afk_ask", at: afkAskAt(memory, now) })
+					} else {
+						const answerAt = now + memory.afkAnswerSeconds * 1000
+						const seq = yield* storage.askAfk(answerAt)
+						yield* broadcast(
+							ServerMsg.cases["game:afk"].make({ seq, seat: state.game.turn, deadline: answerAt }),
+						)
+					}
+					break
+				case "afk_answer":
+					if (meta.status !== "playing") {
+						yield* storage.dropDeadline(deadline)
+					} else if ((yield* sockets.bySeat(state.game.turn)).length === 0) {
+						// The seat dropped after it was asked: the reconnect deadline covers it, so the check ends unanswered.
+						yield* endAfkCheck(memory, state.game.turn, now)
+					} else {
+						yield* endMatch({ kind: "win", winner: other(state.game.turn), reason: "abandoned" })
 					}
 					break
 				case "reconnect":
@@ -920,7 +1019,10 @@ const alarm = Effect.fn("room.alarm")(
  */
 const make = Effect.fn("room.make")(function* (options: {
 	readonly roomId: RoomId
-	readonly turnSeconds: number
+	readonly bankSeconds: number
+	readonly incrementSeconds: number
+	readonly afkCheckSeconds: number
+	readonly afkAnswerSeconds: number
 	readonly reconnectSeconds: number
 }) {
 	const storage = yield* RoomStorage
@@ -946,7 +1048,7 @@ const make = Effect.fn("room.make")(function* (options: {
 		webSocketMessage: (socket: Socket, data: string | ArrayBuffer): Effect.Effect<void> =>
 			webSocketMessage(memory, socket, data).pipe(Effect.provideContext(services)),
 		/** The Durable Object's alarm: every deadline of the Room. */
-		alarm: () => alarm().pipe(Effect.provideContext(services)),
+		alarm: () => alarm(memory).pipe(Effect.provideContext(services)),
 		webSocketClose: (socket: Socket, _code: number, _reason: string, _wasClean: boolean) =>
 			webSocketClose(memory, socket).pipe(Effect.provideContext(services)),
 	}

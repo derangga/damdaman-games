@@ -5,6 +5,7 @@ import type { RoomMeta, RoomState } from "../services/room-storage.ts"
 /**
  * What one player sees of the match. `you` is the viewer's seat. `connected` says which seats have an open socket.
  * `turnDeadline` is 0 while no turn clock runs (the match is waiting or over), because the protocol has no null for it.
+ * `clock` is what each seat has left at `now`, and when an unanswered still-there check ends the match.
  */
 export const toMatchView = (
 	meta: RoomMeta,
@@ -13,6 +14,7 @@ export const toMatchView = (
 	connected: Readonly<Record<Seat, boolean>>,
 	you: Seat,
 	now: number,
+	clock: Pick<MatchView, "banks" | "afkDeadline">,
 ): MatchView => {
 	const card = (seat: Seat) => ({
 		userId: meta.seats[seat] satisfies UserId,
@@ -28,6 +30,7 @@ export const toMatchView = (
 		game: state.game,
 		turnDeadline: state.turnDeadline ?? 0,
 		serverNow: now,
+		...clock,
 		drawOffer: state.drawOffer,
 		status: meta.status,
 		stats: state.stats,

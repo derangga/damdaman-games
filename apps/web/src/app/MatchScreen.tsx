@@ -9,7 +9,8 @@ import { ActionBar } from "../match/ActionBar"
 import { BoardView } from "../match/BoardView"
 import { capturedBy, stonesLeft } from "../match/captured"
 import { CapturedStones } from "../match/CapturedStones"
-import { useMatchClock } from "../match/clock"
+import { AfkCheck } from "../match/AfkPrompt"
+import { matchClocks, useServerNow } from "../match/clock"
 import { damCandidates, pickDam } from "../match/dam"
 import { DrawControls } from "../match/DrawControls"
 import { DrawPrompt } from "../match/DrawPrompt"
@@ -216,9 +217,10 @@ const Match = ({
 	const moved = useAtomValue(movedAtom)
 	const moves = useAtomValue(movesAtom)
 	const [panel, setPanel] = useState<Panel>(null)
-	const { queue, pending } = useAtomValue(localAtom)
-	const animating = queue.length > 0
-	const clock = useMatchClock(settled, animating)
+	const { pending } = useAtomValue(localAtom)
+	// The clocks follow the server view: the Room's clock runs while the board animates.
+	const serverNow = useServerNow(view)
+	const clocks = matchClocks(view, serverNow)
 	const reduced = useReducedMotion()
 	// One tab plays a room. A tab that finds another one playing it connects only after "Play here".
 	const { claim, takeOver } = useTabClaim(room)
@@ -264,8 +266,8 @@ const Match = ({
 		}
 	}, [jingle])
 
-	// One tick for each of the last 5 seconds.
-	const { seconds, warning } = clock
+	// One tick for each of the warning seconds of the player to move.
+	const { seconds, warning } = (view && clocks?.[view.game.turn]) ?? { seconds: 0, warning: false }
 	useEffect(() => {
 		// Once the turn is sent, the player can no longer move, so the clock stops nagging.
 		if (warning && mineToMove && !pending) {
@@ -314,6 +316,8 @@ const Match = ({
 	const locked = online && view.drawOffer !== null
 	const incoming = online && view.drawOffer !== null && view.drawOffer !== view.you
 	const hint = online ? rulesHint(bottom, opponent, view.setup.rules) : null
+	// A still-there check waiting for an answer: the player to move gets the prompt, the other a note.
+	const afk = online && !ended && view.status === "playing" ? view.afkDeadline : null
 	// An online match gets the result screen, which holds the rematch. The local game keeps its banner.
 	if (room && ended) {
 		return (
@@ -337,7 +341,8 @@ const Match = ({
 				name={seats[seat].name}
 				left={stonesLeft(game, seat)}
 				captured={<CapturedStones seat={seat} count={capturedBy(game, seat)} />}
-				clock={!ended && game.turn === seat ? clock : null}
+				clock={ended ? null : (clocks?.[seat] ?? null)}
+				active={!ended && game.turn === seat}
 				label={seatLabel(result, seat)}
 				away={seats[seat].connected ? null : { deadline: away[seat] }}
 			/>
@@ -371,6 +376,16 @@ const Match = ({
 						key={view.seq}
 						name={seats[view.drawOffer ?? top].name}
 						onAnswer={actions.answerDraw}
+					/>
+				)}
+				{afk !== null && (
+					<AfkCheck
+						key={afk}
+						mine={view.you === view.game.turn}
+						name={seats[view.game.turn].name}
+						deadline={afk}
+						now={serverNow}
+						onPresent={actions.present}
 					/>
 				)}
 				{offered && !ended && (

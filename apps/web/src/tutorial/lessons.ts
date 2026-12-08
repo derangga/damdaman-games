@@ -1,6 +1,6 @@
 import { pointId, positionKey, presetRules } from "@damdaman/engine"
 import type { GameState, PointId } from "@damdaman/engine"
-import { TURN_MS } from "../match/clock"
+import { CLOCK } from "@damdaman/protocol"
 import { m } from "../paraglide/messages.js"
 import type { Lesson, PlayerStep, ReplyStep } from "./lesson"
 
@@ -97,6 +97,7 @@ export const LESSONS: ReadonlyArray<Lesson> = [
 			reply(p(0, 6), p(0, 5)),
 			turn(m.tutorial_l4_slide, p(2, 8), p(2, 5)),
 		],
-		done: () => m.tutorial_l4_done({ seconds: TURN_MS / 1000 }),
+		done: () =>
+			m.tutorial_l4_done({ minutes: CLOCK.bankSeconds / 60, increment: CLOCK.incrementSeconds }),
 	},
 ]

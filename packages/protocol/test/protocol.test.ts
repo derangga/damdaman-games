@@ -81,6 +81,8 @@ const view = {
 	game: wireState,
 	turnDeadline: 1_700_000_030_000,
 	serverNow: 1_700_000_000_000,
+	banks: { A: 30_000, B: 300_000 },
+	afkDeadline: 1_700_000_015_000,
 	drawOffer: null,
 	status: "playing",
 	stats: { kings: { A: 1, B: 0 }, dams: { A: 0, B: 2 } },
@@ -112,6 +114,7 @@ const clientWire: Record<string, Record<string, unknown>> = {
 	"game:resign": { seq: 3 },
 	"game:offer_draw": { seq: 3 },
 	"game:answer_draw": { seq: 3, accept: true },
+	"game:present": {},
 	"room:rematch": {},
 	"room:leave": {},
 }
@@ -134,10 +137,12 @@ const serverWire: Record<string, Record<string, unknown>> = {
 		promoted: false,
 		pendingDam: { against: "A", count: 3 },
 		turnDeadline: 1_700_000_030_000,
+		bank: 295_000,
 	},
 	"game:dam_claimed": { seq: 5, seat: "B", points: ["1,2"] },
 	"game:draw_offered": { seq: 5, by: "A" },
 	"game:presence": { seq: 6, seat: "B", connected: false, reconnectDeadline: 1_700_000_060_000 },
+	"game:afk": { seq: 6, seat: "A", deadline: 1_700_000_015_000 },
 	"room:ended": { seq: 7, summary },
 	"room:rematch_state": { seq: 8, ready: ["A"], deadline: 1_700_000_015_000 },
 	"room:moved": { newRoomId: id("rm_").replace(/a/, "c") },
@@ -165,8 +170,8 @@ const suites = [
 ] as const
 
 describe.each(suites)("$name", ({ schema, tags, messages }) => {
-	test("has exactly the 14 messages of the protocol table", () => {
-		expect(tags).toHaveLength(14)
+	test("has exactly the 15 messages of the protocol table", () => {
+		expect(tags).toHaveLength(15)
 		expect(Object.keys(schema.cases).sort()).toEqual([...tags].sort())
 	})
 

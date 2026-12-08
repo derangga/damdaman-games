@@ -23,6 +23,7 @@ flowchart LR
     state
     moves
     tallies
+    clock
     deadlines
     outbox
   end
@@ -293,7 +294,7 @@ CREATE TABLE IF NOT EXISTS state (
 	id INTEGER PRIMARY KEY CHECK (id = 1),   -- one row only
 	seq INTEGER NOT NULL,
 	game TEXT NOT NULL,             -- GameState as JSON
-	turn_deadline INTEGER,
+	turn_deadline INTEGER,          -- when the bank of the seat to move runs out
 	draw_offer TEXT,
 	rematch_ready TEXT NOT NULL,    -- JSON array of seats
 	seats_seen TEXT NOT NULL DEFAULT '[]'   -- JSON array of seats that have connected at least once
@@ -314,8 +315,13 @@ CREATE TABLE IF NOT EXISTS tallies (
 	dams INTEGER NOT NULL DEFAULT 0
 );
 
+CREATE TABLE IF NOT EXISTS clock (
+	seat TEXT PRIMARY KEY,          -- one row for each seat that has moved
+	bank_ms INTEGER NOT NULL        -- what the seat had left after its last move, the increment included
+);
+
 CREATE TABLE IF NOT EXISTS deadlines (
-	kind TEXT NOT NULL,             -- start, turn, reconnect, rematch, outbox, release, cleanup
+	kind TEXT NOT NULL,             -- start, turn, afk_ask, afk_answer, reconnect, rematch, outbox, release, cleanup
 	seat TEXT NOT NULL DEFAULT '',  -- set for reconnect, empty otherwise
 	at INTEGER NOT NULL,
 	PRIMARY KEY (kind, seat)
@@ -328,13 +334,15 @@ CREATE TABLE IF NOT EXISTS outbox (
 );
 ```
 
-`init` writes `meta`, `state` and the `start` deadline (`created_at` + 30 s) in one transaction, with status `waiting`, `seq` 0 and `turn_deadline` empty. When the second seat connects for the first time, `seats_seen`, `meta.status = 'playing'`, `turn_deadline`, the `turn` deadline row (same time) and the deletion of the `start` row happen in one transaction. A seat with no open socket at that moment, because it left while the match waited, then gets a `reconnect` row like a seat whose socket closes during play. `turn_deadline` is empty while the match waits.
+`init` writes `meta`, `state` and the `start` deadline (`created_at` + 30 s) in one transaction, with status `waiting`, `seq` 0 and `turn_deadline` empty. When the second seat connects for the first time, `seats_seen`, `meta.status = 'playing'`, `turn_deadline` (a full bank from now), the `turn` deadline row (same time), the `afk_ask` row and the deletion of the `start` row happen in one transaction. A seat with no open socket at that moment, because it left while the match waited, then gets a `reconnect` row like a seat whose socket closes during play. `turn_deadline` is empty while the match waits.
 
-A turn writes `state`, replaces the `turn` deadline row (the same time as `turn_deadline`) and adds one `moves` row (`kind` turn, `points` the path) in the same transaction. A DAM claim does the same with `kind` dam, and `points` and `captured` both hold the claimed points. A turn that promoted a stone also adds one to `tallies.kings` for the mover, and a DAM claim adds one to `tallies.dams`, in the same transaction. A seat with no row has counted nothing, so a match already running when `tallies` first appears counts only from then on. `tallies` is a table of its own, so a Room created before it existed gets it empty and keeps `schema_version` 1. The Room never writes one without the other. Every accepted action bumps `seq`, so a draw offer or the end of the match leaves a gap in `moves.seq`. A turn also clears `draw_offer` when the mover is the seat that did not make the offer.
+A turn writes `state`, replaces the `turn` deadline row (the same time as `turn_deadline`), saves the mover's `clock` row, replaces `afk_answer` with a fresh `afk_ask`, and adds one `moves` row (`kind` turn, `points` the path) in the same transaction. The mover's bank is `turn_deadline` minus now, plus the increment, and the next `turn_deadline` is now plus the next seat's bank. A seat with no `clock` row has a full bank. `clock` is a table of its own, like `tallies`, so a Room that was playing before it existed keeps `schema_version` 1: its seat to move keeps the old 30-second deadline for that turn and then gets a full bank, because a seat with no `clock` row after the first two turns marks such a Room. Both seats run on banks after it. A DAM claim adds a `moves` row with `kind` dam, where `points` and `captured` both hold the claimed points, and restarts `afk_ask`. It keeps `turn_deadline` and writes no `clock` row, because the claim earns no increment. A turn that promoted a stone also adds one to `tallies.kings` for the mover, and a DAM claim adds one to `tallies.dams`, in the same transaction. A seat with no row has counted nothing, so a match already running when `tallies` first appears counts only from then on. `tallies` is a table of its own, so a Room created before it existed gets it empty and keeps `schema_version` 1. The Room never writes one without the other. Every accepted action bumps `seq`, so a draw offer or the end of the match leaves a gap in `moves.seq`. A turn also clears `draw_offer` when the mover is the seat that did not make the offer.
+
+The `afk_ask` alarm replaces `afk_ask` with `afk_answer` and bumps `seq` in one transaction, and `game:present` from the seat to move does the reverse. Both bumps carry a `game:afk` message. A playing match has one of the two rows, never both.
 
 A socket that closes while the match is playing inserts the seat's `reconnect` row and bumps `seq` in one transaction. The seat's next connect deletes that row and bumps `seq` in one transaction. Both bumps carry a `game:presence` message.
 
-`endMatch` sets `meta.status = 'ended'`, bumps `seq`, empties `turn_deadline` and `draw_offer`, deletes the `start`, `turn` and `reconnect` rows, inserts the `outbox` row, and saves the `rematch` deadline (15 s after the end) and the `outbox` deadline (10 s after the end, the first backoff step, so the alarm does not race the write that `endMatch` makes at once), all in one transaction.
+`endMatch` sets `meta.status = 'ended'`, bumps `seq`, empties `turn_deadline` and `draw_offer`, deletes the `start`, `turn`, `afk_ask`, `afk_answer` and `reconnect` rows, inserts the `outbox` row, and saves the `rematch` deadline (15 s after the end) and the `outbox` deadline (10 s after the end, the first backoff step, so the alarm does not race the write that `endMatch` makes at once), all in one transaction.
 
 The `outbox` row holds the summary until D1 has taken it. Writing it to D1 is "Save a finished match". When the write succeeds, the row and the `outbox` deadline are deleted in one transaction. When it fails, `attempts` goes up by one and the `outbox` deadline moves to the next try, in one transaction. The wait is 10 s × 2^(failures before this one), up to 1 hour: 10 s after the first failure, 20 s after the second, 40 s after the third. A permanent D1 error retries every hour forever. A deleted player is not one: the save skips the `match_players` row of a user who no longer exists ([Rules for writes](#rules-for-writes)).
 

@@ -78,4 +78,6 @@ export type MatchSource = {
 	offerDraw: () => void
 	/** Answers the other seat's offer. A decline comes back as a snapshot, an accept as the end of the match. */
 	answerDraw: (accept: boolean) => void
+	/** Answers a still-there check. The Room clears it with a `game:afk` whose deadline is null. */
+	present: () => void
 }

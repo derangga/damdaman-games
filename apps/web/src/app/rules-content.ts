@@ -1,13 +1,13 @@
 import { customRules, initialState, pointId, presetRules } from "@damdaman/engine"
 import type { Mode, PointId, PresetName, RulesConfig, Seat } from "@damdaman/engine"
-import { TURN_MS } from "../match/clock"
+import { CLOCK } from "@damdaman/protocol"
 import { m } from "../paraglide/messages.js"
 import { choiceText, DAM_PENALTIES, KINGS, MODES, PROMOTIONS } from "../rule-choices"
 import type { PlacedStone } from "../ui/mini-board"
 
 /**
  * What the rules page says, as data, so a test can check it against the engine. The numbers and the preset changes
- * come from `customRules`, `presetRules` and `TURN_MS`. The labels are the messages Setup shows.
+ * come from `customRules`, `presetRules` and `CLOCK`. The labels are the messages Setup shows.
  */
 
 const DEFAULTS = customRules()
@@ -229,7 +229,8 @@ export const STEPS: ReadonlyArray<{
 			m.rules_step_setup({
 				full: stonesPerPlayer(16),
 				small: stonesPerPlayer(10),
-				seconds: TURN_MS / 1000,
+				minutes: CLOCK.bankSeconds / 60,
+				increment: CLOCK.incrementSeconds,
 			}),
 		figure: FIGURES.start,
 	},
@@ -266,6 +267,6 @@ export const STEPS: ReadonlyArray<{
 	{
 		id: "win",
 		title: m.rules_step_win_title,
-		body: () => m.rules_step_win({ seconds: TURN_MS / 1000 }),
+		body: () => m.rules_step_win(),
 	},
 ]

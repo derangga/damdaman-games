@@ -94,9 +94,14 @@ const world = async () => {
 		const methods = await run(
 			RoomMethods.pipe(
 				Effect.provide(
-					layerRoom({ roomId, turnSeconds: 30, reconnectSeconds: 60 }).pipe(
-						Layer.provide(services),
-					),
+					layerRoom({
+						roomId,
+						bankSeconds: 30,
+						incrementSeconds: 0,
+						afkCheckSeconds: 60,
+						afkAnswerSeconds: 15,
+						reconnectSeconds: 60,
+					}).pipe(Layer.provide(services)),
 				),
 			),
 		)

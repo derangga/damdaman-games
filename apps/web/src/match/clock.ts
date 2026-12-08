@@ -1,48 +1,52 @@
+import { CLOCK } from "@damdaman/protocol"
+import type { Seat } from "@damdaman/protocol"
 import { useEffect, useState } from "react"
 import type { MatchView } from "./types"
 
-export const TURN_MS = 30_000
-const WARN_MS = 5000
+/** The starting bank: a full ring. A bank that grew past it stays full. */
+export const BANK_MS = CLOCK.bankSeconds * 1000
+const WARN_MS = 10_000
 
-/** What the card shows `elapsedMs` into a turn. The clock stops at 0: local play has no deadline. */
-export const reading = (elapsedMs: number, limitMs = TURN_MS) => {
-	const left = Math.min(limitMs, Math.max(0, limitMs - elapsedMs))
+/** What a ring shows with `leftMs` on the clock, out of `fullMs`. It warns for the last `warnMs`. */
+export const reading = (leftMs: number, fullMs = BANK_MS, warnMs = WARN_MS) => {
+	const left = Math.max(0, leftMs)
 	return {
 		seconds: Math.ceil(left / 1000),
-		fraction: left / limitMs, // 1 is a full ring
-		warning: left > 0 && left <= WARN_MS, // the last 5 seconds
+		fraction: Math.min(1, left / fullMs), // 1 is a full ring
+		warning: left > 0 && left <= warnMs,
 	}
 }
 
-/** The turn the clock runs for, or null while it stands still: the match is not playing, or the board is still animating. */
-export const clockTurn = (view: MatchView | null, animating: boolean) =>
-	view?.status === "playing" && !animating ? view.game.ply : null
+/** `m:ss`, the way the card writes a clock. */
+export const clockText = (seconds: number) =>
+	`${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
 
 /**
- * A 30 s clock for the settled view. It stands at a full ring while the board animates, then starts from 30 s,
- * so the next player does not lose the animation's time. Runs on `requestAnimationFrame`.
+ * The Room's time now, from the view's `serverNow` and the time since this client first saw that value. A view that
+ * keeps its `serverNow` (a presence) keeps counting. Refreshes four times a second.
  */
-export const useMatchClock = (view: MatchView | null, animating: boolean) => {
-	// Each reading carries its turn, so a reading from the turn before counts as 0 elapsed.
-	const [last, setLast] = useState({ turn: -1, elapsed: 0 })
-	const turn = clockTurn(view, animating)
+export const useServerNow = (view: MatchView | null) => {
+	const serverNow = view?.serverNow ?? 0
+	// Each count carries its `serverNow`, so a count from the value before reads as 0 elapsed.
+	const [elapsed, setElapsed] = useState({ serverNow, ms: 0 })
 	useEffect(() => {
-		if (turn === null) {
-			return
-		}
-		const start = performance.now()
-		let frame = 0
-		const tick = (now: number) => {
-			setLast({ turn, elapsed: now - start })
-			if (now - start < TURN_MS) {
-				frame = requestAnimationFrame(tick)
-			}
-		}
-		frame = requestAnimationFrame(tick)
-		return () => {
-			cancelAnimationFrame(frame)
-			setLast({ turn: -1, elapsed: 0 }) // a DAM claim keeps the ply, so the next run must not see this one's time
-		}
-	}, [turn])
-	return reading(last.turn === turn ? last.elapsed : 0)
+		const start = Date.now()
+		const timer = setInterval(() => setElapsed({ serverNow, ms: Date.now() - start }), 250)
+		return () => clearInterval(timer)
+	}, [serverNow])
+	return serverNow + (elapsed.serverNow === serverNow ? elapsed.ms : 0)
+}
+
+/**
+ * Each seat's clock at the Room's time `now`, or null while none runs: the match is not playing, or it is local play,
+ * which has no deadline. The seat to move counts down to `turnDeadline`, and the other stands at its bank. The Room's
+ * alarm decides: this is only for display.
+ */
+export const matchClocks = (view: MatchView | null, now: number) => {
+	if (view?.status !== "playing" || !Number.isFinite(view.turnDeadline)) {
+		return null
+	}
+	const left = (seat: Seat) =>
+		seat === view.game.turn ? view.turnDeadline - now : view.banks[seat]
+	return { A: reading(left("A")), B: reading(left("B")) }
 }

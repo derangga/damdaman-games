@@ -107,6 +107,7 @@ describe("draw and resign actions", () => {
 			rematch: () => undefined,
 			leave: () => undefined,
 			resign: () => void calls.push("resign"),
+			present: () => void calls.push("present"),
 			offerDraw: () => void calls.push("offerDraw"),
 			answerDraw: (accept) => void calls.push(`answerDraw ${accept}`),
 		}

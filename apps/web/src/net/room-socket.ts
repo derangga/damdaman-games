@@ -143,6 +143,9 @@ export const roomSource = (roomId: RoomId, deps: RoomSocketDeps = browserDeps())
 						seq: turn.seq,
 						game: played.value.state,
 						turnDeadline: turn.turnDeadline,
+						banks: { ...current.banks, [turn.seat]: turn.bank },
+						// A move is the answer to a still-there check.
+						afkDeadline: null,
 						stats: turn.promoted ? bumpStats(current.stats, "kings", turn.seat) : current.stats,
 						// "Draw offers": a turn by the seat that did not offer drops the offer.
 						drawOffer: current.drawOffer === turn.seat ? current.drawOffer : null,
@@ -166,6 +169,7 @@ export const roomSource = (roomId: RoomId, deps: RoomSocketDeps = browserDeps())
 					const next = advance(current, {
 						seq: claim.seq,
 						game: claimed.value,
+						afkDeadline: null,
 						stats: bumpStats(current.stats, "dams", claim.seat),
 					})
 					return emit(
@@ -205,6 +209,17 @@ export const roomSource = (roomId: RoomId, deps: RoomSocketDeps = browserDeps())
 								presence.reconnectDeadline === null
 									? null
 									: presence.reconnectDeadline - clockOffset,
+						}),
+					)
+				},
+				"game:afk": (afk) => {
+					// A still-there check bumps `seq` like a presence.
+					if (afk.seq !== current.seq + 1) {
+						return resync()
+					}
+					return emit(
+						MatchEvent.updated({
+							view: accept({ ...current, seq: afk.seq, afkDeadline: afk.deadline }),
 						}),
 					)
 				},
@@ -373,6 +388,7 @@ export const roomSource = (roomId: RoomId, deps: RoomSocketDeps = browserDeps())
 				send(ClientMsg.cases["game:answer_draw"].make({ seq: view.seq, accept }))
 			}
 		},
+		present: () => send(ClientMsg.cases["game:present"].make({})),
 		rematch: () => send(ClientMsg.cases["room:rematch"].make({})),
 		leave: () => send(ClientMsg.cases["room:leave"].make({})),
 	}

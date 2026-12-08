@@ -106,10 +106,10 @@
 	align-items: center;
 	justify-content: center;
 	font-weight: 700;
-	font-size: 16px;
+	font-size: 12px;
 	font-variant-numeric: tabular-nums;
 }
-/* The last five seconds: the number grows to 106% and back on each tick. */
+/* The warning seconds: the number grows to 106% and back on each tick. */
 .ring[data-warning="true"] .ring-seconds {
 	animation: tick 120ms var(--ease-out);
 }
@@ -124,7 +124,7 @@
 		height: 64px;
 	}
 	.ring-seconds {
-		font-size: 22px;
+		font-size: 16px;
 	}
 }
 @media (prefers-reduced-motion: reduce) {

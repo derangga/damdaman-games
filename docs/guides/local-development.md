@@ -146,7 +146,7 @@ To start a match by hand, use the dev panel at the bottom of the lobby page (`DE
 
 The panel calls `POST /api/dev/match` with `{ "opponent": "us_..." }`. It makes a new room for the caller (seat A) and the opponent (seat B), klasik with 16 stones, and answers `{ "roomId": "rm_..." }`. The route has the same gate as `/auth/dev`: no `DEV_AUTH` or no local dev means 404. `/match` with no `room` is still the one-screen game, and `bun run dev:web` runs it with no Worker.
 
-To test a disconnect, close the match tab in one window and reopen the same address within 60 seconds. The Room sends the same board again as a snapshot. Dropping the connection (for example with the browser's offline mode) retries after 0.5, 1, 2, then every 4 seconds, and a tab that comes back to the foreground sends `room:sync`. A second tab for the same seat closes the first with a message. To test a timeout, let a turn clock run out: the player to move loses by timeout. To test a disconnect loss, close one match tab and keep it closed past the reconnect window: the other tab shows the player as away with a countdown, and then the match ends. With the defaults the turn clock (30 s) usually runs out before the reconnect window (60 s), so set `RECONNECT_SECONDS` below `TURN_SECONDS` to see a loss by disconnect. A match where one player never opens the match page ends as cancelled 30 seconds after the room starts.
+To test a disconnect, close the match tab in one window and reopen the same address within 60 seconds. The Room sends the same board again as a snapshot. Dropping the connection (for example with the browser's offline mode) retries after 0.5, 1, 2, then every 4 seconds, and a tab that comes back to the foreground sends `room:sync`. A second tab for the same seat closes the first with a message. To test a timeout, set `BANK_SECONDS` low and let a player's bank run out: the player to move loses by timeout. To test the still-there check, wait `AFK_CHECK_SECONDS` (60 by default) on your turn: a dialog asks whether you are still there, and the other tab shows that the Room is waiting. Leave it unanswered for `AFK_ANSWER_SECONDS` (15 by default) to lose as abandoned. To test a disconnect loss, close one match tab and keep it closed past the reconnect window: the other tab shows the player as away with a countdown, and then the match ends. With the defaults the reconnect window (60 s) usually ends first, because the bank is 5 minutes. A match where one player never opens the match page ends as cancelled 30 seconds after the room starts.
 
 ## Environment variables
 
@@ -159,10 +159,13 @@ To test a disconnect, close the match tab in one window and reopen the same addr
 | `SESSION_COOKIE_SECURE`                    | `false`                          | Local cookies are `session`, without the `__Host-` prefix and the `Secure` flag. Deployed stages use `__Host-session` with `Secure`. |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | From your local GitHub OAuth app | Real GitHub sign-in. Empty means no GitHub routes.                                                                                   |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | From your local Google OAuth app | Real Google sign-in. Empty means no Google routes.                                                                                   |
-| `TURN_SECONDS`                             | `30`                             | Turn length, a whole number above 0. Set it lower to test timeouts faster.                                                           |
+| `BANK_SECONDS`                             | `300`                            | Each player's time for the whole match, a whole number above 0. Set it lower to test timeouts faster.                                |
+| `INCREMENT_SECONDS`                        | `5`                              | Time added to the mover's bank after each move, a whole number of 0 or more                                                          |
+| `AFK_CHECK_SECONDS`                        | `60`                             | How long the player to move can do nothing before the still-there check, a whole number above 0                                      |
+| `AFK_ANSWER_SECONDS`                       | `15`                             | How long the player has to answer the check, a whole number above 0                                                                  |
 | `RECONNECT_SECONDS`                        | `60`                             | Reconnect window, a whole number above 0                                                                                             |
 
-Timer lengths come from `Config` in the Worker, with the Phase 0 values as defaults. Deployed stages do not set `TURN_SECONDS` or `RECONNECT_SECONDS`, so they always use the defaults.
+Timer lengths come from `Config` in the Worker. The clock defaults are `CLOCK` in `packages/protocol/src/setup.ts`, the numbers the rules page and the tutorial show. Deployed stages do not set the clock values or `RECONNECT_SECONDS`, so they always use the defaults.
 
 ## Scripts
 
@@ -272,9 +275,9 @@ The language is picked by a saved choice, then the browser language, then Englis
 
 ## Run the end-to-end tests
 
-Stop `bun run dev` first. `bun run test:e2e` starts its own stack with a 10 second turn clock, and it fails when the dev ports are taken. Run it inside `nix develop`, which provides the browsers. The tests sign in their own players with new names, so they need no reset, but each run leaves its players and matches in the local D1.
+Stop `bun run dev` first. `bun run test:e2e` starts its own stack with a short clock (a 30 second bank, 10 seconds a move and the still-there check after 12 seconds), and it fails when the dev ports are taken. Run it inside `nix develop`, which provides the browsers. The tests sign in their own players with new names, so they need no reset, but each run leaves its players and matches in the local D1.
 
-To use a stack that is already running, set `E2E_REUSE=true` and `TURN_SECONDS` to the value that stack uses (30 by default). Leftover waiting players on a long-running stack can pair with a test player, so a clean stack is the reliable way.
+To use a stack that is already running, set `E2E_REUSE=true` and the four clock variables to the values that stack uses (`e2e/env.ts` lists them). Leftover waiting players on a long-running stack can pair with a test player, so a clean stack is the reliable way.
 
 ## Reset local data
 

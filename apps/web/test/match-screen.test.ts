@@ -3,7 +3,7 @@ import { applyTurn, customRules, initialState, legalTurns, presetRules } from "@
 import type { GameState, PointId } from "@damdaman/engine"
 import { AtomRegistry } from "effect/reactivity"
 import { capturedBy, stonesLeft } from "../src/match/captured"
-import { clockTurn, reading, TURN_MS } from "../src/match/clock"
+import { BANK_MS, clockText, matchClocks, reading } from "../src/match/clock"
 import { damCandidates, pickDam } from "../src/match/dam"
 import { jumpCount } from "../src/match/path"
 import { botSource } from "../src/match/bot-source"
@@ -17,24 +17,48 @@ import { connectMatch, serverAtom, settledAtom, settledOutcomeAtom } from "../sr
 
 const p = (id: string) => id as PointId
 
-describe("turn clock", () => {
-	test("30 s is a full ring and the seconds count down", () => {
-		expect(reading(0)).toEqual({ seconds: 30, fraction: 1, warning: false })
-		expect(reading(1)).toMatchObject({ seconds: 30 }) // rounds up: 29.999 s left still reads 30
-		expect(reading(1000).seconds).toBe(29)
-		expect(reading(15_000)).toMatchObject({ seconds: 15, fraction: 0.5 })
+describe("the clock", () => {
+	test("a full bank is a full ring, and the seconds round up", () => {
+		expect(reading(BANK_MS)).toEqual({ seconds: 300, fraction: 1, warning: false })
+		expect(reading(BANK_MS - 1).seconds).toBe(300) // 299.999 s left still reads 300
+		expect(reading(BANK_MS / 2)).toMatchObject({ seconds: 150, fraction: 0.5 })
 	})
 
-	test("the last 5 seconds warn", () => {
-		expect(reading(24_000).warning).toBe(false) // 6 s left
-		expect(reading(25_000).warning).toBe(true) // 5 s left
-		expect(reading(29_999).warning).toBe(true)
+	test("a bank that grew past the start stays a full ring", () => {
+		expect(reading(BANK_MS + 20_000)).toMatchObject({ seconds: 320, fraction: 1 })
 	})
 
-	test("the clock stops at 0 and never goes negative: local play has no deadline", () => {
-		expect(reading(TURN_MS)).toEqual({ seconds: 0, fraction: 0, warning: false })
-		expect(reading(TURN_MS * 3)).toEqual({ seconds: 0, fraction: 0, warning: false })
-		expect(reading(-50).fraction).toBe(1)
+	test("the last 10 seconds warn", () => {
+		expect(reading(11_000).warning).toBe(false)
+		expect(reading(10_000).warning).toBe(true)
+		expect(reading(1).warning).toBe(true)
+	})
+
+	test("the clock stops at 0 and never goes negative", () => {
+		expect(reading(0)).toEqual({ seconds: 0, fraction: 0, warning: false })
+		expect(reading(-5000)).toEqual({ seconds: 0, fraction: 0, warning: false })
+	})
+
+	test("the card writes the time as m:ss", () => {
+		expect(clockText(300)).toBe("5:00")
+		expect(clockText(65)).toBe("1:05")
+		expect(clockText(9)).toBe("0:09")
+	})
+
+	test("the player to move counts down to the deadline, and the other stands at its bank", () => {
+		const local = registry0()
+		const online = { ...local, turnDeadline: 1_100_000, banks: { A: 0, B: 200_000 } }
+		expect(matchClocks(online, 1_040_000)).toEqual({
+			A: reading(60_000),
+			B: reading(200_000),
+		})
+	})
+
+	test("local play and a match that is not playing show no clock", () => {
+		const local = registry0()
+		expect(matchClocks(local, Date.now())).toBeNull()
+		expect(matchClocks({ ...local, turnDeadline: 1, status: "ended" }, 0)).toBeNull()
+		expect(matchClocks(null, 0)).toBeNull()
 	})
 })
 
@@ -204,14 +228,6 @@ describe("settled view", () => {
 		}
 		expect(checked).toBe(true)
 		expect(registry.get(settledOutcomeAtom)!.kind).not.toBe("ongoing")
-	})
-
-	test("the clock stands still while the board animates", () => {
-		const view = registry0()
-		expect(clockTurn(view, false)).toBe(0)
-		expect(clockTurn(view, true)).toBeNull()
-		expect(clockTurn(null, false)).toBeNull()
-		expect(clockTurn({ ...view, status: "ended" }, false)).toBeNull()
 	})
 })
 

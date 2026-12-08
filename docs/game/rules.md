@@ -9,7 +9,7 @@ Dam-daman follows the wikibooks rules (Katalog Permainan Tradisional Jawa Barat/
 This is the short version. The game shows it, with pictures and the presets and options, on the public page `/rules` in English and Bahasa Indonesia (`apps/web/src/app/RulesPage.tsx`). The game also teaches these rules in a tutorial, four short lessons on a real board at `/tutorial`, which the lobby offers to new players. A match itself shows only a one-line hint at its start (`rulesHint`). The page and this version describe the default rules.
 
 1. Each player has 16 stones (or 10 in the small game). The middle row starts empty.
-2. Take turns, with 30 seconds for each turn. On your turn, move one stone one step along a line to an empty point. Stones move forward or sideways, never backward.
+2. Take turns. Each player has 5 minutes for the whole game, and each move adds 5 seconds. On your turn, move one stone one step along a line to an empty point. Stones move forward or sideways, never backward.
 3. To capture, jump over an opponent's stone next to you and land on the empty point right behind it, on the same line. The jumped stone leaves the board.
 4. If your stone can jump again after a capture, it must keep jumping in the same turn.
 5. If you could capture but did not, your opponent can call DAM. They then remove 3 of your stones (the default `damPenalty`) and still take their own turn.
@@ -32,7 +32,9 @@ These rules use the default options. Each rule that an option changes names that
 
 - Two players. The server picks who moves first at random and shows it to both players before the first move. This replaces suit or hompimpa.
 - Player A sits at the top of the board and player B at the bottom. Each player fills the points nearest them. The middle row starts empty.
-- Players take turns. A turn is one move: a step, or a capture with any follow-on jumps. Each turn has a 30-second clock.
+- Players take turns. A turn is one move: a step, or a capture with any follow-on jumps.
+- Each player has a bank of 5 minutes for the whole game. It runs only on their own turn. Each move adds 5 seconds to it, so quick moves save time for hard ones. A DAM claim adds nothing.
+- A player who has not acted for 60 seconds of their turn is asked whether they are still there, and has 15 seconds to answer. Their clock keeps running.
 
 ### Moving
 
@@ -75,7 +77,7 @@ These rules use the default options. Each rule that an option changes names that
 ### Winning
 
 - You win when your opponent has no stones left, or has no legal move on their turn.
-- A player whose turn clock runs out loses. A player may also resign at any time, and the other player wins.
+- A player whose clock runs out loses. So does a player who does not answer when asked whether they are still there. A player may also resign at any time, and the other player wins.
 
 ### Draws
 

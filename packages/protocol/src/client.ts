@@ -22,6 +22,8 @@ export const ClientMsg = Schema.TaggedUnion({
 	"game:resign": { seq: Seq },
 	"game:offer_draw": { seq: Seq },
 	"game:answer_draw": { seq: Seq, accept: Schema.Boolean },
+	// No seq: a tap that crosses a move must not come back as stale.
+	"game:present": {},
 	"room:rematch": {},
 	"room:leave": {},
 })

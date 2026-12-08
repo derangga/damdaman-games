@@ -51,6 +51,7 @@ export const ServerMsg = Schema.TaggedUnion({
 		promoted: Schema.Boolean,
 		pendingDam: PendingDam,
 		turnDeadline: Schema.Int,
+		bank: Schema.Int, // the mover's ms left, the increment included
 	},
 	"game:dam_claimed": { seq: Seq, seat: Seat, points: Schema.Array(PointId) },
 	"game:draw_offered": { seq: Seq, by: Seat },
@@ -60,6 +61,8 @@ export const ServerMsg = Schema.TaggedUnion({
 		connected: Schema.Boolean,
 		reconnectDeadline: Schema.NullOr(Schema.Int),
 	},
+	/** A still-there check for the seat to move: `deadline` is when it loses, or null once it has answered. Bumps `seq`. */
+	"game:afk": { seq: Seq, seat: Seat, deadline: Schema.NullOr(Schema.Int) },
 	"room:ended": { seq: Seq, summary: MatchSummary },
 	"room:rematch_state": { seq: Seq, ready: Schema.Array(Seat), deadline: Schema.Int },
 	"room:moved": { newRoomId: RoomId },

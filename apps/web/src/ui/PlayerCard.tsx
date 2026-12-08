@@ -12,6 +12,7 @@ export const PlayerCard = ({
 	left,
 	captured,
 	clock,
+	active,
 	label,
 	away,
 }: {
@@ -19,8 +20,10 @@ export const PlayerCard = ({
 	name: string
 	left: number
 	captured: ReactNode
-	/** The ring and seconds of the player to move. Null for the other seat. */
+	/** The ring and time left of this player. Null when no clock runs. */
 	clock: Clock | null
+	/** This player is to move. */
+	active: boolean
 	/** What the other seat shows: "Waiting", or the result once the match ends. */
 	label: string | null
 	/** Set while the player has no connection: when their reconnect window closes (epoch ms), or null if unknown. */
@@ -28,7 +31,7 @@ export const PlayerCard = ({
 }) => (
 	<section
 		className="card"
-		data-active={clock !== null}
+		data-active={active}
 		data-seat={seat}
 		aria-label={m.card_label({ name, count: left })}
 	>
@@ -47,7 +50,7 @@ export const PlayerCard = ({
 	</section>
 )
 
-/** The mover's clock, or the other seat's label, or nothing. */
+/** The player's clock, or the label, or nothing. */
 const CardBadge = ({ clock, label }: { clock: Clock | null; label: string | null }) => {
 	if (clock) {
 		return <TimerRing {...clock} />

@@ -46,6 +46,8 @@ describe("a player connects", () => {
 			drawOffer: null,
 			serverNow: h.clock.now,
 			turnDeadline: 0,
+			banks: { A: 30_000, B: 30_000 },
+			afkDeadline: null,
 			setup,
 			seats: {
 				A: { userId: alice, name: "Alice", avatarUrl: null, connected: true },
@@ -261,7 +263,8 @@ describe("hibernation", () => {
 		const again = await woken.connect(budi)
 
 		expect(again).not.toBe(b)
-		expect(lastView(again)).toEqual(before)
+		// Only the clock of A, who is to move, has run.
+		expect(lastView(again)).toEqual({ ...before, banks: { A: 23_000, B: 30_000 } })
 		expect(snapshots(again)[0]!.serverNow).toBe(h.clock.now)
 	})
 
@@ -312,12 +315,13 @@ describe("hibernation", () => {
 })
 
 describe("storage tables", () => {
-	test("the constructor creates all six tables, and schema_version is 1", async () => {
+	test("the constructor creates all seven tables, and schema_version is 1", async () => {
 		const { h } = await started()
 		const tables = h.sqlite
 			.query("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
 			.all()
 		expect(tables).toEqual([
+			{ name: "clock" },
 			{ name: "deadlines" },
 			{ name: "meta" },
 			{ name: "moves" },
