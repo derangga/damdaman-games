@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react"
+import { takeAccountDeleted } from "../auth/api"
 import { signInMessage, signInProblemOf } from "../auth/signin"
+import type { SignInProblem } from "../auth/signin"
 import { savePendingInvite } from "../lobby/link"
 import { m } from "../paraglide/messages.js"
 import { Button } from "../ui/Button"
@@ -37,9 +39,20 @@ const LandingBoards = () => (
 	</div>
 )
 
+/** The one line above the sign-in buttons: the deleted-account notice wins over a sign-in problem. Null shows nothing. */
+const noticeOf = (deleted: boolean, problem: SignInProblem | null): string | null => {
+	if (deleted) {
+		return m.landing_account_deleted()
+	}
+	return problem === null ? null : signInMessage(problem)
+}
+
 export const Landing = () => {
 	// Read once, then drop the param from the URL so a reload does not show the message again.
 	const [problem] = useState(() => signInProblemOf(window.location.search))
+	// Set by Settings once the account is gone. Read once, so a reload shows nothing.
+	const [deleted] = useState(takeAccountDeleted)
+	const notice = noticeOf(deleted, problem)
 	// An alert already in the page is often not announced, so move focus to it.
 	const alert = useRef<HTMLParagraphElement>(null)
 	useEffect(() => {
@@ -73,9 +86,9 @@ export const Landing = () => {
 						</p>
 					</div>
 					<div className="landing-actions">
-						{problem !== null && (
+						{notice !== null && (
 							<p ref={alert} tabIndex={-1} role="alert" className="landing-error">
-								{signInMessage(problem)}
+								{notice}
 							</p>
 						)}
 						<Button.PageLink tone="light" href="/auth/google/start">

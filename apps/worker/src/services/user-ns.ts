@@ -12,7 +12,7 @@ import type * as HttpServerRequest from "effect/http/HttpServerRequest"
 import type * as HttpServerResponse from "effect/http/HttpServerResponse"
 import type { Busy, InvalidTarget, InviteClosed, InviteTaken } from "../domain/invite.ts"
 import type { MmKey } from "../domain/matchmaker-key.ts"
-import type { StatusConflict } from "../domain/user-status.ts"
+import type { InMatch, StatusConflict } from "../domain/user-status.ts"
 import type { Profile } from "./profiles.ts"
 import type { RpcFailed } from "./room-ns.ts"
 
@@ -93,5 +93,12 @@ export class UserNs extends Context.Service<
 			inviteId: InviteId,
 			reason: InviteClosedReason,
 		) => Effect.Effect<void, RpcFailed>
+		/** `InMatch` when the user is `in_match` or `accepting`. Changes nothing. The Worker asks before it deletes the sessions. */
+		readonly checkClosable: (userId: UserId) => Effect.Effect<void, RpcFailed | InMatch>
+		/**
+		 * Account deletion: checks again like `checkClosable`, then leaves the queue, closes or declines every invite,
+		 * closes every lobby socket, removes the alarm and empties the object's storage. Safe to receive twice.
+		 */
+		readonly closeAccount: (userId: UserId) => Effect.Effect<void, RpcFailed | InMatch>
 	}
 >()("UserNs") {}

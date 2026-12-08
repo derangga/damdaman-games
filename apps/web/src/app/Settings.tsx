@@ -3,7 +3,7 @@ import { THEME_IDS } from "@damdaman/renderer"
 import type { BoardTheme, StoneStyle } from "@damdaman/renderer"
 import { useEffect, useRef, useState } from "react"
 import { closeAudio } from "../audio/engine"
-import { fetchMe, logout } from "../auth/api"
+import { deleteAccount, fetchMe, logout, markAccountDeleted } from "../auth/api"
 import type { Me } from "../auth/api"
 import { disconnectLobby } from "../lobby/store"
 import { m } from "../paraglide/messages.js"
@@ -190,15 +190,23 @@ export const Settings = () => {
 		}
 	}, [])
 
-	// Sign out asks first, so a stray tap does not end the session.
+	// Sign out and Delete account ask first, so a stray tap does not end the session or the account.
 	const confirm = useRef<HTMLDialogElement>(null)
+	const confirmDelete = useRef<HTMLDialogElement>(null)
+	const [deleteProblem, setDeleteProblem] = useState<"in_match" | "failed" | null>(null)
 
 	const alert = useRef<HTMLParagraphElement>(null)
+	const deleteAlert = useRef<HTMLParagraphElement>(null)
 	useEffect(() => {
 		if (failed) {
 			alert.current?.focus()
 		}
 	}, [failed])
+	useEffect(() => {
+		if (deleteProblem !== null) {
+			deleteAlert.current?.focus()
+		}
+	}, [deleteProblem])
 
 	const signOut = async () => {
 		setBusy(true)
@@ -214,6 +222,27 @@ export const Settings = () => {
 			navigate("landing", { replace: true })
 		} else {
 			setFailed(true)
+		}
+	}
+
+	// The dialog stays open while the request runs, so the press is answered at once and Escape cannot hide it.
+	const [deleting, setDeleting] = useState(false)
+	const removeAccount = async () => {
+		setBusy(true)
+		setDeleting(true)
+		setDeleteProblem(null)
+		const result = await deleteAccount()
+		setBusy(false)
+		setDeleting(false)
+		confirmDelete.current?.close()
+		if (result === "deleted") {
+			// Like sign out: the session is gone, so close the lobby socket and the audio context.
+			disconnectLobby()
+			closeAudio()
+			markAccountDeleted()
+			navigate("landing", { replace: true })
+		} else {
+			setDeleteProblem(result)
 		}
 	}
 
@@ -337,6 +366,26 @@ export const Settings = () => {
 							{m.settings_sign_out_failed()}
 						</p>
 					)}
+					<div className="settings-delete">
+						<span className="settings-delete-text">
+							<span className="settings-delete-name">{m.settings_delete()}</span>
+							<span className="settings-delete-hint">{m.settings_delete_hint()}</span>
+						</span>
+						<Button.Slate
+							disabled={busy}
+							aria-label={m.settings_delete()}
+							onClick={() => confirmDelete.current?.showModal()}
+						>
+							{m.settings_delete_button()}
+						</Button.Slate>
+					</div>
+					{deleteProblem !== null && (
+						<p ref={deleteAlert} tabIndex={-1} role="alert">
+							{deleteProblem === "in_match"
+								? m.settings_delete_in_match()
+								: m.settings_delete_failed()}
+						</p>
+					)}
 				</section>
 			</div>
 			{/* A modal: Escape closes it, Tab stays inside, and focus goes back to Sign out. */}
@@ -361,6 +410,42 @@ export const Settings = () => {
 					>
 						{m.settings_sign_out()}
 					</Button.Slate>
+				</div>
+			</dialog>
+			<dialog
+				ref={confirmDelete}
+				className="settings-confirm settings-confirm-long"
+				aria-busy={deleting}
+				onCancel={(event) => {
+					if (deleting) {
+						event.preventDefault()
+					}
+				}}
+				aria-labelledby="settings-delete-title"
+				aria-describedby="settings-delete-body"
+			>
+				<h2 id="settings-delete-title">{m.settings_delete_title()}</h2>
+				<div id="settings-delete-body">
+					<p>{m.settings_delete_intro()}</p>
+					<ul>
+						<li>{m.settings_delete_data()}</li>
+						<li>{m.settings_delete_opponents()}</li>
+						<li>{m.settings_delete_again()}</li>
+					</ul>
+					<p className="settings-confirm-warning">{m.settings_delete_undo()}</p>
+				</div>
+				<div className="settings-confirm-buttons">
+					{/* Focus starts on the safe choice, so a stray Enter keeps the account. */}
+					<Button.Paper
+						autoFocus
+						disabled={deleting}
+						onClick={() => confirmDelete.current?.close()}
+					>
+						{m.button_cancel()}
+					</Button.Paper>
+					<Button.Danger disabled={deleting} onClick={() => void removeAccount()}>
+						{deleting ? m.settings_deleting() : m.settings_delete_button()}
+					</Button.Danger>
 				</div>
 			</dialog>
 		</div>

@@ -110,6 +110,18 @@ export const deleteSession = Effect.fn("auth.deleteSession")(function* (token: S
 	])
 })
 
+/** "Delete account", step one: every session of the user, so no tab can open a new socket. Deleting rows that are not there is not an error. */
+export const deleteUserSessions = Effect.fn("auth.deleteUserSessions")(function* (userId: UserId) {
+	const db = yield* Db
+	yield* db.batch([{ sql: "DELETE FROM sessions WHERE user_id = ?", params: [userId] }])
+})
+
+/** "Delete account", last step: the `users` row. `ON DELETE CASCADE` removes the user's `accounts`, `sessions` and `match_players` rows; `matches` stay. */
+export const deleteUser = Effect.fn("auth.deleteUser")(function* (userId: UserId) {
+	const db = yield* Db
+	yield* db.batch([{ sql: "DELETE FROM users WHERE id = ?", params: [userId] }])
+})
+
 /** "Delete expired sessions": the daily cron. `findSession` already refuses these rows, so this only frees space. */
 export const deleteExpiredSessions = Effect.fn("auth.deleteExpiredSessions")(function* () {
 	const db = yield* Db

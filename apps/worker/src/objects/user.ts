@@ -8,7 +8,7 @@ import { Database } from "../database.ts"
 import { layerUser, UserMethods } from "../domain/user.ts"
 import { Busy, InvalidTarget, InviteClosed, InviteTaken } from "../domain/invite.ts"
 import type { MmKey } from "../domain/matchmaker-key.ts"
-import { StatusConflict } from "../domain/user-status.ts"
+import { InMatch, StatusConflict } from "../domain/user-status.ts"
 import { matchmakerBinding, matchmakerNs, roomNs, userBinding, userNs } from "../namespaces.ts"
 import { layerAlarm } from "../services/alarm.ts"
 import { layerD1 } from "../services/db-d1.ts"
@@ -53,10 +53,12 @@ export interface UserRpc {
 		reason: InviteClosedReason,
 	) => Effect.Effect<void>
 	readonly closeInvite: (inviteId: InviteId, reason: InviteClosedReason) => Effect.Effect<void>
+	readonly checkClosable: () => Effect.Effect<void, InMatch>
+	readonly closeAccount: () => Effect.Effect<void, InMatch | RpcFailed>
 }
 
 export class User extends Cloudflare.DurableObject<User, UserRpc>()("User", {
-	errors: [StatusConflict, InviteClosed, InvalidTarget, InviteTaken, Busy, RpcFailed],
+	errors: [StatusConflict, InviteClosed, InvalidTarget, InviteTaken, Busy, RpcFailed, InMatch],
 }) {}
 
 export default User.make(

@@ -2,11 +2,11 @@ import { dateLabel } from "../history/format"
 import { m } from "../paraglide/messages.js"
 import "./privacy.css"
 
-/** Where players write to ask for a copy, a fix or deletion. A constant, not a message: both languages show it as it is. */
+/** Where players write to ask for a copy or a fix, or when they can no longer sign in to delete the account. A constant, not a message: both languages show it as it is. */
 export const CONTACT_EMAIL = "contact@rangga.site"
 
 /** When the text below last changed. Bump it with the text: the page shows it. */
-export const LAST_UPDATED = Date.UTC(2026, 11, 7)
+export const LAST_UPDATED = Date.UTC(2026, 11, 8)
 
 type Section = {
 	id: string
@@ -81,11 +81,18 @@ const SECTIONS: ReadonlyArray<Section> = [
 		],
 	},
 	{
+		id: "delete",
+		title: m.privacy_delete_title,
+		intro: m.privacy_delete_intro,
+		items: [m.privacy_delete_data, m.privacy_delete_opponents, m.privacy_delete_undo],
+		after: [m.privacy_delete_not_reach, m.privacy_delete_in_match],
+	},
+	{
 		id: "rights",
 		title: m.privacy_rights_title,
 		intro: m.privacy_rights_intro,
-		items: [m.privacy_rights_copy, m.privacy_rights_fix, m.privacy_rights_delete],
-		after: [m.privacy_rights_how, m.privacy_rights_deleted, m.privacy_rights_revoke],
+		items: [m.privacy_rights_copy, m.privacy_rights_fix, m.privacy_rights_locked],
+		after: [m.privacy_rights_how, m.privacy_rights_revoke],
 		mail: true,
 	},
 ]

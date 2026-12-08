@@ -34,9 +34,11 @@ export const layerRoutes = (options: {
 		HttpRouter.add("GET", "/api/health", HttpServerResponse.jsonUnsafe({ ok: true })),
 		HttpApiBuilder.layer(Api.DamdamanApi).pipe(
 			Layer.provide(
-				Layer.mergeAll(authGroup(cookie), historyGroup, invitesGroup(options.appOrigin)).pipe(
-					Layer.provide(session),
-				),
+				Layer.mergeAll(
+					authGroup(cookie, options.appOrigin),
+					historyGroup,
+					invitesGroup(options.appOrigin),
+				).pipe(Layer.provide(session)),
 			),
 			platform,
 		),

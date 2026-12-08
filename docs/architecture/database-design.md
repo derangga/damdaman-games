@@ -92,13 +92,13 @@ erDiagram
   }
 ```
 
-| Table           | One row is                                    | Written by                      | Read by                                             |
-| --------------- | --------------------------------------------- | ------------------------------- | --------------------------------------------------- |
-| `users`         | A player                                      | Worker, at the first sign-in    | Worker, for the lobby and the User object's profile |
-| `accounts`      | One sign-in method for a user, such as GitHub | Worker, at sign-in              | Worker, at sign-in                                  |
-| `sessions`      | One signed-in browser                         | Worker, at sign-in and sign-out | Worker, on every request and socket upgrade         |
-| `matches`       | One finished match                            | Room, when the match ends       | Worker, for history                                 |
-| `match_players` | One player's part in one finished match       | Room, when the match ends       | Worker, for history                                 |
+| Table           | One row is                                    | Written by                                        | Read by                                             |
+| --------------- | --------------------------------------------- | ------------------------------------------------- | --------------------------------------------------- |
+| `users`         | A player                                      | Worker, at the first sign-in                      | Worker, for the lobby and the User object's profile |
+| `accounts`      | One sign-in method for a user, such as GitHub | Worker, at sign-in                                | Worker, at sign-in                                  |
+| `sessions`      | One signed-in browser                         | Worker, at sign-in, sign-out and account deletion | Worker, on every request and socket upgrade         |
+| `matches`       | One finished match                            | Room, when the match ends                         | Worker, for history                                 |
+| `match_players` | One player's part in one finished match       | Room, when the match ends                         | Worker, for history                                 |
 
 One user can link both Google and GitHub, so `accounts` is a separate table. The schema allows it from the start, even though linking a second provider comes later.
 
@@ -169,20 +169,22 @@ CREATE INDEX match_players_by_user ON match_players(user_id, ended_at DESC);
 
 Every query the app runs is listed here, with the index it uses. A new query needs a row in this table and, if no index fits, a new migration.
 
-| Query                     | When                                                  | SQL shape                                                                                           | Index                   |
-| ------------------------- | ----------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ----------------------- |
-| Find a session            | Every request and socket upgrade                      | `SELECT user_id, expires_at FROM sessions WHERE token_hash = ?`                                     | Primary key             |
-| Extend a session          | When fewer than 7 days are left                       | `UPDATE sessions SET expires_at = ? WHERE token_hash = ?`                                           | Primary key             |
-| Find an account           | Sign-in                                               | `SELECT user_id FROM accounts WHERE provider = ? AND provider_user_id = ?`                          | Primary key             |
-| Create a user and account | First sign-in                                         | Two `INSERT`s in one `batch`                                                                        |                         |
-| Create a dev user         | Dev sign-in, local only                               | `INSERT INTO users ...`, with no `accounts` row                                                     |                         |
-| Create a session          | Sign-in                                               | `INSERT INTO sessions ...`                                                                          |                         |
-| Delete a session          | Sign-out                                              | `DELETE FROM sessions WHERE token_hash = ?`                                                         | Primary key             |
-| Delete expired sessions   | Once a day                                            | `DELETE FROM sessions WHERE expires_at < ?`                                                         | `sessions_by_expiry`    |
-| Load a profile            | User object wakes, lobby list, Room builds a snapshot | `SELECT display_name, avatar_url FROM users WHERE id = ?`                                           | Primary key             |
-| Save a finished match     | Match ends                                            | `INSERT OR IGNORE` into `matches`, then two `INSERT OR IGNORE` into `match_players`, in one `batch` |                         |
-| Load history              | History page                                          | See below                                                                                           | `match_players_by_user` |
-| Count history totals      | History page                                          | See below                                                                                           | `match_players_by_user` |
+| Query                     | When                                                  | SQL shape                                                                                                                       | Index                   |
+| ------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| Find a session            | Every request and socket upgrade                      | `SELECT user_id, expires_at FROM sessions WHERE token_hash = ?`                                                                 | Primary key             |
+| Extend a session          | When fewer than 7 days are left                       | `UPDATE sessions SET expires_at = ? WHERE token_hash = ?`                                                                       | Primary key             |
+| Find an account           | Sign-in                                               | `SELECT user_id FROM accounts WHERE provider = ? AND provider_user_id = ?`                                                      | Primary key             |
+| Create a user and account | First sign-in                                         | Two `INSERT`s in one `batch`                                                                                                    |                         |
+| Create a dev user         | Dev sign-in, local only                               | `INSERT INTO users ...`, with no `accounts` row                                                                                 |                         |
+| Create a session          | Sign-in                                               | `INSERT INTO sessions ...`                                                                                                      |                         |
+| Delete a session          | Sign-out                                              | `DELETE FROM sessions WHERE token_hash = ?`                                                                                     | Primary key             |
+| Delete expired sessions   | Once a day                                            | `DELETE FROM sessions WHERE expires_at < ?`                                                                                     | `sessions_by_expiry`    |
+| Delete a user's sessions  | Account deletion                                      | `DELETE FROM sessions WHERE user_id = ?`                                                                                        | `sessions_by_user`      |
+| Delete a user             | Account deletion                                      | `DELETE FROM users WHERE id = ?`, which cascades to `accounts`, `sessions` and `match_players`                                  | Primary key             |
+| Load a profile            | User object wakes, lobby list, Room builds a snapshot | `SELECT display_name, avatar_url FROM users WHERE id = ?`                                                                       | Primary key             |
+| Save a finished match     | Match ends                                            | `INSERT OR IGNORE` into `matches`, then two `INSERT OR IGNORE ... SELECT ... WHERE EXISTS` into `match_players`, in one `batch` |                         |
+| Load history              | History page                                          | See below                                                                                                                       | `match_players_by_user` |
+| Count history totals      | History page                                          | See below                                                                                                                       | `match_players_by_user` |
 
 The history query pages by `ended_at` and `room_id`, not by offset. An offset page shifts when a new match ends while the player scrolls. The cursor is the last row's `ended_at` and `room_id`, sent as `<endedAt>.<roomId>`. The first page has no cursor, so it leaves out the `AND (...)` line. A request with no `outcome` leaves out the `mp.outcome` line, so it lists all matches, aborted ones included:
 
@@ -226,7 +228,7 @@ A deleted opponent's `match_players` row is gone (`ON DELETE CASCADE`), so the m
 ### Rules for writes
 
 - Writes that belong together go in one `Db.batch`, which runs D1's `batch` as one transaction. A failed batch writes nothing, so a retry is safe. Creating a user with its account, and saving a match with its players, are both batches.
-- The match save uses `INSERT OR IGNORE`, so a retry from the Room's outbox never adds a duplicate.
+- The match save uses `INSERT OR IGNORE`, so a retry from the Room's outbox never adds a duplicate. Each `match_players` row is inserted only `WHERE EXISTS (SELECT 1 FROM users WHERE id = ?)`: a player who deleted their account before the save has no row, and the `matches` row and the other player's row still save. `OR IGNORE` does not cover a foreign-key error, so without the guard the batch would fail on every retry.
 - The Worker stores only the SHA-256 hash of a session token. A leaked database does not leak working sessions.
 - The provider's access token is never stored.
 
@@ -255,6 +257,22 @@ An extension moves `expires_at` to 30 days from now. `GET /api/me` also sends th
 | Match results    | History                                                                                                                                                                   | `matches`, `match_players` |
 
 Deleting a user deletes their accounts, sessions and `match_players` rows through `ON DELETE CASCADE`. Their opponents' history keeps the `matches` row and shows the deleted player as "Deleted player".
+
+### Account deletion
+
+A player deletes their own account with `DELETE /api/me` ([Delete account](system-design.md#delete-account)). [The decision record](../decisions/account-deletion.md) gives the options that were weighed. What each store loses:
+
+| Store                | What happens                                                                                                          |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `sessions`           | Every row of the user is deleted first, so no tab can open a new socket                                               |
+| `users`              | The row is deleted last. The cascade removes `accounts`, any `sessions` left and the user's `match_players` rows      |
+| `matches`            | Kept. The opponent's history shows the match with no opponent row, as "Deleted player"                                |
+| User object          | The alarm is removed and `deleteAll()` empties the storage, after the queue spot and the invites are cleared          |
+| Matchmaker           | `leave` drops the user from the waiting list                                                                          |
+| Room                 | Untouched. Its `seats` hold the bare user id until the cleanup alarm deletes the room, at most 3 days after it closes |
+| D1 Time Travel, logs | Not reached. Time Travel keeps up to 30 days, Cloudflare logs up to 7                                                 |
+
+Signing in again with the same provider account finds no `accounts` row, so it creates a new user with an empty history.
 
 ## Room storage
 
@@ -318,7 +336,7 @@ A socket that closes while the match is playing inserts the seat's `reconnect` r
 
 `endMatch` sets `meta.status = 'ended'`, bumps `seq`, empties `turn_deadline` and `draw_offer`, deletes the `start`, `turn` and `reconnect` rows, inserts the `outbox` row, and saves the `rematch` deadline (15 s after the end) and the `outbox` deadline (10 s after the end, the first backoff step, so the alarm does not race the write that `endMatch` makes at once), all in one transaction.
 
-The `outbox` row holds the summary until D1 has taken it. Writing it to D1 is "Save a finished match". When the write succeeds, the row and the `outbox` deadline are deleted in one transaction. When it fails, `attempts` goes up by one and the `outbox` deadline moves to the next try, in one transaction. The wait is 10 s × 2^(failures before this one), up to 1 hour: 10 s after the first failure, 20 s after the second, 40 s after the third. A permanent D1 error, such as a foreign-key failure after a user deletion, retries every hour forever. This is a known limit: user deletion does not exist yet.
+The `outbox` row holds the summary until D1 has taken it. Writing it to D1 is "Save a finished match". When the write succeeds, the row and the `outbox` deadline are deleted in one transaction. When it fails, `attempts` goes up by one and the `outbox` deadline moves to the next try, in one transaction. The wait is 10 s × 2^(failures before this one), up to 1 hour: 10 s after the first failure, 20 s after the second, 40 s after the third. A permanent D1 error retries every hour forever. A deleted player is not one: the save skips the `match_players` row of a user who no longer exists ([Rules for writes](#rules-for-writes)).
 
 Closing the room (the rematch deadline, or a player pressing Back to lobby with `room:leave`) sets `meta.status = 'closed'`, deletes the `rematch` row, and saves the `cleanup` deadline (3 days later) and the `release` deadline (10 s from now, so the calls made at once come first), in one transaction. The `release` row is the mark that a `User.release` call has not answered yet. Its time is the next try, 10 s after a failure or after a crash, and the row is deleted when both calls have answered. The `cleanup` deadline waits 1 hour more while an `outbox` row or a `release` row is left. A rematch closes the room differently: `closeMoved` sets `status = 'closed'`, deletes the `rematch` row and saves the `cleanup` deadline, with no `release` row, because both users moved to the new room. `close` also sets `state.rematch_ready` to `[]`; `closeMoved` leaves it, so a closed room with both seats in `rematch_ready` is one that moved, and a socket that opens in it is sent `room:moved`.
 
@@ -328,7 +346,7 @@ After every write above the Room sets the alarm to the smallest `at` in `deadlin
 
 ## User storage
 
-The User object stores a few keys in its key-value storage. No query needs more than one key. Each value is stored as JSON and decoded with a schema on every read (`StoredStatus`, `InviteIn`, `InviteOutRow` and the profile).
+The User object stores a few keys in its key-value storage. No query needs more than one key. Account deletion empties it with `deleteAll()` and removes the alarm. Each value is stored as JSON and decoded with a schema on every read (`StoredStatus`, `InviteIn`, `InviteOutRow` and the profile).
 
 | Key          | Value                                                                               |
 | ------------ | ----------------------------------------------------------------------------------- |

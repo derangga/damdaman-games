@@ -11,6 +11,11 @@ export class StatusConflict extends Schema.TaggedError<StatusConflict>()("Status
 	wanted: InternalStatus,
 }) {}
 
+/** The account cannot be deleted: the user is `in_match`, or `accepting` an invite that may start one. */
+export class InMatch extends Schema.TaggedError<InMatch>()("InMatch", {
+	current: InternalStatus,
+}) {}
+
 type Arrow = { readonly from: ReadonlyArray<InternalStatus>; readonly to: InternalStatus }
 
 /** One entry for each arrow of the "User status" diagram. An event in a status that is not in `from` is refused. */

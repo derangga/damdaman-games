@@ -59,6 +59,8 @@ const world = async () => {
 		acceptInvite: () => Effect.die("unused"),
 		declineInvite: () => Effect.die("unused"),
 		closeInvite: () => Effect.die("unused"),
+		checkClosable: () => Effect.die("unused"),
+		closeAccount: () => Effect.die("unused"),
 	})
 	const roomsNs = Layer.succeed(RoomNs, {
 		fetch: () => Effect.die("unused"),

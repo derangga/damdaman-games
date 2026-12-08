@@ -1,4 +1,5 @@
 import { Api, SessionToken } from "@damdaman/protocol"
+import type { UserId } from "@damdaman/protocol"
 import { Effect, Option, Schema } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 import * as HttpEffect from "effect/http/HttpEffect"
@@ -9,11 +10,16 @@ import {
 	SESSION_MS,
 	createUserWithSession,
 	deleteSession,
+	deleteUser,
+	deleteUserSessions,
 	findSession,
 	loadProfile,
 	loadProvider,
 } from "../domain/auth.ts"
+import { retryRpc } from "../services/rpc-retry.ts"
+import { UserNs } from "../services/user-ns.ts"
 import { onlyD1, unavailableAs } from "./respond.ts"
+import { checkOrigin } from "./socket.ts"
 
 /** Cookie name and flags from `SESSION_COOKIE_SECURE`. `__Host-` needs `Secure`, so the two travel together. */
 export const sessionCookie = (secure: boolean) => ({
@@ -85,6 +91,14 @@ const me = (cookie: SessionCookie) =>
 			),
 	)
 
+/** Expires the session cookie on the response of this request. */
+const expireSessionCookie = (cookie: SessionCookie) => {
+	const { maxAge: _maxAge, ...attributes } = cookie.options
+	return HttpEffect.appendPreResponseHandler((_request, response) =>
+		Effect.succeed(HttpServerResponse.expireCookieUnsafe(response, cookie.name, attributes)),
+	)
+}
+
 /** POST /auth/logout: delete the session row and expire the cookie. Always 204, so signing out twice is fine. */
 const logout = (cookie: SessionCookie) =>
 	Effect.fn("http.logout")(
@@ -94,10 +108,7 @@ const logout = (cookie: SessionCookie) =>
 			if (Option.isSome(token)) {
 				yield* deleteSession(token.value)
 			}
-			const { maxAge: _maxAge, ...attributes } = cookie.options
-			yield* HttpEffect.appendPreResponseHandler((_request, response) =>
-				Effect.succeed(HttpServerResponse.expireCookieUnsafe(response, cookie.name, attributes)),
-			)
+			yield* expireSessionCookie(cookie)
 		},
 		(effect) =>
 			effect.pipe(
@@ -106,8 +117,56 @@ const logout = (cookie: SessionCookie) =>
 			),
 	)
 
+/** The last call of "Delete an account": a socket that passed the session check before the sessions went can reach the emptied User object, so close it again. The account is gone, so a failure is only logged. */
+const sweepUser = Effect.fn("http.sweepUser")(
+	function* (userId: UserId) {
+		yield* retryRpc(UserNs.use((users) => users.closeAccount(userId)))
+	},
+	(effect) =>
+		effect.pipe(
+			Effect.catchTags({
+				RpcFailed: (error) => Effect.logWarning("http.sweepUser", error),
+				InMatch: (error) => Effect.logWarning("http.sweepUser", error),
+			}),
+		),
+)
+
+/**
+ * DELETE /api/me: "Delete an account". The user comes from the session, never from the request. The User object is
+ * asked first, so a player in a match stays signed in (409). Then the sessions go and the cookie expires, so a later
+ * failure still signs this browser out and no tab can open a socket. Every step is safe to run twice, so a D1 failure
+ * retries the whole handler once; a step that still fails answers 503 and the account remains. A last `closeAccount` after the delete closes stragglers.
+ */
+const deleteMe = (cookie: SessionCookie, appOrigin: string) =>
+	Effect.fn("http.deleteMe")(
+		function* () {
+			const { userId } = yield* Api.CurrentSession
+			const request = yield* HttpServerRequest.HttpServerRequest
+			yield* checkOrigin(appOrigin, request.headers.origin)
+			yield* retryRpc(UserNs.use((users) => users.checkClosable(userId)))
+			yield* deleteUserSessions(userId)
+			yield* expireSessionCookie(cookie)
+			yield* retryRpc(UserNs.use((users) => users.closeAccount(userId)))
+			yield* deleteUser(userId)
+			yield* sweepUser(userId)
+		},
+		(effect) =>
+			effect.pipe(
+				Effect.retry({ times: 1, while: onlyD1 }),
+				Effect.catchTags({
+					BadOrigin: () => Effect.fail(new Api.BadOrigin()),
+					InMatch: () => Effect.fail(new Api.InMatch()),
+					D1Failed: unavailableAs("D1Failed", Api.D1Failed),
+					RpcFailed: unavailableAs("UserUnavailable", Api.UserUnavailable),
+				}),
+			),
+	)
+
 /** The `auth` group of `Api.DamdamanApi`. */
-export const authGroup = (cookie: SessionCookie) =>
+export const authGroup = (cookie: SessionCookie, appOrigin: string) =>
 	HttpApiBuilder.group(Api.DamdamanApi, "auth", (handlers) =>
-		handlers.handle("me", me(cookie)).handle("logout", logout(cookie)),
+		handlers
+			.handle("me", me(cookie))
+			.handle("logout", logout(cookie))
+			.handle("deleteMe", deleteMe(cookie, appOrigin)),
 	)

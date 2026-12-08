@@ -87,6 +87,8 @@ export class UserStorage extends Context.Service<
 		) => Effect.Effect<void, StorageFailed>
 		readonly profile: Effect.Effect<Option.Option<Profile>, StorageFailed>
 		readonly setProfile: (profile: Profile) => Effect.Effect<void, StorageFailed>
+		/** Every key: account deletion. */
+		readonly clear: Effect.Effect<void, StorageFailed>
 	}
 >()("UserStorage") {}
 
@@ -99,10 +101,11 @@ export type StoredValue =
 	| ReadonlyArray<StoredValue>
 	| { readonly [key: string]: StoredValue }
 
-/** The two calls a key-value storage needs to give the User object. `ctx.storage` has both. */
+/** The calls a key-value storage needs to give the User object. `ctx.storage` has all of them. */
 export interface Kv {
 	readonly get: (key: string) => Promise<StoredValue | undefined>
 	readonly put: (key: string, value: StoredValue) => Promise<void>
+	readonly deleteAll: () => Promise<void>
 }
 
 const attempt = <A>(use: () => Promise<A>) =>
@@ -112,9 +115,12 @@ const attempt = <A>(use: () => Promise<A>) =>
 	})
 
 /** `ctx.storage` as the key-value storage `Kv` asks for. The User and the Matchmaker objects both run on it. */
-export const kvOfStorage = (storage: Pick<DurableObjectStorage, "get" | "put">): Kv => ({
+export const kvOfStorage = (
+	storage: Pick<DurableObjectStorage, "get" | "put" | "deleteAll">,
+): Kv => ({
 	get: (key) => storage.get(key),
 	put: (key, value) => storage.put(key, value),
+	deleteAll: () => storage.deleteAll(),
 })
 
 /** Typed reads and writes of one key on a key-value storage. The Matchmaker's `QueueStorage` uses them too. */
@@ -147,5 +153,6 @@ export const layerKv = (kv: Kv) => {
 		setDeadlines: (deadlines) => write("deadlines", Deadlines, deadlines),
 		profile: read("profile", StoredProfile),
 		setProfile: (profile) => write("profile", StoredProfile, profile),
+		clear: attempt(() => kv.deleteAll()),
 	})
 }

@@ -40,7 +40,7 @@ test("the page names the contact address as a mailto link and shows its date", a
 		"mailto:contact@rangga.site",
 	)
 	await expect(page.getByText(/^Last updated /)).toBeVisible()
-	// Deletion is by email for now, so the page promises no button for it.
+	// The Delete account button lives in Settings, so this page has no button.
 	await expect(page.getByRole("button")).toHaveCount(0)
 })
 

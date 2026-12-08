@@ -173,6 +173,16 @@ export const userNs = (users: UserBinding): UserNs["Service"] => ({
 			.getByName(userId)
 			.closeInvite(inviteId, reason)
 			.pipe(Effect.mapError(rpcFailed(userId))),
+	checkClosable: (userId) =>
+		users
+			.getByName(userId)
+			.checkClosable()
+			.pipe(Effect.mapError(keepDomain(userId, "InMatch"))),
+	closeAccount: (userId) =>
+		users
+			.getByName(userId)
+			.closeAccount()
+			.pipe(Effect.mapError(keepDomain(userId, "InMatch", "RpcFailed"))),
 })
 
 /** The Matchmaker namespace: the stubs of its objects, by key. */

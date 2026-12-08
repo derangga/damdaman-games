@@ -48,7 +48,7 @@ import {
 	rearm,
 } from "./user-lobby.ts"
 import type { UserMemory } from "./user-lobby.ts"
-import { StatusConflict, transition } from "./user-status.ts"
+import { InMatch, StatusConflict, transition } from "./user-status.ts"
 
 /**
  * The lobby socket's upgrade, forwarded by the Worker. Any number of tabs can connect. Each one is told the status
@@ -120,9 +120,14 @@ const setProfile = Effect.fn("user.setProfile")(
  */
 const claim = Effect.fn("user.claim")(
 	function* (memory: UserMemory, roomId: RoomId, key: MmKey) {
-		// The card comes first. Its D1 call can wait, and an event may change the status meanwhile.
-		const card = cardOf(memory.userId, yield* profile(memory))
 		const storage = yield* UserStorage
+		// A user who has no queue spot (deleted, or back to idle) must not have a profile written into storage.
+		const before = yield* currentStatus()
+		if (!inRoom(before, roomId)) {
+			yield* Effect.fromResult(transition(before.status, "claim"))
+		}
+		// The card comes next. Its D1 call can wait, and an event may change the status meanwhile.
+		const card = cardOf(memory.userId, yield* profile(memory))
 		const current = yield* currentStatus()
 		if (inRoom(current, roomId)) {
 			return card
@@ -330,6 +335,68 @@ const leaveQueue = Effect.fn("user.leaveQueue")(
 	(effect) => effect.pipe(Effect.catchTag("StorageFailed", Effect.die)),
 )
 
+/** The status that allows closing the account: `in_match` and `accepting` do not. Reads it after a stale claim expired. */
+const closable = Effect.fn("user.closable")(
+	function* () {
+		const current = yield* currentStatus()
+		if (current.status === "in_match" || current.status === "accepting") {
+			return yield* new InMatch({ current: current.status })
+		}
+		return current
+	},
+	(effect) => effect.pipe(Effect.catchTag("StorageFailed", Effect.die)),
+)
+
+/** `checkClosable()`: `InMatch` for `in_match` and `accepting`. Changes nothing otherwise. */
+const checkClosable = () => closable().pipe(Effect.asVoid)
+
+/** An invite that closed already has nothing left to cancel. */
+const cancelIfPending = Effect.fn("user.cancelIfPending")(
+	function* (inviteId: InviteId) {
+		yield* cancelSent(inviteId)
+	},
+	(effect) => effect.pipe(Effect.catchTag("InviteClosed", () => Effect.void)),
+)
+
+/**
+ * `closeAccount()`: checks again, closes every socket first, so no tab can accept an invite or join a queue while the
+ * calls below wait (the sessions are gone, so a tab cannot come back). Then it leaves the queue or closes the invites
+ * the status holds, removes the alarm and empties the storage. A Matchmaker that does not answer fails with
+ * `RpcFailed` and keeps the storage: a stale entry would claim later, and the claim would write the profile again.
+ * A repeat finds `idle` and an empty object, and does nothing more.
+ */
+const closeAccount = Effect.fn("user.closeAccount")(
+	function* (memory: UserMemory) {
+		const storage = yield* UserStorage
+		const current = yield* closable()
+		const sockets = yield* Sockets
+		yield* Effect.forEach(
+			yield* sockets.all,
+			(socket) => sockets.close(socket, 1000, "account closed"),
+			{ discard: true },
+		)
+		if (current.status === "queued" && current.queue !== undefined) {
+			const matchmakers = yield* MatchmakerNs
+			yield* matchmakers.leave(mmKey(current.queue), memory.userId).pipe(retryRpc)
+			// A claim can land while `leave` waits: a user it put in a match is not cleared.
+			yield* closable()
+		}
+		if (current.status === "inviting" && current.inviteId !== undefined) {
+			yield* cancelIfPending(current.inviteId)
+		}
+		if (current.status === "invited") {
+			yield* Effect.forEach(
+				yield* storage.invitesIn,
+				(invite) => declineTo(memory, invite, "declined"),
+				{ concurrency: "unbounded", discard: true },
+			)
+		}
+		yield* (yield* Alarm).set(Option.none())
+		yield* storage.clear
+	},
+	(effect) => effect.pipe(Effect.catchTag("StorageFailed", Effect.die)),
+)
+
 const webSocketMessage = Effect.fn("user.webSocketMessage")(
 	function* (memory: UserMemory, socket: Socket, data: string | ArrayBuffer) {
 		const sockets = yield* Sockets
@@ -440,6 +507,8 @@ const make = Effect.fn("user.make")(function* (options: { readonly userId: UserI
 			declineInvite(inviteId, inviteeId, reason).pipe(Effect.provideContext(services)),
 		closeInvite: (inviteId: InviteId, reason: InviteClosedReason) =>
 			closeInvite(inviteId, reason).pipe(Effect.provideContext(services)),
+		checkClosable: () => checkClosable().pipe(Effect.provideContext(services)),
+		closeAccount: () => closeAccount(memory).pipe(Effect.provideContext(services)),
 		/** The Durable Object's alarm: the invite deadlines and the stale claim. */
 		alarm: () => alarm(memory).pipe(Effect.provideContext(services)),
 		/** Not an RPC method: the invite handlers need the user's own card. */

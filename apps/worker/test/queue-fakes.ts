@@ -75,6 +75,8 @@ export const scriptedUserNs = (
 		acceptInvite: () => never,
 		declineInvite: () => never,
 		closeInvite: () => never,
+		checkClosable: () => never,
+		closeAccount: () => never,
 	})
 	return {
 		calls,
@@ -184,6 +186,8 @@ export const world = (options: { roomFailures?: number } = {}) => {
 		acceptInvite: () => never,
 		declineInvite: () => never,
 		closeInvite: () => never,
+		checkClosable: () => never,
+		closeAccount: () => never,
 	})
 	const player = async (userId: UserId, name: string) => {
 		const h = userHarness({

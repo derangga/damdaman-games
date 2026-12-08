@@ -23,7 +23,7 @@ import type { D1Failed } from "./db.ts"
 
 /**
  * The match history in D1. `save` is "Save a finished match": a `matches` row and two `match_players` rows in one
- * batch, all `INSERT OR IGNORE`, so a retry from the Room's outbox never adds a duplicate. Production and tests both
+ * batch, all `INSERT OR IGNORE`, so a retry from the Room's outbox never adds a duplicate. A seat whose user is deleted gets no row. Production and tests both
  * run `layerHistoryDb` on `Db`: D1 in production, SQLite in memory in tests.
  */
 export class History extends Context.Service<
@@ -64,9 +64,10 @@ export const layerHistoryDb = Layer.effect(
 						],
 					},
 					...(["A", "B"] as const).map((seat) => ({
+						// A deleted player has no `users` row, and `INSERT OR IGNORE` does not skip a foreign-key error, so check first.
 						sql: `INSERT OR IGNORE INTO match_players (room_id, user_id, seat, outcome, ended_at)
-							VALUES (?, ?, ?, ?, ?)`,
-						params: [roomId, seats[seat], seat, outcomeOf(result, seat), endedAt],
+							SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM users WHERE id = ?)`,
+						params: [roomId, seats[seat], seat, outcomeOf(result, seat), endedAt, seats[seat]],
 					})),
 				]),
 		}

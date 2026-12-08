@@ -243,6 +243,35 @@ The user is found by provider and provider user id, never by email alone. If the
 
 A request with no cookie, or with a cookie that is not a token, still gets 204 and an expired cookie. After sign-out the old cookie finds no row, so `/api/me` and the socket upgrade answer 401.
 
+### Delete account
+
+`DELETE /api/me` deletes the signed-in player's account. The Delete account row in Settings asks first, in a modal dialog whose focus starts on Cancel. [The decision record](../decisions/account-deletion.md) explains the choices, and [Account deletion](database-design.md#account-deletion) lists what each store loses.
+
+```
+-> DELETE /api/me
+  -> check the session                          R: Db        E: NotSignedIn -> escape 401
+  -> check the Origin header                                 E: BadOrigin -> escape 403
+  -> ask the User object if it can close        R: UserNs    E: InMatch (in_match or accepting) -> escape 409, still signed in
+                                                             E: RpcFailed -> retry x2, then escape 503
+  -> delete every session row of the user       R: Db        E: D1Failed -> retry x1, then escape 503
+  -> expire the cookie
+  -> close the User object                      R: UserNs    E: InMatch -> escape 409, signed out, account kept
+                                                             E: RpcFailed -> retry x2, then escape 503
+    -> check the status again                                E: InMatch
+    -> close every lobby socket (1000)          (before any call, so no tab can act while the calls wait)
+    -> queued: leave the Matchmaker             R: MatchmakerNs  E: RpcFailed -> retry x2, then fail
+      -> check the status again                              E: InMatch (a claim landed while leave waited)
+    -> inviting: cancel the invite; invited: decline every invite
+    -> remove the alarm, delete all storage
+  -> delete the users row                       R: Db        E: D1Failed -> retry x1, then escape 503
+                                                (cascade: accounts, match_players)
+  -> close the User object again                R: UserNs    E: RpcFailed, InMatch -> log, still 204
+                                                (a socket upgrade that passed its session check before the delete)
+  -> 204
+```
+
+The sessions go first, so a tab whose socket the User object closes cannot open a new one: its reconnect gets 401 and it stops, as after a sign-out. Every step is safe to run twice. A failure after the sessions are gone leaves the player signed out with the account still there, and they sign in and delete again. The tab that deleted goes to the landing page, which shows "Your account was deleted." once.
+
 ### Open a socket
 
 The client opens two sockets:
@@ -837,6 +866,7 @@ The flows above each say how a step fails. This table collects the decisions in 
 | `IllegalTurn`, `IllegalDam`, `StaleSeq`  | Room         | Escape. Only the sender gets `game:rejected`, and nothing changes. The client plays the invalid-move sound and keeps the path.                                                                                                                                               |
 | `StatusConflict`, `InviteClosed`         | User object  | Escape. The sender gets `error` or `invite:closed`. Opening a closed link answers 404.                                                                                                                                                                                       |
 | `InvalidTarget`, `InviteTaken`           | User object  | Escape. The opener's request fails: `InvalidTarget` answers 400 and `InviteTaken` answers 409.                                                                                                                                                                               |
+| `InMatch`                                | User object  | Escape. `DELETE /api/me` answers 409, and Settings says to finish or leave the match first.                                                                                                                                                                                  |
 | `ParseError` on a client message         | Any socket   | Escape. The message is rejected, and the sender gets an `error` message with `tag: "ParseError"`. After 10 bad messages in one minute, the socket closes with code 1008.                                                                                                     |
 | `OAuthFailed`                            | Worker       | Escape to the landing page with a plain message                                                                                                                                                                                                                              |
 | `RateLimited`                            | Worker, User | Escape. `start` answers 429, and `callback` redirects to the landing page with `rate_limited`. A socket upgrade is accepted and closed with 4029. An `invite:send` over 5 in 60 seconds for the user gets an `error` message with `tag: "RateLimited"`, and nothing changes. |
@@ -855,7 +885,7 @@ The flows above each say how a step fails. This table collects the decisions in 
 | The engine throws                        | Room         | Die. The engine returns rule errors as values, so a throw is a bug.                                                                                                                                                                                                          |
 | `ParseError` on our own stored data      | Any          | Die                                                                                                                                                                                                                                                                          |
 
-Every call that is retried must be safe to receive twice. `join`, `leave`, `claim`, `unclaim`, `notifyMatch`, `init`, `release`, `moveRoom`, `openInvite`, `deliverInvite`, `declineInvite`, `closeInvite` and `acceptInvite` all check the ids they get, and they give the same answer to a repeat.
+Every call that is retried must be safe to receive twice. `join`, `leave`, `claim`, `unclaim`, `notifyMatch`, `init`, `release`, `moveRoom`, `openInvite`, `deliverInvite`, `declineInvite`, `closeInvite`, `acceptInvite`, `checkClosable` and `closeAccount` all check the ids they get, and they give the same answer to a repeat.
 
 ## Tests swap the services, not the graph
 
@@ -971,3 +1001,4 @@ These choices are hard to change later. A question that starts with "Decided:" i
 7. Decided: React builds the screens, and the board and the renderers stay framework-free. [The UI framework choice](tech-stack.md#use-react-for-the-screens-and-keep-the-board-framework-free) compares React, no framework, Vue and Solid.
 8. Decided: the backend uses Effect everywhere except the rules engine, which stays plain TypeScript. [The engine choice](tech-stack.md#use-effect-for-the-backend-and-keep-the-engine-plain) explains why.
 9. Decided: `packages/engine` stays plain TypeScript, and `verification/` holds a Bend 2 model of the rules with the proofs. [The decision](../decisions/engine-and-proofs.md) has the measurements and reasons.
+10. Decided: a player deletes their own account from Settings, at once. Their `users` row cascades, and opponents keep the match as "Deleted player". [The decision](../decisions/account-deletion.md) has the options and reasons.

@@ -59,3 +59,35 @@ export const logout = (): Promise<boolean> =>
 			}),
 		),
 	)
+
+/** Deletes the account. `in_match` means finish or leave the match first. Any other failure is `failed`, and may leave the player signed out. */
+export const deleteAccount = (): Promise<"deleted" | "in_match" | "failed"> =>
+	runApi((client) =>
+		client.auth.deleteMe().pipe(
+			Effect.as("deleted" as const),
+			Effect.catchTags({
+				InMatch: () => Effect.succeed("in_match" as const),
+				NotSignedIn: () => Effect.succeed("failed" as const),
+				BadOrigin: () => Effect.succeed("failed" as const),
+				D1Failed: () => Effect.succeed("failed" as const),
+				UserUnavailable: () => Effect.succeed("failed" as const),
+				HttpClientError: () => Effect.succeed("failed" as const),
+				SchemaError: () => Effect.succeed("failed" as const),
+			}),
+		),
+	)
+
+// A module flag, not the URL: a reload must not show the notice again.
+let accountDeleted = false
+
+/** Landing shows its "account deleted" notice once, after Settings calls this. */
+export const markAccountDeleted = (): void => {
+	accountDeleted = true
+}
+
+/** True once after `markAccountDeleted`, then false until it is called again. */
+export const takeAccountDeleted = (): boolean => {
+	const was = accountDeleted
+	accountDeleted = false
+	return was
+}

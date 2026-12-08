@@ -198,7 +198,8 @@ test("opening /privacy cold, signed out, shows the page in English and then in B
 		"Where it is kept and who else is involved",
 		"What stays on your device",
 		"How long we keep it",
-		"Ask for a copy, a fix or deletion",
+		"Delete your account",
+		"Ask for a copy, a fix or help signing in",
 	]) {
 		await expect(page.getByRole("heading", { name: section, level: 2 })).toBeVisible()
 	}

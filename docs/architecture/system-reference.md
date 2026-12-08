@@ -235,7 +235,7 @@ These laws hold for every input. Bend 2 proves them (see [Proofs with Bend 2](te
 
 ### HTTP API contract
 
-`DamdamanApi` in `packages/protocol/src/api.ts` declares the JSON routes with `effect/http-api`: `GET /api/me`, `POST /auth/logout`, `GET /api/history` and `POST /api/invites/open`. `DevApi`, beside it, declares `POST /auth/dev` and `POST /api/dev/match`. The Worker implements both with `HttpApiBuilder`, and serves `DevApi` only under the local dev gate. The web client is derived from them with `HttpApiClient.make` (`apps/web/src/net/api.ts`), so it builds no URL and reads no status: it matches on the error's tag.
+`DamdamanApi` in `packages/protocol/src/api.ts` declares the JSON routes with `effect/http-api`: `GET /api/me`, `DELETE /api/me`, `POST /auth/logout`, `GET /api/history` and `POST /api/invites/open`. `DevApi`, beside it, declares `POST /auth/dev` and `POST /api/dev/match`. The Worker implements both with `HttpApiBuilder`, and serves `DevApi` only under the local dev gate. The web client is derived from them with `HttpApiClient.make` (`apps/web/src/net/api.ts`), so it builds no URL and reads no status: it matches on the error's tag.
 
 An error is its encoded tagged struct, with the status declared on its class: `{ "_tag": "NotSignedIn" }` is 401, and `{ "_tag": "InviteClosed", "reason": "expired" }` is 404. A request that does not decode is 400 with an empty body. The `Session` middleware reads the session cookie and gives the handler the user, or answers `NotSignedIn`. It has no `HttpApiSecurity` scheme, because the cookie's name depends on the stage.
 
@@ -246,11 +246,20 @@ An error is its encoded tagged struct, with the status declared on its class: `{
 | `InviteClosed`    | 404    |
 | `InvalidTarget`   | 400    |
 | `InviteTaken`     | 409    |
+| `InMatch`         | 409    |
 | `D1Failed`        | 503    |
 | `UserUnavailable` | 503    |
 | `RoomUnavailable` | 502    |
 
 `/api/health`, the OAuth start and callback routes and the socket upgrades are not in the contract. Their errors keep the `{ "error": ... }` body.
+
+### HTTP route for account deletion
+
+| Route            | Body | Answers                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ---------------- | ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DELETE /api/me` | none | 204 with the session cookie expired: the account is gone and every session with it. No session is 401 `NotSignedIn`. An `Origin` that is not `APP_ORIGIN` is 403 `BadOrigin`. A player who is `in_match` or `accepting` is 409 `InMatch`. A User object that does not answer after the retries is 503 `UserUnavailable`, and a D1 failure after one retry is 503 `D1Failed`. A 409 or 503 after the sessions were deleted still expires the cookie, and the account remains. |
+
+[Delete account](system-design.md#delete-account) has the steps.
 
 ### HTTP routes for invites
 
@@ -293,22 +302,24 @@ The Room closes no socket for a rematch or a Back to lobby. It sends `room:moved
 
 ### Calls between objects
 
-| Object     | Method                                    | Called by                     | Safe to repeat                                                                                        |
-| ---------- | ----------------------------------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------- |
-| User       | `claim(roomId, key)`                      | Matchmaker                    | Yes, for the same `roomId`. Answers with the user's own card.                                         |
-| User       | `unclaim(roomId)`                         | Matchmaker                    | Yes. Does nothing if the user is not in `roomId`, or was told.                                        |
-| User       | `notifyMatch(roomId, opponent)`           | Matchmaker                    | Yes. Saves the opponent, and sends `match:found` to every tab.                                        |
-| User       | `openInvite(inviteId, opener)`            | Worker                        | Yes, for the same opener. A repeat runs `deliverInvite` again.                                        |
-| User       | `deliverInvite(invite)`                   | Inviter's User object         | Yes, for the same `inviteId`                                                                          |
-| User       | `declineInvite(inviteId, userId, reason)` | Invitee's User object         | Yes. Does nothing if the invite is already closed.                                                    |
-| User       | `closeInvite(inviteId, reason)`           | Inviter's User object         | Yes. Does nothing if the invitee no longer holds the invite.                                          |
-| User       | `acceptInvite(inviteId, userId)`          | Invitee's User object         | Yes. Answers `{ roomId, opponent }` again while A is in that room, and `InviteClosed` once A left it. |
-| User       | `moveRoom(oldId, newId)`                  | Room                          | Yes. Does nothing if the user is not in `oldId`.                                                      |
-| User       | `setProfile(profile)`                     | Worker, at each sign-in       | Yes                                                                                                   |
-| User       | `release(roomId)`                         | Room, Matchmaker              | Yes. Does nothing if the user is in another room.                                                     |
-| Matchmaker | `join(userId)`                            | User object                   | Yes. Adds the user once.                                                                              |
-| Matchmaker | `leave(userId)`                           | User object                   | Yes. Does nothing for a user who is not waiting.                                                      |
-| Room       | `init(setup, seats, firstSeat)`           | Matchmaker, User object, Room | Yes, for the same setup. Another one fails with `InitConflict`.                                       |
+| Object     | Method                                    | Called by                         | Safe to repeat                                                                                        |
+| ---------- | ----------------------------------------- | --------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| User       | `claim(roomId, key)`                      | Matchmaker                        | Yes, for the same `roomId`. Answers with the user's own card.                                         |
+| User       | `unclaim(roomId)`                         | Matchmaker                        | Yes. Does nothing if the user is not in `roomId`, or was told.                                        |
+| User       | `notifyMatch(roomId, opponent)`           | Matchmaker                        | Yes. Saves the opponent, and sends `match:found` to every tab.                                        |
+| User       | `openInvite(inviteId, opener)`            | Worker                            | Yes, for the same opener. A repeat runs `deliverInvite` again.                                        |
+| User       | `deliverInvite(invite)`                   | Inviter's User object             | Yes, for the same `inviteId`                                                                          |
+| User       | `declineInvite(inviteId, userId, reason)` | Invitee's User object             | Yes. Does nothing if the invite is already closed.                                                    |
+| User       | `closeInvite(inviteId, reason)`           | Inviter's User object             | Yes. Does nothing if the invitee no longer holds the invite.                                          |
+| User       | `acceptInvite(inviteId, userId)`          | Invitee's User object             | Yes. Answers `{ roomId, opponent }` again while A is in that room, and `InviteClosed` once A left it. |
+| User       | `moveRoom(oldId, newId)`                  | Room                              | Yes. Does nothing if the user is not in `oldId`.                                                      |
+| User       | `setProfile(profile)`                     | Worker, at each sign-in           | Yes                                                                                                   |
+| User       | `release(roomId)`                         | Room, Matchmaker                  | Yes. Does nothing if the user is in another room.                                                     |
+| User       | `checkClosable()`                         | Worker, at account deletion       | Yes. Changes nothing. `InMatch` when the user is `in_match` or `accepting`.                           |
+| User       | `closeAccount()`                          | Worker, twice at account deletion | Yes. An emptied object is `idle` and has nothing left to clear.                                       |
+| Matchmaker | `join(userId)`                            | User object                       | Yes. Adds the user once.                                                                              |
+| Matchmaker | `leave(userId)`                           | User object                       | Yes. Does nothing for a user who is not waiting.                                                      |
+| Room       | `init(setup, seats, firstSeat)`           | Matchmaker, User object, Room     | Yes, for the same setup. Another one fails with `InitConflict`.                                       |
 
 ## Storage
 
@@ -491,7 +502,7 @@ The page says what the code does. `app/rules-content.ts` holds its data: the sto
 
 `/privacy` is a public page, `app/PrivacyPage.tsx`, in the same `ReadingFrame` as the rules page and rendered by the same branch of `App`, so it also works signed in or out and opens no socket. Its text is a list of sections in the file, each one a set of messages (`privacy_*`) that the page calls when it draws. Two constants are in the file: `CONTACT_EMAIL`, the address for data requests (a `mailto` link, not a message, so both languages show it as it is), and `LAST_UPDATED`, the date under the title, formatted with `Intl` in the language of the page. Change `LAST_UPDATED` in the same commit as any change to the text, and change the text in the same commit as any change to what the Worker or the browser stores. Links to the page: Landing (next to the rules link) and the About block in Settings (`ABOUT_LINKS`). The Google OAuth consent screen points at it ([production setup](../guides/production-setup.md)).
 
-The page says what the code stores today: the email, display name and avatar URL from the provider (`users`, `accounts`), the session (`sessions`, only a hash of the token), the match history (`matches`, `match_players`), the User object's copy of the profile and its invites, the Room's storage until 3 days after the room closes, and what the browser keeps (`damdaman:settings`, `PARAGLIDE_LOCALE`, `damdaman:pendingInvite`, the session and OAuth state cookies, the Service Worker cache). The client draws initials, never the avatar picture, so no avatar host sees a player's IP address. Deletion is by email until account deletion exists, and the page does not mention a delete button. `apps/web/test/privacy.test.ts` checks the link, the date and the missing button. The page is not a claim that the game follows any law.
+The page says what the code stores today: the email, display name and avatar URL from the provider (`users`, `accounts`), the session (`sessions`, only a hash of the token), the match history (`matches`, `match_players`), the User object's copy of the profile and its invites, the Room's storage until 3 days after the room closes, and what the browser keeps (`damdaman:settings`, `PARAGLIDE_LOCALE`, `damdaman:pendingInvite`, the session and OAuth state cookies, the Service Worker cache). The client draws initials, never the avatar picture, so no avatar host sees a player's IP address. Deletion is the Delete account button in Settings. The page keeps `CONTACT_EMAIL` for a copy or a fix of data, and for a player who can no longer sign in, and it lists what a deletion does not reach: backups, logs and a closed Room's storage. `apps/web/test/privacy.test.ts` checks the link, the date and the deletion text. The page is not a claim that the game follows any law.
 
 ### Settings
 

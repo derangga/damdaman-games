@@ -37,6 +37,10 @@ export const memoryKv = (
 			map.set(key, structuredClone(value))
 			return Promise.resolve()
 		},
+		deleteAll: () => {
+			map.clear()
+			return Promise.resolve()
+		},
 	}
 }
 
@@ -119,6 +123,8 @@ export const userHarness = (
 				run(user.declineInvite(inviteId, inviteeId, reason)),
 			closeInvite: (inviteId: InviteId, reason: InviteClosedReason) =>
 				run(user.closeInvite(inviteId, reason)),
+			checkClosableExit: () => runExit(user.checkClosable()),
+			closeAccountExit: () => runExit(user.closeAccount()),
 			/** The Durable Object's alarm, fired by hand. */
 			alarm: () => run(user.alarm()),
 			/** Sends a message encoded as the client would. */
@@ -214,6 +220,8 @@ export const fakeUserNs = (options: { failFirst?: number; dieFirst?: number } = 
 		declineInvite: (userId, inviteId, inviteeId, reason) =>
 			attempt("declineInvite", userId, [inviteId, inviteeId, reason]),
 		closeInvite: (userId, inviteId, reason) => attempt("closeInvite", userId, [inviteId, reason]),
+		checkClosable: (userId) => attempt("checkClosable", userId),
+		closeAccount: (userId) => attempt("closeAccount", userId),
 	})
 	return { calls, headers, layer }
 }

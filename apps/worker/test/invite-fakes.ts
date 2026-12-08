@@ -123,6 +123,8 @@ export const inviteWorld = () => {
 				Effect.andThen(Effect.promise(() => who(userId).user.closeInvite(inviteId, reason))),
 				answered("closeInvite", userId),
 			),
+		checkClosable: () => never,
+		closeAccount: () => never,
 	})
 
 	const roomsLayer = Layer.effect(

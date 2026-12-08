@@ -43,6 +43,9 @@ export class InviteTaken extends Schema.TaggedError<InviteTaken>()(
 	{ httpApiStatus: 409 },
 ) {}
 
+/** The player is in a match, or about to start one, so the account cannot be deleted yet. */
+export class InMatch extends Schema.TaggedError<InMatch>()("InMatch", {}, { httpApiStatus: 409 }) {}
+
 export class D1Failed extends Schema.TaggedError<D1Failed>()(
 	"D1Failed",
 	{},
@@ -89,6 +92,10 @@ export const AuthGroup = HttpApiGroup.make("auth").add(
 	HttpApiEndpoint.get("me", "/api/me", { success: Me, error: D1Failed }).middleware(Session),
 	/** Always 204, so signing out twice is fine. */
 	HttpApiEndpoint.post("logout", "/auth/logout", { error: D1Failed }),
+	/** Deletes the signed-in player's account and ends every session. 204 with the cookie expired. */
+	HttpApiEndpoint.delete("deleteMe", "/api/me", {
+		error: [BadOrigin, InMatch, D1Failed, UserUnavailable],
+	}).middleware(Session),
 )
 
 export const HistoryGroup = HttpApiGroup.make("history")

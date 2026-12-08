@@ -273,7 +273,7 @@
 	outline-offset: 3px;
 }
 
-/* The Sign out confirm. */
+/* The Sign out and Delete account confirms. Closing animates too (display and overlay are discrete), and faster than opening. */
 .settings-confirm {
 	box-sizing: border-box;
 	width: min(360px, calc(100vw - 2 * var(--space-4)));
@@ -282,24 +282,43 @@
 	border-radius: var(--radius-xl);
 	background: var(--color-sky-deep);
 	color: var(--color-text);
+	/* Layout and place live here, not on [open] or :modal: both stop matching while the close still fades out. */
+	position: fixed;
+	inset: 0;
+	height: fit-content;
+	margin: auto;
+	flex-direction: column;
+	gap: var(--space-3);
+	opacity: 0;
+	transform: scale(0.96);
 	transition:
-		opacity 200ms var(--ease-out),
-		transform 200ms var(--ease-out);
+		opacity 150ms var(--ease-out),
+		transform 150ms var(--ease-out),
+		overlay 150ms allow-discrete,
+		display 150ms allow-discrete;
+}
+.settings-confirm[open] {
+	display: flex;
+	opacity: 1;
+	transform: none;
+	transition-duration: 200ms;
 	@starting-style {
 		opacity: 0;
 		transform: scale(0.96);
 	}
 }
-.settings-confirm[open] {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-3);
-}
 .settings-confirm::backdrop {
+	background: rgba(11, 46, 102, 0);
+	transition:
+		background-color 150ms ease,
+		overlay 150ms allow-discrete,
+		display 150ms allow-discrete;
+}
+.settings-confirm[open]::backdrop {
 	background: rgba(11, 46, 102, 0.6);
-	transition: opacity 200ms ease;
+	transition-duration: 200ms;
 	@starting-style {
-		opacity: 0;
+		background: rgba(11, 46, 102, 0);
 	}
 }
 .settings-confirm h2 {
@@ -313,6 +332,30 @@
 	text-align: center;
 	color: var(--color-text-muted);
 }
+/* Delete account has a paragraph, a list and a warning: centred lines next to a list read ragged, so it is all left-aligned. */
+.settings-confirm-long {
+	width: min(400px, calc(100vw - 2 * var(--space-4)));
+}
+.settings-confirm-long h2,
+.settings-confirm-long p {
+	text-align: left;
+}
+.settings-confirm ul {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	margin: 0 0 var(--space-3);
+	padding-left: var(--space-4);
+	color: var(--color-text-muted);
+}
+.settings-confirm li::marker {
+	color: var(--color-line);
+}
+/* The one line that must not be skimmed past. */
+.settings-confirm .settings-confirm-warning {
+	font-weight: 600;
+	color: var(--color-text);
+}
 .settings-confirm-buttons {
 	display: flex;
 	gap: var(--space-3);
@@ -321,8 +364,9 @@
 	flex: 1;
 }
 @media (prefers-reduced-motion: reduce) {
-	.settings-confirm {
-		transition: opacity 200ms ease;
+	.settings-confirm,
+	.settings-confirm[open] {
+		transform: none;
 		@starting-style {
 			transform: none;
 		}
@@ -398,6 +442,41 @@
 }
 .settings-block > p {
 	margin: 0;
+}
+/* Its own row below Sign out, named and explained like the account row. A light red, since --color-kite is under 3:1 on the slate button. */
+.settings-delete {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	padding: 14px;
+	border-radius: var(--radius-xl);
+	background: var(--color-sky-card);
+}
+.settings-delete-text {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-width: 0;
+}
+.settings-delete-name {
+	font-size: 18px;
+	font-weight: 600;
+}
+.settings-delete-hint {
+	font-size: var(--text-sm);
+	color: var(--color-text-muted);
+}
+.settings-delete .gb {
+	min-height: 48px;
+	margin: 0 0 0 auto;
+	padding: 0 18px;
+	font-size: 16px;
+	color: #ffb4a6;
+}
+@media (min-width: 900px) {
+	.settings-delete {
+		padding: 16px 18px;
+	}
 }
 
 @media (hover: hover) and (pointer: fine) {

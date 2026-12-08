@@ -110,6 +110,22 @@
 	opacity: 0.55;
 }
 
+.gb-kite {
+	background: var(--color-kite);
+	color: var(--color-on-kite);
+	box-shadow:
+		inset 0 2px 0 rgba(255, 255, 255, 0.4),
+		0 5px 0 var(--color-kite-edge);
+}
+.gb-kite:active:not(:disabled) {
+	box-shadow:
+		inset 0 2px 0 rgba(255, 255, 255, 0.4),
+		0 1px 0 var(--color-kite-edge);
+}
+.gb-kite:disabled {
+	opacity: 0.55;
+}
+
 /* A link in a button's clothes: no underline. */
 .gb-link {
 	text-decoration: none;

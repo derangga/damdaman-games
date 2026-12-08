@@ -10,7 +10,7 @@ const Base = ({
 	children,
 	...props
 }: Props & {
-	variant: "play" | "paper" | "dam" | "undo" | "cancel" | "slate" | "sun"
+	variant: "play" | "paper" | "dam" | "undo" | "cancel" | "slate" | "sun" | "kite"
 	children: ReactNode
 }) => (
 	<button type="button" className={`gb gb-${variant}`} {...props}>
@@ -106,6 +106,13 @@ const Slate = ({ children, ...props }: Props & { children: ReactNode }) => (
 	</Base>
 )
 
+/** A kite-red button with a text label, for the one choice that cannot be undone, such as deleting the account. */
+const Danger = ({ children, ...props }: Props & { children: ReactNode }) => (
+	<Base variant="kite" {...props}>
+		{children}
+	</Base>
+)
+
 /** The yellow Rematch button, with the turning arrows. */
 const Rematch = ({ children, onClick, ...props }: Props & { children: ReactNode }) => (
 	<Base variant="sun" onClick={withClick(onClick)} {...props}>
@@ -149,4 +156,4 @@ const PageLink = ({
 	</a>
 )
 
-export const Button = { Play, Undo, DAM, Cancel, Slate, Rematch, Paper, PageLink }
+export const Button = { Play, Undo, DAM, Cancel, Slate, Danger, Rematch, Paper, PageLink }
