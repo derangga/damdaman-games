@@ -37,7 +37,7 @@ const { Landing } = await import("../src/app/Landing")
 const { Lobby } = await import("../src/app/Lobby")
 const { MatchHeader } = await import("../src/app/MatchHeader")
 const { MatchMenu } = await import("../src/app/MatchMenu")
-const { computerOfUrl, OtherTab, Skeleton } = await import("../src/app/MatchScreen")
+const { computerOfUrl, levelOfUrl, OtherTab, Skeleton } = await import("../src/app/MatchScreen")
 const { PrivacyPage } = await import("../src/app/PrivacyPage")
 const { ReadingFrame } = await import("../src/app/ReadingFrame")
 const { Result } = await import("../src/app/Result")
@@ -650,6 +650,19 @@ describe("the screens under Indonesian", () => {
 			shownBy(inLocale("en", () => renderToStaticMarkup(lessonDone(index))))
 		expect(shown(3)).toContain("Play vs computer")
 		expect(shown(1)).not.toContain("Play vs computer")
+	})
+
+	test("the computer's level comes from ?level=, and a missing or unknown one is easy", () => {
+		for (const [search, expected] of [
+			["?vs=computer&level=hard", "hard"],
+			["?vs=computer&level=medium", "medium"],
+			["?vs=computer", "easy"],
+			["?vs=computer&level=impossible", "easy"],
+		] as const) {
+			Object.assign(location, { search })
+			expect(levelOfUrl(), search).toBe(expected)
+		}
+		Object.assign(location, { search: "" })
 	})
 
 	test("the lobby offers Play vs computer next to the tutorial", () => {

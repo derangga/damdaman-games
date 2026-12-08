@@ -16,6 +16,8 @@ import { DrawControls } from "../match/DrawControls"
 import { DrawPrompt } from "../match/DrawPrompt"
 import { GameEndBanner } from "../match/GameEndBanner"
 import { rulesHint } from "../match/hint"
+import { levels } from "../match/bot"
+import type { Level } from "../match/bot"
 import { botSource } from "../match/bot-source"
 import { defaultSetup, localSource } from "../match/local-source"
 import { MoveList } from "../match/MoveList"
@@ -69,12 +71,20 @@ const roomOfUrl = (): RoomId | "bad" | null => {
 export const computerOfUrl = () =>
 	new URLSearchParams(window.location.search).get("vs") === "computer"
 
+/** The computer's level from `?level=`. A missing or unknown one is easy, so links from before the levels still work. */
+export const levelOfUrl = (): Level => {
+	const level = new URLSearchParams(window.location.search).get("level")
+	return levels.find((each) => each === level) ?? "easy"
+}
+
 /** Where the match's views come from: the Room, the computer, or the other player on this device. */
-const sourceFor = (room: RoomId | null, computer: boolean) => {
+const sourceFor = (room: RoomId | null, computer: boolean, level: Level) => {
 	if (room) {
 		return roomSource(room)
 	}
-	return computer ? botSource(defaultSetup, LOCAL_BOTTOM) : localSource(defaultSetup, LOCAL_BOTTOM)
+	return computer
+		? botSource(defaultSetup, LOCAL_BOTTOM, { level })
+		: localSource(defaultSetup, LOCAL_BOTTOM)
 }
 
 /** The player's own seat, online or against the computer. Null on one screen, where both players share it. */
@@ -171,6 +181,7 @@ export const Skeleton = ({ notice }: { notice: string | null }) => (
 export const MatchScreen = () => {
 	const [room, setRoom] = useState(roomOfUrl)
 	const [computer] = useState(computerOfUrl)
+	const [level] = useState(levelOfUrl)
 	const setLastRoom = useAtomSet(lastRoomAtom)
 	/** A rematch moved the match to a new room: the URL follows, and Back still goes to where the player came from. */
 	const onMoved = useCallback(
@@ -187,7 +198,7 @@ export const MatchScreen = () => {
 			<LeaveLink />
 		</main>
 	) : (
-		<Match room={room} computer={computer} onMoved={onMoved} />
+		<Match room={room} computer={computer} level={level} onMoved={onMoved} />
 	)
 }
 
@@ -203,10 +214,13 @@ export const OtherTab = ({ onTakeOver }: { onTakeOver: () => void }) => (
 const Match = ({
 	room,
 	computer,
+	level,
 	onMoved,
 }: {
 	room: RoomId | null
 	computer: boolean
+	/** The computer's level. Play again keeps it. */
+	level: Level
 	onMoved: (roomId: RoomId) => void
 }) => {
 	const registry = useContext(RegistryContext)
@@ -244,7 +258,7 @@ const Match = ({
 		if (claim !== "mine") {
 			return
 		}
-		const source = sourceFor(room, solo)
+		const source = sourceFor(room, solo, level)
 		const connected = connectMatch(registry, source, { bottom: room ? undefined : LOCAL_BOTTOM })
 		// oxlint-disable-next-line react/set-state-in-effect -- the connection is the external system
 		setActions(connected)
@@ -252,7 +266,7 @@ const Match = ({
 			connected.dispose()
 			setActions(null)
 		}
-	}, [registry, room, solo, round, claim])
+	}, [registry, room, solo, level, round, claim])
 
 	useEffect(
 		() => watchMatchSounds(registry, { reduced: () => reduced, bottom: () => bottom }),

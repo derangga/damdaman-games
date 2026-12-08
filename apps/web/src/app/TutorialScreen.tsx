@@ -180,7 +180,7 @@ const LessonScreen = ({ index, onNext }: { index: number; onNext: () => void }) 
 						total={LESSONS.length}
 						onNext={onNext}
 						onQuickMatch={() => navigate("setup", { replace: true })}
-						onComputer={() => openComputer({ replace: true })}
+						onComputer={(level) => openComputer(level, { replace: true })}
 						onLobby={leave}
 					/>
 				)}

@@ -10,6 +10,7 @@ import { useHistory } from "../history/use-history"
 import { openInvite } from "../lobby/api"
 import { takePendingInvite } from "../lobby/link"
 import { useLobby } from "../lobby/store"
+import type { Level } from "../match/bot"
 import { m } from "../paraglide/messages.js"
 import { useAskNotifications } from "../pwa/notify"
 import { settingAtom } from "../settings/settings"
@@ -19,6 +20,7 @@ import { Alert } from "./Alert"
 import { DevPanel } from "./DevMatch"
 import { Avatar } from "./Avatar"
 import { InviteCard, InviteLinkCard } from "./InviteCards"
+import { LevelButtons } from "./LevelButtons"
 import { Link } from "./Link"
 import { can, connectionMessage, openMessage } from "./lobby-messages"
 import { lastRoomAtom, useOpenComputer, useOpenMatch } from "./room"
@@ -132,21 +134,45 @@ const ComputerIcon = () => (
 	</svg>
 )
 
-/** One row that starts a game against the computer, in the tutorial row's style. */
-const ComputerRow = ({ onPlay }: { onPlay: () => void }) => (
-	<button type="button" className="lobby-learn lobby-learn-row" onClick={onPlay}>
-		<span className="lobby-learn-icon">
-			<ComputerIcon />
-		</span>
-		<div className="lobby-learn-text">
-			<div className="lobby-learn-title">{m.lobby_play_computer()}</div>
-			<div className="lobby-learn-sub">{m.lobby_computer_sub()}</div>
-		</div>
-		<svg className="lobby-learn-chevron" viewBox="0 0 24 24" aria-hidden="true">
-			<path d="M9 5l7 7-7 7" />
-		</svg>
-	</button>
-)
+/**
+ * One row that starts a game against the computer, in the tutorial row's style. A tap opens it into a card with one
+ * button per level, in the tutorial offer's style.
+ */
+const ComputerRow = ({ onPlay }: { onPlay: (level: Level) => void }) => {
+	const [open, setOpen] = useState(false)
+	if (open) {
+		return (
+			<section className="lobby-learn" aria-label={m.lobby_play_computer()}>
+				<div className="lobby-learn-head">
+					<span className="lobby-learn-icon">
+						<ComputerIcon />
+					</span>
+					<div className="lobby-learn-text">
+						<div className="lobby-learn-title">{m.lobby_play_computer()}</div>
+						<div className="lobby-learn-sub">{m.computer_choose_level()}</div>
+					</div>
+				</div>
+				<div className="lobby-learn-actions">
+					<LevelButtons onPick={onPlay} />
+				</div>
+			</section>
+		)
+	}
+	return (
+		<button type="button" className="lobby-learn lobby-learn-row" onClick={() => setOpen(true)}>
+			<span className="lobby-learn-icon">
+				<ComputerIcon />
+			</span>
+			<div className="lobby-learn-text">
+				<div className="lobby-learn-title">{m.lobby_play_computer()}</div>
+				<div className="lobby-learn-sub">{m.lobby_computer_sub()}</div>
+			</div>
+			<svg className="lobby-learn-chevron" viewBox="0 0 24 24" aria-hidden="true">
+				<path d="M9 5l7 7-7 7" />
+			</svg>
+		</button>
+	)
+}
 
 /** The queue's waiting state. It lives in the lobby, where Setup sends the player after "Find a match". */
 const Waiting = ({ canLeave, onLeave }: { canLeave: boolean; onLeave: () => void }) => (
@@ -363,7 +389,7 @@ export const Lobby = () => {
 						onStart={() => navigate("tutorial")}
 						onSkip={() => setTutorial("skipped")}
 					/>
-					<ComputerRow onPlay={() => openComputer()} />
+					<ComputerRow onPlay={openComputer} />
 				</aside>
 			</div>
 

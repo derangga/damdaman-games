@@ -1,5 +1,6 @@
 import { Atom } from "effect/reactivity"
 import { useCallback } from "react"
+import type { Level } from "../match/bot"
 import { useNavigate } from "./router"
 
 /** The room of the match the player is in, kept so the lobby can offer a way back. Null when unknown. */
@@ -22,14 +23,14 @@ export const useOpenMatch = () => {
 }
 
 /**
- * Starts a game against the computer: the match screen with `?vs=computer`. It never reaches the Worker.
- * `replace` takes the place of the current entry, for the tutorial, which Back must not return to.
+ * Starts a game against the computer at `level`: the match screen with `?vs=computer&level=`. It never reaches the
+ * Worker. `replace` takes the place of the current entry, for the tutorial, which Back must not return to.
  */
 export const useOpenComputer = () => {
 	const navigate = useNavigate()
 	return useCallback(
-		(options?: { replace?: boolean }) =>
-			navigate("match", { search: "?vs=computer", replace: options?.replace }),
+		(level: Level, options?: { replace?: boolean }) =>
+			navigate("match", { search: `?vs=computer&level=${level}`, replace: options?.replace }),
 		[navigate],
 	)
 }

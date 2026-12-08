@@ -6,7 +6,7 @@ import { capturedBy, stonesLeft } from "../src/match/captured"
 import { BANK_MS, clockText, matchClocks, reading } from "../src/match/clock"
 import { damCandidates, pickDam } from "../src/match/dam"
 import { jumpCount } from "../src/match/path"
-import { botSource } from "../src/match/bot-source"
+import { botSource, levelName } from "../src/match/bot-source"
 import { defaultSetup, localSource } from "../src/match/local-source"
 import { IllegalDam, IllegalTurn, NotPlaying, StaleSeq } from "@damdaman/protocol"
 import { rulesHint } from "../src/match/hint"
@@ -238,7 +238,7 @@ const registry0 = () => {
 }
 
 describe("the computer game", () => {
-	test("the player is the human seat, and the other card says Computer", () => {
+	test("the player is the human seat, and the other card says Computer and its level", () => {
 		for (const locale of LOCALES) {
 			inLocale(locale, () => {
 				const registry = AtomRegistry.make()
@@ -248,7 +248,9 @@ describe("the computer game", () => {
 				const view = registry.get(serverAtom)!
 				expect(view.you).toBe("A")
 				expect(view.seats.A.name).toBe(m.common_you())
-				expect(view.seats.B.name).toBe(m.match_computer())
+				expect(view.seats.B.name).toBe(
+					m.match_computer_level({ level: levelName("easy").toLowerCase() }),
+				)
 				actions.dispose()
 			})
 		}

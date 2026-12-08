@@ -1,4 +1,7 @@
+import { useState } from "react"
+import { LevelButtons } from "../app/LevelButtons"
 import { SunButton } from "../app/SunButton"
+import type { Level } from "../match/bot"
 import { m } from "../paraglide/messages.js"
 import { Button } from "../ui/Button"
 import type { Lesson, PlayerStep, Progress } from "./lesson"
@@ -81,7 +84,7 @@ export const LessonCard = ({
 
 /**
  * Where the buttons are once a lesson is done: the same slot and height as the match buttons, so the board keeps its
- * size, and the next step is where the thumb already is.
+ * size, and the next step is where the thumb already is. Play vs computer swaps the buttons for one per level.
  */
 export const LessonDone = ({
 	index,
@@ -95,24 +98,32 @@ export const LessonDone = ({
 	total: number
 	onNext: () => void
 	onQuickMatch: () => void
-	onComputer: () => void
+	onComputer: (level: Level) => void
 	onLobby: () => void
-}) => (
-	<div className="actions">
-		<p className="status" role="status" data-tone="quiet">
-			<span className="status-dot" aria-hidden="true" />
-			{m.tutorial_lesson_done({ n: index + 1, total })}
-		</p>
-		<div className="buttons lesson-done-buttons">
-			{index < total - 1 ? (
-				<SunButton onClick={onNext}>{m.tutorial_next()}</SunButton>
-			) : (
-				<>
-					<Button.Slate onClick={onLobby}>{m.result_back()}</Button.Slate>
-					<Button.Slate onClick={onComputer}>{m.lobby_play_computer()}</Button.Slate>
-					<SunButton onClick={onQuickMatch}>{m.tutorial_quick_match()}</SunButton>
-				</>
-			)}
+}) => {
+	const [choosing, setChoosing] = useState(false)
+	const buttons = () => {
+		if (index < total - 1) {
+			return <SunButton onClick={onNext}>{m.tutorial_next()}</SunButton>
+		}
+		if (choosing) {
+			return <LevelButtons onPick={onComputer} />
+		}
+		return (
+			<>
+				<Button.Slate onClick={onLobby}>{m.result_back()}</Button.Slate>
+				<Button.Slate onClick={() => setChoosing(true)}>{m.lobby_play_computer()}</Button.Slate>
+				<SunButton onClick={onQuickMatch}>{m.tutorial_quick_match()}</SunButton>
+			</>
+		)
+	}
+	return (
+		<div className="actions">
+			<p className="status" role="status" data-tone="quiet">
+				<span className="status-dot" aria-hidden="true" />
+				{choosing ? m.computer_choose_level() : m.tutorial_lesson_done({ n: index + 1, total })}
+			</p>
+			<div className="buttons lesson-done-buttons">{buttons()}</div>
 		</div>
-	</div>
-)
+	)
+}
