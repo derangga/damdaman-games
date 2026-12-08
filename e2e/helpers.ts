@@ -1,5 +1,5 @@
-import { applyTurn, board, initialState, legalTurns, presetRules } from "@damdaman/engine"
-import type { GameState, Seat } from "@damdaman/engine"
+import { applyTurn, board, initialState, legalTurns, pointId, presetRules } from "@damdaman/engine"
+import type { GameState, PointId, Seat } from "@damdaman/engine"
 import { layout } from "@damdaman/renderer"
 import { expect } from "@playwright/test"
 import type { Browser, Page } from "@playwright/test"
@@ -69,7 +69,7 @@ export const seatPlayers = async (signedIn: ReadonlyArray<{ name: string; page: 
 	const name = await first()
 	const firstSeat = seated.find((p) => p.name === name)?.seat ?? "A"
 	return {
-		players: [one, two],
+		players: [one, two] as const,
 		state: initialState(presetRules("klasik", 16), firstSeat),
 	}
 }
@@ -83,10 +83,33 @@ const playerOf = (players: ReadonlyArray<Player>, seat: Seat) => {
 }
 
 /**
+ * Taps each point on the board canvas the way a person would, once the board is up and still. The board has no
+ * element for a point, but every renderer backend puts a point on the pixel `layout` gives it, so the test computes the
+ * pixel from the same function.
+ */
+const tapPoints = async (page: Page, seat: Seat, points: ReadonlyArray<PointId>) => {
+	const canvas = page.getByRole("img", { name: "Dam-daman board" })
+	await expect(canvas).toHaveAttribute("aria-busy", "false")
+	// `aria-busy` only covers animations. The board drops taps until its renderer is up, and the skeleton shows until then.
+	await expect(page.locator(".board .board-skeleton")).toHaveCount(0)
+	await canvas.scrollIntoViewIfNeeded()
+	const box = await canvas.boundingBox()
+	if (!box) {
+		throw new Error("The board has no box")
+	}
+	const where = layout(board(16), { width: box.width, height: box.height }, seat)
+	for (const point of points) {
+		const at = where.positions.get(point)
+		if (!at) {
+			throw new Error(`No pixel for ${point}`)
+		}
+		await page.mouse.click(box.x + at.x, box.y + at.y)
+	}
+}
+
+/**
  * Plays the engine's first legal turn for the player to move, tapping each point on the canvas the way a person would,
- * and waits until both screens say the other player is to move. The board has no element for a point, but every
- * renderer backend puts a point on the pixel `layout` gives it, so the test computes the pixel from the same function.
- * The engine is the oracle for what is legal, so the turns need no script. Its first legal turn makes the second
+ * and waits until both screens say the other player is to move. The engine is the oracle for what is legal, so the turns need no script. Its first legal turn makes the second
  * ply a capture, so a few plies cover a step, a jump and the Room's board update for both screens.
  */
 export const playTurn = async (players: ReadonlyArray<Player>, state: GameState) => {
@@ -100,24 +123,8 @@ export const playTurn = async (players: ReadonlyArray<Player>, state: GameState)
 		throw new Error(`The engine rejected its own turn: ${result.error.reason}`)
 	}
 	const { page } = mover
-	const canvas = page.getByRole("img", { name: "Dam-daman board" })
 	await expect(page.locator(".status")).toHaveText(`${mover.name} to move`)
-	await expect(canvas).toHaveAttribute("aria-busy", "false")
-	// `aria-busy` only covers animations. The board drops taps until its renderer is up, and the skeleton shows until then.
-	await expect(page.locator(".board .board-skeleton")).toHaveCount(0)
-	await canvas.scrollIntoViewIfNeeded()
-	const box = await canvas.boundingBox()
-	if (!box) {
-		throw new Error("The board has no box")
-	}
-	const where = layout(board(16), { width: box.width, height: box.height }, mover.seat)
-	for (const point of turn.path) {
-		const at = where.positions.get(point)
-		if (!at) {
-			throw new Error(`No pixel for ${point}`)
-		}
-		await page.mouse.click(box.x + at.x, box.y + at.y)
-	}
+	await tapPoints(page, mover.seat, turn.path)
 	await page.locator(".actions").getByRole("button", { name: /^Play/ }).click()
 	const next = playerOf(players, result.value.state.turn)
 	for (const { page: watching } of players) {
@@ -130,4 +137,61 @@ export const playTurn = async (players: ReadonlyArray<Player>, state: GameState)
 export const resign = async ({ page }: Player) => {
 	await page.locator(".match-foot").getByRole("button", { name: "Resign" }).click()
 	await page.getByRole("dialog").getByRole("button", { name: "Resign", exact: true }).click()
+}
+
+const p = pointId
+
+/** A step the player plays on the tutorial: the card text it shows, the points to tap, and what ends it. */
+type TutorialStep = {
+	text: string
+	points: ReadonlyArray<PointId>
+	end: "play" | "taps" | "dam"
+}
+
+/** The scripted lessons of `apps/web/src/tutorial/lessons.ts`, as the points the player taps. Each lesson ends on "Next lesson". */
+const TUTORIAL: ReadonlyArray<ReadonlyArray<TutorialStep>> = [
+	[
+		{ text: "Your stones are at the bottom", points: [p(2, 2), p(2, 3)], end: "play" },
+		{ text: "Stones can also step sideways", points: [p(2, 3), p(1, 3)], end: "play" },
+		{ text: "Stones never step backward", points: [p(1, 3), p(1, 2)], end: "taps" },
+		// The refused step left the stone at 1,3 picked, so only the landing is tapped.
+		{ text: "To capture, jump over", points: [p(1, 5)], end: "play" },
+	],
+	[{ text: "After a capture", points: [p(2, 2), p(2, 4), p(2, 6)], end: "play" }],
+	[
+		{ text: "Move this stone forward", points: [p(0, 2), p(0, 3)], end: "play" },
+		// Any 3 of the opponent's stones.
+		{ text: "Your opponent could have captured", points: [p(0, 4), p(4, 5), p(3, 6)], end: "dam" },
+	],
+	[
+		{ text: "Move to the tip", points: [p(2, 7), p(2, 8)], end: "play" },
+		{ text: "A king slides", points: [p(2, 8), p(2, 5)], end: "play" },
+	],
+]
+
+/** From the tutorial's first lesson: plays all four, so the card ends on its three ways out. */
+export const playTutorial = async (page: Page) => {
+	for (const [lesson, steps] of TUTORIAL.entries()) {
+		for (const step of steps) {
+			// The scripted reply comes after the move, and the card shows the next step once it has.
+			await expect(page.locator(".lesson-body > div").first()).toContainText(step.text)
+			if (step.end === "dam") {
+				await page.getByRole("button", { name: /Call DAM/ }).click()
+			}
+			if (step.end === "play") {
+				await tapPoints(page, "A", step.points)
+				await page.locator(".actions").getByRole("button", { name: /^Play/ }).click()
+				continue
+			}
+			// The tutorial reads the pick from the last render, so a second tap waits for the first to show.
+			for (const point of step.points) {
+				await tapPoints(page, "A", [point])
+				await page.waitForTimeout(300)
+			}
+		}
+		if (lesson < TUTORIAL.length - 1) {
+			await page.getByRole("button", { name: "Next lesson" }).click()
+		}
+	}
+	await expect(page.getByRole("button", { name: "Quick match" })).toBeVisible()
 }

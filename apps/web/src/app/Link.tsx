@@ -6,11 +6,14 @@ export const Link = ({
 	to,
 	className,
 	current = false,
+	onGo,
 	children,
 }: {
 	to: Route
 	className?: string
 	current?: boolean
+	/** Runs in place of the move to `to`, for a way out that is not a plain push. `href` stays the real address. */
+	onGo?: () => void
 	children: ReactNode
 }) => {
 	const navigate = useNavigate()
@@ -23,7 +26,11 @@ export const Link = ({
 			return
 		}
 		event.preventDefault()
-		navigate(to)
+		if (onGo) {
+			onGo()
+		} else {
+			navigate(to)
+		}
 	}
 	return (
 		<a

@@ -48,7 +48,7 @@ import { MatchMenu } from "./MatchMenu"
 import type { Panel } from "./MatchMenu"
 import { Result, resultSound } from "./Result"
 import { lastRoomAtom } from "./room"
-import { useNavigate } from "./router"
+import { useLeaveToLobby, writeEntry } from "./router"
 import "../match/match.css"
 import "./match-screen.css"
 import "./other-tab.css"
@@ -131,7 +131,14 @@ const seatLabel = (result: MatchResult | Over | null, seat: Seat) => {
 }
 
 /** Leaves the match: a link back to the lobby. The arrow is a mark, not a word. */
-const LeaveLink = () => <Link to="lobby">‹ {m.match_leave_link()}</Link>
+const LeaveLink = () => {
+	const leave = useLeaveToLobby()
+	return (
+		<Link to="lobby" onGo={leave}>
+			‹ {m.match_leave_link()}
+		</Link>
+	)
+}
 
 export const Skeleton = ({ notice }: { notice: string | null }) => (
 	<div className="match" aria-busy="true" aria-label={m.match_loading()}>
@@ -168,7 +175,7 @@ export const MatchScreen = () => {
 	/** A rematch moved the match to a new room: the URL follows, and Back still goes to where the player came from. */
 	const onMoved = useCallback(
 		(roomId: RoomId) => {
-			window.history.replaceState(null, "", `/match?room=${roomId}`)
+			writeEntry(`/match?room=${roomId}`, true)
 			setLastRoom(roomId)
 			setRoom(roomId)
 		},
@@ -203,7 +210,7 @@ const Match = ({
 	onMoved: (roomId: RoomId) => void
 }) => {
 	const registry = useContext(RegistryContext)
-	const navigate = useNavigate()
+	const leave = useLeaveToLobby()
 	const [round, setRound] = useState(0)
 	const [actions, setActions] = useState<MatchActions | null>(null)
 	const [marked, setPicks] = useState<ReadonlyArray<PointId> | null>(null)
@@ -329,7 +336,7 @@ const Match = ({
 				onRematch={actions.rematch}
 				onLeave={() => {
 					actions.leave()
-					navigate("lobby")
+					leave()
 				}}
 			/>
 		)
@@ -437,7 +444,7 @@ const Match = ({
 				hint={hint}
 				opponent={opponent}
 				actions={actions}
-				onLeave={() => navigate("lobby")}
+				onLeave={leave}
 			/>
 		</div>
 	)

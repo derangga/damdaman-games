@@ -18,7 +18,7 @@ import { tutorialSource } from "../tutorial/source"
 import { useReducedMotion } from "../ui/useReducedMotion"
 import { Link } from "./Link"
 import { useOpenComputer } from "./room"
-import { useNavigate } from "./router"
+import { useLeaveToLobby, useNavigate } from "./router"
 import "../match/match.css"
 import "./match-screen.css"
 import "../tutorial/tutorial.css"
@@ -26,17 +26,20 @@ import "../tutorial/tutorial.css"
 const tutorialSetting = settingAtom("tutorial")
 
 /** The top of the game: the way out, the title and the sound. Leaving changes nothing: the lobby still offers it. */
-const TutorialHeader = () => (
-	<header className="tutorial-head">
-		<Link to="lobby" className="tutorial-leave">
-			‹ {m.match_leave_link()}
-		</Link>
-		<h1 className="tutorial-title">{m.title_tutorial()}</h1>
-		<span className="tutorial-sound">
-			<SoundToggle />
-		</span>
-	</header>
-)
+const TutorialHeader = () => {
+	const leave = useLeaveToLobby()
+	return (
+		<header className="tutorial-head">
+			<Link to="lobby" className="tutorial-leave" onGo={leave}>
+				‹ {m.match_leave_link()}
+			</Link>
+			<h1 className="tutorial-title">{m.title_tutorial()}</h1>
+			<span className="tutorial-sound">
+				<SoundToggle />
+			</span>
+		</header>
+	)
+}
 
 /** The tutorial: one lesson at a time on a real board, with no clock and no opponent but the script. */
 export const TutorialScreen = () => {
@@ -47,6 +50,7 @@ export const TutorialScreen = () => {
 
 const LessonScreen = ({ index, onNext }: { index: number; onNext: () => void }) => {
 	const registry = useContext(RegistryContext)
+	const leave = useLeaveToLobby()
 	const navigate = useNavigate()
 	const openComputer = useOpenComputer()
 	const setTutorial = useAtomSet(tutorialSetting)
@@ -144,7 +148,7 @@ const LessonScreen = ({ index, onNext }: { index: number; onNext: () => void }) 
 				canSkip={firstRun}
 				onSkip={() => {
 					setTutorial("skipped")
-					navigate("lobby")
+					leave()
 				}}
 			/>
 			<BoardView
@@ -175,9 +179,9 @@ const LessonScreen = ({ index, onNext }: { index: number; onNext: () => void }) 
 						index={index}
 						total={LESSONS.length}
 						onNext={onNext}
-						onQuickMatch={() => navigate("setup")}
-						onComputer={openComputer}
-						onLobby={() => navigate("lobby")}
+						onQuickMatch={() => navigate("setup", { replace: true })}
+						onComputer={() => openComputer({ replace: true })}
+						onLobby={leave}
 					/>
 				)}
 			</div>

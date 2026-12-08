@@ -29,8 +29,7 @@ const DevMatch = ({ me }: { me: Me }) => {
 			return
 		}
 		// The router matches paths only, so the room goes in the URL by hand. That URL is the link for the other player.
-		window.history.pushState(null, "", `/match?room=${roomId}`)
-		navigate("match")
+		navigate("match", { search: `?room=${roomId}` })
 	}
 
 	return (

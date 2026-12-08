@@ -363,7 +363,7 @@ export const Lobby = () => {
 						onStart={() => navigate("tutorial")}
 						onSkip={() => setTutorial("skipped")}
 					/>
-					<ComputerRow onPlay={openComputer} />
+					<ComputerRow onPlay={() => openComputer()} />
 				</aside>
 			</div>
 
