@@ -103,10 +103,9 @@ export const Landing = () => {
 						<p className="landing-consent">
 							{m.landing_consent()} <Link to="privacy">{m.title_privacy()}</Link>.
 						</p>
-						<div className="landing-links">
-							<Link to="rules">{m.rules_link()}</Link>
-							<Link to="privacy">{m.title_privacy()}</Link>
-						</div>
+						<Link to="rules" className="landing-rules">
+							{m.rules_link()}
+						</Link>
 					</div>
 				</div>
 			</div>

@@ -1,19 +1,7 @@
 import { expect, test } from "@playwright/test"
 import { signIn } from "./helpers"
 
-test("signed out, the landing link opens the privacy policy and Back returns to the landing page", async ({
-	page,
-}) => {
-	await page.goto("/")
-	await page.locator(".landing-links").getByRole("link", { name: "Privacy policy" }).click()
-	await expect(page).toHaveURL(/\/privacy$/)
-	await expect(page.getByRole("heading", { name: "Privacy policy", level: 1 })).toBeVisible()
-	await page.getByRole("link", { name: "Back" }).click()
-	await expect(page).toHaveURL(/\/$/)
-	await expect(page.getByRole("link", { name: "Continue with Google" })).toBeVisible()
-})
-
-test("signed out, the consent line under the sign-in buttons links to the privacy policy", async ({
+test("signed out, the consent line links to the privacy policy and Back returns to the landing page", async ({
 	page,
 }) => {
 	await page.goto("/")
@@ -22,6 +10,9 @@ test("signed out, the consent line under the sign-in buttons links to the privac
 	await consent.getByRole("link", { name: "Privacy policy" }).click()
 	await expect(page).toHaveURL(/\/privacy$/)
 	await expect(page.getByRole("heading", { name: "Privacy policy", level: 1 })).toBeVisible()
+	await page.getByRole("link", { name: "Back" }).click()
+	await expect(page).toHaveURL(/\/$/)
+	await expect(page.getByRole("link", { name: "Continue with Google" })).toBeVisible()
 })
 
 test("signed out, Back on a privacy page opened cold goes to the landing page", async ({

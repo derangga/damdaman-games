@@ -216,20 +216,25 @@
 .landing-consent {
 	margin: 0;
 	text-align: center;
+	text-wrap: balance;
 	color: var(--color-text-muted);
 	font-size: var(--text-sm);
 }
-/* The pages about the game, side by side under the sign-in buttons. */
-.landing-links {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	justify-content: center;
-	column-gap: var(--space-4);
+.landing-consent a {
+	padding-block: var(--space-2); /* a taller tap target that does not move the line */
+	text-underline-offset: 3px;
 }
-.landing-links a {
+/* The one link that is not about signing in. */
+.landing-rules {
 	display: flex;
 	align-items: center;
+	align-self: center;
 	min-height: 44px;
+	padding-inline: var(--space-4);
 	font-weight: 600;
+	text-underline-offset: 4px;
+	transition: transform var(--dur-press) var(--ease-out);
+}
+.landing-rules:active {
+	transform: scale(0.97);
 }
