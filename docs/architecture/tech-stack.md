@@ -154,6 +154,7 @@ Each package exports TypeScript source through `exports` in its `package.json`. 
 | D1 tables                                                                          | `apps/worker/migrations`                       |
 | Match store and hints                                                              | `apps/web/src/match`                           |
 | Lobby store, invite links and the open-invite call                                 | `apps/web/src/lobby`                           |
+| Tutorial lessons, their source, the guide layer and the lesson card                | `apps/web/src/tutorial`                        |
 | Lobby socket                                                                       | `apps/web/src/net/lobby-socket.ts`             |
 | Renderer interface and backends                                                    | `packages/renderer/src`                        |
 | Sounds                                                                             | `apps/web/src/audio`, `apps/web/public/sounds` |

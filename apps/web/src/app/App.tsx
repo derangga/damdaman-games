@@ -21,6 +21,7 @@ import type { Route } from "./router"
 import { Settings } from "./Settings"
 import { Setup } from "./Setup"
 import { Shell } from "./Shell"
+import { TutorialScreen } from "./TutorialScreen"
 
 // Screens still empty render their title until their phase builds them.
 const Screen = ({ route }: { route: Route }) => {
@@ -38,7 +39,11 @@ const Screen = ({ route }: { route: Route }) => {
 	}
 }
 
-/** The screens that hold the lobby socket. Landing has no session, and the match screen must not be interrupted. */
+/**
+ * The screens in the shell that hold the lobby socket. Landing has no session, and the match screen must not be
+ * interrupted. The tutorial holds it too, outside the shell: it is practice, so a player still in the queue goes to the
+ * match the lobby finds.
+ */
 const lobbyRoutes = new Set<Route>(["lobby", "setup", "settings", "history"])
 
 /** Goes to the match when the lobby finds one, and shows what the lobby has to say. */
@@ -122,6 +127,15 @@ export const App = () => {
 	// The match screen fills the page and has its own way out.
 	if (route === "match") {
 		return <MatchScreen />
+	}
+	// A game like the match: the whole page, no tab bar, its own way out.
+	if (route === "tutorial") {
+		return (
+			<>
+				<LobbyWatcher />
+				<TutorialScreen />
+			</>
+		)
 	}
 	if (route === "landing") {
 		return <Landing />

@@ -29,6 +29,8 @@ const specs = {
 	muted: spec(Schema.Boolean, DEFAULT_LEVELS.muted),
 	/** Notify about invites while the tab is hidden. The browser's permission still decides whether one shows. */
 	inviteNotifications: spec(Schema.Boolean, true),
+	/** Whether the lobby still offers the tutorial. Finishing it sets `done`, skipping it `skipped`. */
+	tutorial: spec(Schema.Literals(["unseen", "done", "skipped"]), "unseen"),
 }
 
 interface ToSchema extends Struct.Lambda {

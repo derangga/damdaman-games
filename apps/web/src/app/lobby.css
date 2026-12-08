@@ -257,6 +257,139 @@
 	}
 }
 
+/* The tutorial card: an offer while the tutorial is unseen, then one row that replays it. A new state enters 200 ms ease-out. */
+.lobby-learn {
+	box-sizing: border-box;
+	width: 100%;
+	padding: var(--space-4);
+	border-radius: var(--radius-xl);
+	background: var(--color-sky-card);
+	color: var(--color-text);
+	transition:
+		opacity 200ms var(--ease-out),
+		transform 200ms var(--ease-out);
+	@starting-style {
+		opacity: 0;
+		transform: translateY(6px);
+	}
+}
+.lobby-learn-head {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+}
+.lobby-learn-icon {
+	flex: none;
+	display: grid;
+	place-items: center;
+	width: 48px;
+	height: 48px;
+	border-radius: var(--radius-md);
+	background: var(--color-sky-deep);
+	color: var(--color-sun);
+}
+.lobby-learn-icon svg {
+	width: 30px;
+	height: 40px;
+}
+.lobby-learn-text {
+	flex: 1;
+	min-width: 0;
+}
+.lobby-learn-title {
+	font-size: var(--text-lg);
+	font-weight: 700;
+	line-height: 1.25;
+	text-wrap: balance;
+}
+.lobby-learn-sub {
+	margin-top: 2px;
+	font-size: var(--text-sm);
+	color: var(--color-text-muted);
+}
+.lobby-learn-actions {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	margin-top: var(--space-4);
+}
+.lobby-learn-actions .gb {
+	flex: 1;
+	min-height: 52px;
+}
+/* Skip is the quiet choice: text, not a second slab next to Start. */
+.lobby-learn-skip {
+	flex: none;
+	min-width: 88px;
+	min-height: 52px;
+	margin-bottom: 5px; /* level with Start, which sits on its 5 px edge */
+	padding: 0 var(--space-4);
+	border: 0;
+	border-radius: var(--radius-lg);
+	background: transparent;
+	color: var(--color-text-muted);
+	font: inherit;
+	font-size: var(--text-md);
+	font-weight: 600;
+	cursor: pointer;
+	touch-action: manipulation;
+	transition:
+		background-color 150ms ease,
+		transform 160ms var(--ease-out);
+}
+.lobby-learn-skip:active {
+	transform: scale(0.97);
+}
+.lobby-learn-skip:focus-visible,
+.lobby-learn-row:focus-visible {
+	outline: 3px solid var(--color-sun);
+	outline-offset: 3px;
+}
+.lobby-learn-row {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	border: 0;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+	touch-action: manipulation;
+	transition:
+		opacity 200ms var(--ease-out),
+		transform 160ms var(--ease-out),
+		background-color 150ms ease;
+}
+.lobby-learn-row:active {
+	transform: scale(0.98);
+}
+.lobby-learn-chevron {
+	flex: none;
+	width: 20px;
+	height: 20px;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 2.2;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+@media (hover: hover) and (pointer: fine) {
+	.lobby-learn-skip:hover,
+	.lobby-learn-row:hover {
+		background-color: var(--color-sky-deep);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.lobby-learn {
+		@starting-style {
+			transform: none;
+		}
+	}
+	.lobby-learn-skip:active,
+	.lobby-learn-row:active {
+		transform: none;
+	}
+}
+
 /* The play card and the panel under it. Phones keep the card alone: their design has no recent matches. */
 .lobby-grid,
 .lobby-main {
@@ -344,6 +477,33 @@
 	}
 	.lobby-play-sub {
 		font-size: var(--text-xl);
+	}
+	.lobby-side {
+		align-self: start;
+	}
+	.lobby-learn-offer {
+		padding: var(--space-5);
+	}
+	.lobby-learn-offer .lobby-learn-head {
+		flex-direction: column;
+		align-items: flex-start;
+	}
+	.lobby-learn-offer .lobby-learn-icon {
+		width: 64px;
+		height: 64px;
+	}
+	.lobby-learn-offer .lobby-learn-icon svg {
+		width: 40px;
+		height: 54px;
+	}
+	.lobby-learn-offer .lobby-learn-title {
+		font-size: var(--text-xl);
+	}
+	.lobby-learn-offer .lobby-learn-sub {
+		font-size: var(--text-md);
+	}
+	.lobby-learn-offer .lobby-learn-actions {
+		margin-top: var(--space-5);
 	}
 	.lobby-recent {
 		display: block;

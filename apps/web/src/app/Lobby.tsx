@@ -12,6 +12,7 @@ import { takePendingInvite } from "../lobby/link"
 import { useLobby } from "../lobby/store"
 import { m } from "../paraglide/messages.js"
 import { useAskNotifications } from "../pwa/notify"
+import { settingAtom } from "../settings/settings"
 import { Button } from "../ui/Button"
 import { acceptingAtom } from "./accepting"
 import { Alert } from "./Alert"
@@ -24,6 +25,93 @@ import { lastRoomAtom, useOpenMatch } from "./room"
 import { useNavigate } from "./router"
 import { SunButton } from "./SunButton"
 import "./lobby.css"
+
+const tutorialAtom = settingAtom("tutorial")
+
+/** The guide's ring around a stone, with the arrow out of it: the tutorial's own mark. */
+const LearnIcon = () => (
+	<svg viewBox="7 2 34 46" aria-hidden="true">
+		<circle
+			cx="24"
+			cy="30"
+			r="15"
+			fill="none"
+			stroke="currentColor"
+			strokeWidth="3"
+			strokeDasharray="5 4"
+		/>
+		<circle
+			cx="24"
+			cy="30"
+			r="8"
+			fill="var(--stone-b)"
+			stroke="var(--stone-b-ring)"
+			strokeWidth="2.5"
+		/>
+		<path
+			d="M24 14V4m-5 5 5-5 5 5"
+			fill="none"
+			stroke="currentColor"
+			strokeWidth="3"
+			strokeLinecap="round"
+			strokeLinejoin="round"
+		/>
+	</svg>
+)
+
+/** The card's title and the line under it. */
+const LearnText = ({ title }: { title: string }) => (
+	<div className="lobby-learn-text">
+		<div className="lobby-learn-title" id="lobby-learn-title">
+			{title}
+		</div>
+		<div className="lobby-learn-sub">{m.tutorial_offer_sub()}</div>
+	</div>
+)
+
+/**
+ * The tutorial's place in the lobby. While it is unseen, the card offers it with Start and Skip; Start leaves the setting
+ * alone, Skip hides the offer for good. After that the card is one row that replays it.
+ */
+const LearnCard = ({
+	offer,
+	onStart,
+	onSkip,
+}: {
+	offer: boolean
+	onStart: () => void
+	onSkip: () => void
+}) => {
+	if (!offer) {
+		return (
+			<button type="button" className="lobby-learn lobby-learn-row" onClick={onStart}>
+				<span className="lobby-learn-icon">
+					<LearnIcon />
+				</span>
+				<LearnText title={m.lobby_tutorial()} />
+				<svg className="lobby-learn-chevron" viewBox="0 0 24 24" aria-hidden="true">
+					<path d="M9 5l7 7-7 7" />
+				</svg>
+			</button>
+		)
+	}
+	return (
+		<section className="lobby-learn lobby-learn-offer" aria-labelledby="lobby-learn-title">
+			<div className="lobby-learn-head">
+				<span className="lobby-learn-icon">
+					<LearnIcon />
+				</span>
+				<LearnText title={m.tutorial_offer_title()} />
+			</div>
+			<div className="lobby-learn-actions">
+				<SunButton onClick={onStart}>{m.tutorial_offer_start()}</SunButton>
+				<button type="button" className="lobby-learn-skip" onClick={onSkip}>
+					{m.tutorial_offer_skip()}
+				</button>
+			</div>
+		</section>
+	)
+}
 
 /** The queue's waiting state. It lives in the lobby, where Setup sends the player after "Find a match". */
 const Waiting = ({ canLeave, onLeave }: { canLeave: boolean; onLeave: () => void }) => (
@@ -170,6 +258,7 @@ export const Lobby = () => {
 	const openMatch = useOpenMatch()
 	const room = useAtomValue(lastRoomAtom)
 	const [accepting, setAccepting] = useAtom(acceptingAtom)
+	const [tutorial, setTutorial] = useAtom(tutorialAtom)
 	const allowed = can(state.status, state.connection, accepting !== null)
 	const problem = connectionMessage(state.connection)
 
@@ -217,7 +306,7 @@ export const Lobby = () => {
 				/>
 			)}
 
-			{/* From 900px up this is the design's two columns; the right one is Friends online, which invite links replaced. */}
+			{/* From 900px up this is the design's two columns: play on the left, learning on the right. */}
 			<div className="lobby-grid">
 				<div className="lobby-main">
 					<Action
@@ -230,6 +319,15 @@ export const Lobby = () => {
 					/>
 					<RecentMatches />
 				</div>
+				{/* The column Friends online left empty. Phones stack it under Play. A new key swaps the offer for the row with its entrance. */}
+				<aside className="lobby-side">
+					<LearnCard
+						key={tutorial === "unseen" ? "offer" : "row"}
+						offer={tutorial === "unseen"}
+						onStart={() => navigate("tutorial")}
+						onSkip={() => setTutorial("skipped")}
+					/>
+				</aside>
 			</div>
 
 			{import.meta.env.DEV && <DevPanel />}

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import type { Seat } from "@damdaman/engine"
-import { presetRules } from "@damdaman/engine"
+import { pointId, presetRules } from "@damdaman/engine"
 import type {
 	HistoryEntry,
 	InviteId,
@@ -18,6 +18,8 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { defaultSetup, localSource } from "../src/match/local-source"
 import type { LobbyState } from "../src/lobby/store"
 import { connectMatch, serverAtom } from "../src/match/store"
+import { m } from "../src/paraglide/messages.js"
+import type { Lesson, PlayerStep, Progress } from "../src/tutorial/lesson"
 import type { Rematch } from "../src/match/store"
 import type { MatchResult, MatchView } from "../src/match/types"
 import { inLocale } from "./locale"
@@ -50,6 +52,9 @@ const { DrawControls } = await import("../src/match/DrawControls")
 const { DrawPrompt } = await import("../src/match/DrawPrompt")
 const { GameEndBanner } = await import("../src/match/GameEndBanner")
 const { MoveList } = await import("../src/match/MoveList")
+const { GuideLayer } = await import("../src/tutorial/GuideLayer")
+const { LessonCard, LessonDone } = await import("../src/tutorial/LessonCard")
+const { TutorialScreen } = await import("../src/app/TutorialScreen")
 const { SoundToggle } = await import("../src/match/SoundToggle")
 const { OutcomeChip } = await import("../src/history/OutcomeChip")
 const { AwayNote } = await import("../src/ui/AwayNote")
@@ -157,6 +162,31 @@ const menu = (panel: "menu" | "resign", online: boolean, offered: boolean) =>
 		actions,
 		onLeave: noop,
 	})
+
+const guide = { ring: pointId(4, 2), arrow: [pointId(4, 2), pointId(4, 3)] } as const
+const turnStep: PlayerStep = {
+	kind: "turn",
+	path: [pointId(4, 2), pointId(4, 3)],
+	text: m.tutorial_l1_forward,
+	guide,
+}
+const lesson: Lesson = {
+	title: m.tutorial_l1_title,
+	stones: [],
+	turn: "A",
+	steps: [turnStep],
+	done: m.tutorial_l1_done,
+}
+const lessonCard = (index: number, progress: Progress, canSkip = true) =>
+	createElement(LessonCard, {
+		lessons: [lesson, lesson, lesson, lesson],
+		index,
+		progress,
+		canSkip,
+		onSkip: noop,
+	})
+const lessonDone = (index: number) =>
+	createElement(LessonDone, { index, total: 4, onNext: noop, onQuickMatch: noop, onLobby: noop })
 
 /** Every screen and piece of a screen in a state worth showing. A function, so each render reads the locale. */
 const screens: ReadonlyArray<readonly [string, () => ReactNode]> = [
@@ -356,6 +386,21 @@ const screens: ReadonlyArray<readonly [string, () => ReactNode]> = [
 		"board",
 		() => createElement(BoardView, { view, orientation: "A", actions, picks: null, onTap: noop }),
 	],
+	["tutorial", () => createElement(TutorialScreen)],
+	["lesson card, a step", () => lessonCard(1, { step: turnStep, hint: false })],
+	["lesson card, a step with a hint", () => lessonCard(1, { step: turnStep, hint: true })],
+	[
+		"lesson card, a DAM step with a hint",
+		() => lessonCard(2, { step: { kind: "dam", text: m.tutorial_l3_claim, guide }, hint: true }),
+	],
+	["lesson card, lesson done", () => lessonCard(1, { step: null, hint: false })],
+	["lesson card, last lesson done", () => lessonCard(3, { step: null, hint: false })],
+	["lesson done bar", () => lessonDone(1)],
+	["lesson done bar, last lesson", () => lessonDone(3)],
+	[
+		"guide layer",
+		() => createElement(GuideLayer, { guide: turnStep.guide, mode: view.setup.rules.mode }),
+	],
 	["sound toggle", () => createElement(SoundToggle)],
 	[
 		"captured stones",
@@ -528,6 +573,52 @@ describe("the screens under Indonesian", () => {
 
 	test("the check fails on a leftover English message", () => {
 		expect(() => expectNoEnglish("You win!", "a screen")).toThrow()
+	})
+
+	/** The card's text a player sees: the hidden copies that only size the card are left out. */
+	const cardShows = (index: number, progress: Progress, canSkip = true) =>
+		shownBy(
+			inLocale("en", () =>
+				renderToStaticMarkup(lessonCard(index, progress, canSkip)).replaceAll(
+					/<div class="lesson-sizer"[^>]*>.*?<\/div>/g,
+					"",
+				),
+			),
+		)
+
+	test("the lesson card names the lesson and shows the hint only when there is one", () => {
+		expect(cardShows(1, { step: turnStep, hint: true })).toContain("Lesson 2 of 4")
+		expect(cardShows(1, { step: turnStep, hint: true })).toContain("Try the stone with the ring.")
+		expect(cardShows(1, { step: turnStep, hint: false })).not.toContain(
+			"Try the stone with the ring.",
+		)
+		const ready = cardShows(3, { step: null, hint: false })
+		expect(ready).toContain("You're ready")
+		expect(ready).not.toContain("Skip tutorial")
+	})
+
+	test("the lesson card holds one height: every text it can show sits hidden in it", () => {
+		const markup = inLocale("en", () =>
+			renderToStaticMarkup(lessonCard(0, { step: turnStep, hint: false })),
+		)
+		expect(markup).toContain('class="lesson-sizer" aria-hidden="true"')
+		expect(markup).toContain("Try the stone with the ring.")
+		expect(markup).toContain("You&#x27;re ready")
+	})
+
+	test("a finished lesson puts what comes next in the buttons' slot", () => {
+		const shown = (index: number) =>
+			shownBy(inLocale("en", () => renderToStaticMarkup(lessonDone(index))))
+		expect(shown(1)).toContain("Lesson 2 of 4 complete")
+		expect(shown(1)).toContain("Next lesson")
+		expect(shown(3)).toContain("Quick match")
+		expect(shown(3)).toContain("Back to lobby")
+		expect(shown(3)).not.toContain("Next lesson")
+	})
+
+	test("Skip is only for a first run: a player replaying the tutorial just leaves", () => {
+		expect(cardShows(1, { step: turnStep, hint: false }, true)).toContain("Skip tutorial")
+		expect(cardShows(1, { step: turnStep, hint: false }, false)).not.toContain("Skip tutorial")
 	})
 
 	test("preset names stay Indonesian in both languages", () => {

@@ -4,6 +4,7 @@ import { createRenderer } from "@damdaman/renderer"
 import type { AnimStep as RenderStep, Renderer, StoneInstance } from "@damdaman/renderer"
 import { RegistryContext, useAtomValue } from "@effect/atom-react"
 import { useContext, useEffect, useRef, useState } from "react"
+import type { ReactNode } from "react"
 import { m } from "../paraglide/messages.js"
 import { pickTheme, settingsAtom } from "../settings/settings"
 import { useReducedMotion } from "../ui/useReducedMotion"
@@ -31,6 +32,7 @@ export const BoardView = ({
 	actions,
 	picks,
 	onTap,
+	overlay,
 }: {
 	view: MatchView
 	orientation: Seat
@@ -38,6 +40,8 @@ export const BoardView = ({
 	/** Stones marked while calling DAM. Null when not calling. */
 	picks: ReadonlyArray<PointId> | null
 	onTap: (point: PointId) => void
+	/** Drawn over the canvas, inside the board's box. It must not take taps. */
+	overlay?: ReactNode
 }) => {
 	const canvas = useRef<HTMLCanvasElement>(null)
 	const [renderer, setRenderer] = useState<Renderer | null>(null)
@@ -146,6 +150,7 @@ export const BoardView = ({
 				aria-busy={animating || pending}
 				onPointerDown={onPointerDown}
 			/>
+			{overlay}
 			<BoardNote failed={failed} ready={renderer !== null} />
 		</div>
 	)

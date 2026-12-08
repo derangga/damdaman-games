@@ -6,7 +6,7 @@ Dam-daman follows the wikibooks rules (Katalog Permainan Tradisional Jawa Barat/
 
 ## How to play
 
-This is the short version. The game shows it, with pictures and the presets and options, on the public page `/rules` in English and Bahasa Indonesia (`apps/web/src/app/RulesPage.tsx`). A match itself shows only a one-line hint at its start (`rulesHint`). The page and this version describe the default rules.
+This is the short version. The game shows it, with pictures and the presets and options, on the public page `/rules` in English and Bahasa Indonesia (`apps/web/src/app/RulesPage.tsx`). The game also teaches these rules in a tutorial, four short lessons on a real board at `/tutorial`, which the lobby offers to new players. A match itself shows only a one-line hint at its start (`rulesHint`). The page and this version describe the default rules.
 
 1. Each player has 16 stones (or 10 in the small game). The middle row starts empty.
 2. Take turns, with 30 seconds for each turn. On your turn, move one stone one step along a line to an empty point. Stones move forward or sideways, never backward.

@@ -516,10 +516,23 @@ The page says what the code stores today: the email, display name and avatar URL
 | `effectsVolume` | number from 0 to 1 (the screen shows percents)                | `0.8`    |
 | `musicVolume`   | number from 0 to 1                                            | `0.4`    |
 | `muted`         | boolean: Mute everything                                      | `false`  |
+| `tutorial`      | `unseen`, `done` or `skipped`: see Tutorial                   | `unseen` |
 
 Reading falls back one field at a time: a missing key, a wrong type, a number outside 0 to 1 or an unknown theme gives that field's default and keeps the others. Text that is not a JSON object gives every default. A browser that throws on `localStorage` (private mode) gives the defaults, and a write that throws keeps the choice in `settingsAtom` until the page closes. The old build saved only `damdaman:muted`; when no settings are saved yet, that value is read once into `muted`, and the first change saves the whole `Settings`. `mutedAtom`, `effectsVolumeAtom` and `musicVolumeAtom` are views of `settingsAtom` that write through to it, so `AudioLevels` and the invite sound read the same source.
 
 The match screen reads the settings once when `BoardView` makes its renderer: it sets the stone style and the theme, which `pickTheme` draws at random when `randomTheme` is on, so a match keeps one theme. The settings screen has its own renderer for a live preview of a fixed position, and changes its theme (with the 200 ms crossfade) and stone style as the player chooses.
+
+### Tutorial
+
+`/tutorial` (`app/TutorialScreen.tsx`) teaches the rules in four short lessons on the Klasik 16-stone rules: step and capture, multi-jump (ngeracik), DAM, and king. It runs in the browser on the engine, with no turn clock, and sends nothing to the Worker. Like the match, it fills the page with no shell and no tab bar: a header holds Leave, the title and the sound switch. It still holds the lobby socket, so a player still in the queue goes to the match the lobby finds.
+
+A lesson (`tutorial/lessons.ts`, types in `tutorial/lesson.ts`) is data: the stones of a small start position, the seat to move, and a list of steps. A player step is a turn to play, a step the engine must refuse (the backward step of lesson 1), or a DAM claim of any opponent stones. Each player step has the card text and a guide: a ring on one point and an arrow between two. A reply step is the opponent's scripted turn or DAM claim. The player is always seat A, at the bottom. `apps/web/test/tutorial-lessons.test.ts` replays every lesson through `applyTurn` and `claimDam`.
+
+`tutorialSource(lesson)` (`tutorial/source.ts`) is a `MatchSource` that wraps `localSource` with the lesson's start state and sets every view's `you` to A. A turn that matches the step plays, and the reply follows about 600 ms later. A legal turn that is not the scripted one comes back as a `snapshot` of the unchanged view, so the stone goes back with no sound and no rule error, and the card shows a hint. A turn the engine refuses gets the store's normal rejection. The store only offers legal points, so for the refused step the screen sends the arrow's two points to the source itself. The source also reports its progress to the screen: the current step, the hint, and when the lesson is done. Once the last step is played, it sends the view again as `ended`, so the board offers no more moves.
+
+The guide layer (`tutorial/GuideLayer.tsx`) is an SVG over the canvas, placed with the renderer's `layout(board, size, "A")` and `toScreen()`, so the renderer does not change. With reduced motion the ring does not pulse. The lesson card shows the lesson number and the step text, and Skip while the tutorial is still `unseen`. A player who finished or skipped it before only has Leave. The board keeps one size for the whole tutorial: the card holds every text it can show hidden in one grid cell, so its height is the tallest one, and the button slot under the board is never empty. Once a lesson is done, that slot shows Next lesson, or on the last lesson Quick match (to Setup) and Back to lobby, in place of the match buttons.
+
+Progress is the `tutorial` field of `Settings`. The lobby has one tutorial card, in the right column on desktop and under Play on a phone. While the field is `unseen` it offers the tutorial with Start and Skip. After that it is one Play tutorial row that replays it. Finishing the last lesson sets `done`. Skip, on the lobby card or in the tutorial, sets `skipped`. Leaving partway changes nothing.
 
 ### Lobby socket
 

@@ -14,13 +14,15 @@ const depth = {
 	history: 1,
 	settings: 1,
 	setup: 2,
+	tutorial: 2,
 	match: 3,
 	rules: 3,
 	privacy: 3,
 } as const satisfies Record<Route, number>
 
 export const motionOf = (from: Route, to: Route): ScreenMotion => {
-	if (to === "match") {
+	// The tutorial is a board too, so it comes in the way the match does.
+	if (to === "match" || to === "tutorial") {
 		return "match"
 	}
 	if (depth[to] === depth[from]) {

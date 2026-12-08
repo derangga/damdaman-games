@@ -1,5 +1,5 @@
 import { applyTurn, claimDam, initialState, outcome, presetRules } from "@damdaman/engine"
-import type { PointId, Seat } from "@damdaman/engine"
+import type { GameState, PointId, Seat } from "@damdaman/engine"
 import { IllegalDam, IllegalTurn, NotPlaying, RoomId, UserId } from "@damdaman/protocol"
 import type { MatchStats } from "@damdaman/protocol"
 import { bumpStats } from "./stats"
@@ -17,9 +17,9 @@ const card = (seat: Seat): PlayerCard => ({
 	connected: true,
 })
 
-/** Two players on one device. Stands in for the Room: `you` is always the player to move. */
-export const localSource = (setup: MatchSetup, first: Seat): MatchSource => {
-	let game = initialState(setup.rules, first)
+/** Two players on one device. Stands in for the Room: `you` is always the player to move. `start` replaces the opening position. */
+export const localSource = (setup: MatchSetup, first: Seat, start?: GameState): MatchSource => {
+	let game = start ?? initialState(setup.rules, first)
 	let seq = 0
 	const startedAt = Date.now()
 	// Counted here, since one device has no Room to count for it.

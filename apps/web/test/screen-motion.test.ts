@@ -7,6 +7,11 @@ describe("how a screen change moves", () => {
 		expect(motionOf("settings", "lobby")).toBe("fade")
 	})
 
+	test("the tutorial comes in like the match: a board must not mount inside a view transition", () => {
+		expect(motionOf("lobby", "tutorial")).toBe("match")
+		expect(motionOf("tutorial", "lobby")).toBe("back")
+	})
+
 	test("a deeper screen moves forward, and the way back moves back", () => {
 		expect(motionOf("lobby", "setup")).toBe("forward")
 		expect(motionOf("landing", "lobby")).toBe("forward")

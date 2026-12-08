@@ -23,6 +23,7 @@ const chosen: Settings = {
 	musicVolume: 0,
 	muted: true,
 	inviteNotifications: false,
+	tutorial: "done",
 }
 
 describe("readSettings", () => {
@@ -36,6 +37,7 @@ describe("readSettings", () => {
 			musicVolume: 0.4,
 			muted: false,
 			inviteNotifications: true,
+			tutorial: "unseen",
 		})
 	})
 
@@ -65,6 +67,16 @@ describe("readSettings", () => {
 	test("a number that is not a volume takes the default", () => {
 		for (const effectsVolume of ["0.5", null, [0.5], { value: 0.5 }]) {
 			expect(saved(JSON.stringify({ ...chosen, effectsVolume })).effectsVolume).toBe(0.8)
+		}
+	})
+
+	test("the tutorial field defaults to unseen, keeps a saved value, and falls back on a bad one", () => {
+		expect(saved(JSON.stringify({ ...chosen, tutorial: undefined })).tutorial).toBe("unseen")
+		for (const tutorial of ["unseen", "done", "skipped"] as const) {
+			expect(saved(JSON.stringify({ ...chosen, tutorial })).tutorial).toBe(tutorial)
+		}
+		for (const tutorial of ["finished", 1, null, true]) {
+			expect(saved(JSON.stringify({ ...chosen, tutorial })).tutorial).toBe("unseen")
 		}
 	})
 

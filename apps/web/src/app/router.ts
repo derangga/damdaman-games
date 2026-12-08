@@ -11,6 +11,7 @@ export const screens = {
 	lobby: { path: "/lobby", title: m.title_lobby },
 	setup: { path: "/setup", title: m.title_setup },
 	match: { path: "/match", title: m.title_match },
+	tutorial: { path: "/tutorial", title: m.title_tutorial },
 	history: { path: "/history", title: m.nav_history },
 	settings: { path: "/settings", title: m.nav_settings },
 	rules: { path: "/rules", title: m.title_rules },

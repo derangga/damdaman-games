@@ -12,9 +12,10 @@ describe("the app shell", () => {
 		expect(currentTab("setup")).toBe("play")
 	})
 
-	test("landing and the match have no current tab", () => {
+	test("landing, the match and the tutorial have no current tab", () => {
 		expect(currentTab("landing")).toBeNull()
 		expect(currentTab("match")).toBeNull()
+		expect(currentTab("tutorial")).toBeNull()
 	})
 
 	test("the shell links only to the lobby, history and settings", () => {
