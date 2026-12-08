@@ -21,7 +21,7 @@ import { Avatar } from "./Avatar"
 import { InviteCard, InviteLinkCard } from "./InviteCards"
 import { Link } from "./Link"
 import { can, connectionMessage, openMessage } from "./lobby-messages"
-import { lastRoomAtom, useOpenMatch } from "./room"
+import { lastRoomAtom, useOpenComputer, useOpenMatch } from "./room"
 import { useNavigate } from "./router"
 import { SunButton } from "./SunButton"
 import "./lobby.css"
@@ -112,6 +112,41 @@ const LearnCard = ({
 		</section>
 	)
 }
+
+/** A small machine face: the computer opponent's mark. */
+const ComputerIcon = () => (
+	<svg viewBox="0 0 24 24" aria-hidden="true">
+		<rect
+			x="4"
+			y="7"
+			width="16"
+			height="12"
+			rx="3"
+			fill="none"
+			stroke="currentColor"
+			strokeWidth="2"
+		/>
+		<path d="M12 7V3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+		<circle cx="9" cy="13" r="1.6" fill="currentColor" />
+		<circle cx="15" cy="13" r="1.6" fill="currentColor" />
+	</svg>
+)
+
+/** One row that starts a game against the computer, in the tutorial row's style. */
+const ComputerRow = ({ onPlay }: { onPlay: () => void }) => (
+	<button type="button" className="lobby-learn lobby-learn-row" onClick={onPlay}>
+		<span className="lobby-learn-icon">
+			<ComputerIcon />
+		</span>
+		<div className="lobby-learn-text">
+			<div className="lobby-learn-title">{m.lobby_play_computer()}</div>
+			<div className="lobby-learn-sub">{m.lobby_computer_sub()}</div>
+		</div>
+		<svg className="lobby-learn-chevron" viewBox="0 0 24 24" aria-hidden="true">
+			<path d="M9 5l7 7-7 7" />
+		</svg>
+	</button>
+)
 
 /** The queue's waiting state. It lives in the lobby, where Setup sends the player after "Find a match". */
 const Waiting = ({ canLeave, onLeave }: { canLeave: boolean; onLeave: () => void }) => (
@@ -256,6 +291,7 @@ export const Lobby = () => {
 	}, [])
 
 	const openMatch = useOpenMatch()
+	const openComputer = useOpenComputer()
 	const room = useAtomValue(lastRoomAtom)
 	const [accepting, setAccepting] = useAtom(acceptingAtom)
 	const [tutorial, setTutorial] = useAtom(tutorialAtom)
@@ -327,6 +363,7 @@ export const Lobby = () => {
 						onStart={() => navigate("tutorial")}
 						onSkip={() => setTutorial("skipped")}
 					/>
+					<ComputerRow onPlay={openComputer} />
 				</aside>
 			</div>
 

@@ -26,10 +26,8 @@ import { inLocale } from "./locale"
 import { en, id } from "./message-files"
 
 // The router reads `window.location` when it loads, and the screens read it when they render.
-Object.defineProperty(globalThis, "window", {
-	value: { location: { pathname: "/", search: "", href: "http://x/", origin: "http://x" } },
-	configurable: true,
-})
+const location = { pathname: "/", search: "", href: "http://x/", origin: "http://x" }
+Object.defineProperty(globalThis, "window", { value: { location }, configurable: true })
 const { lobbyAtom } = await import("../src/lobby/store")
 const { lastRoomAtom } = await import("../src/app/room")
 const { Alert } = await import("../src/app/Alert")
@@ -39,7 +37,7 @@ const { Landing } = await import("../src/app/Landing")
 const { Lobby } = await import("../src/app/Lobby")
 const { MatchHeader } = await import("../src/app/MatchHeader")
 const { MatchMenu } = await import("../src/app/MatchMenu")
-const { OtherTab, Skeleton } = await import("../src/app/MatchScreen")
+const { computerOfUrl, OtherTab, Skeleton } = await import("../src/app/MatchScreen")
 const { PrivacyPage } = await import("../src/app/PrivacyPage")
 const { ReadingFrame } = await import("../src/app/ReadingFrame")
 const { Result } = await import("../src/app/Result")
@@ -186,7 +184,14 @@ const lessonCard = (index: number, progress: Progress, canSkip = true) =>
 		onSkip: noop,
 	})
 const lessonDone = (index: number) =>
-	createElement(LessonDone, { index, total: 4, onNext: noop, onQuickMatch: noop, onLobby: noop })
+	createElement(LessonDone, {
+		index,
+		total: 4,
+		onNext: noop,
+		onQuickMatch: noop,
+		onComputer: noop,
+		onLobby: noop,
+	})
 
 /** Every screen and piece of a screen in a state worth showing. A function, so each render reads the locale. */
 const screens: ReadonlyArray<readonly [string, () => ReactNode]> = [
@@ -330,6 +335,16 @@ const screens: ReadonlyArray<readonly [string, () => ReactNode]> = [
 	[
 		"match header, local",
 		() => createElement(MatchHeader, { title: "Klasik", online: false, onMenu: noop }),
+	],
+	[
+		"match header, computer",
+		() =>
+			createElement(MatchHeader, {
+				title: "Klasik",
+				online: false,
+				sub: m.match_sub_computer(),
+				onMenu: noop,
+			}),
 	],
 	["match menu", () => menu("menu", true, false)],
 	["match menu, local", () => menu("menu", false, false)],
@@ -497,6 +512,18 @@ const screens: ReadonlyArray<readonly [string, () => ReactNode]> = [
 				() => createElement(GameEndBanner, { outcome, view, onAgain: noop }),
 			] as const,
 	),
+	...(
+		[
+			["you win", { kind: "win", winner: "A", reason: "no_moves" }],
+			["the computer wins", { kind: "win", winner: "B", reason: "no_moves" }],
+		] as const
+	).map(
+		([name, outcome]) =>
+			[
+				`game end banner against the computer, ${name}`,
+				() => createElement(GameEndBanner, { outcome, view, onAgain: noop, you: "A" }),
+			] as const,
+	),
 	[
 		"game end banner, over",
 		() => createElement(GameEndBanner, { outcome: { kind: "over" }, view, onAgain: noop }),
@@ -614,6 +641,52 @@ describe("the screens under Indonesian", () => {
 		expect(shown(3)).toContain("Quick match")
 		expect(shown(3)).toContain("Back to lobby")
 		expect(shown(3)).not.toContain("Next lesson")
+	})
+
+	test("the last lesson offers the computer beside Quick match", () => {
+		const shown = (index: number) =>
+			shownBy(inLocale("en", () => renderToStaticMarkup(lessonDone(index))))
+		expect(shown(3)).toContain("Play vs computer")
+		expect(shown(1)).not.toContain("Play vs computer")
+	})
+
+	test("the lobby offers Play vs computer next to the tutorial", () => {
+		const shown = shownBy(
+			inLocale("en", () => renderToStaticMarkup(within(lobbyWith({}), createElement(Lobby)))),
+		)
+		expect(shown).toContain("Play vs computer")
+		expect(shown).toContain("Learn in 3 minutes")
+	})
+
+	test("/match?vs=computer is the computer game, and /match alone is the one-device game", () => {
+		for (const [search, expected] of [
+			["?vs=computer", true],
+			["", false],
+			["?vs=friend", false],
+		] as const) {
+			Object.assign(location, { search })
+			expect(computerOfUrl(), search).toBe(expected)
+		}
+		Object.assign(location, { search: "" })
+	})
+
+	test("against the computer, the player's win says so and the computer's win names no reason", () => {
+		const banner = (winner: Seat) =>
+			shownBy(
+				inLocale("en", () =>
+					renderToStaticMarkup(
+						createElement(GameEndBanner, {
+							outcome: { kind: "win", winner, reason: "no_stones" },
+							view,
+							onAgain: noop,
+							you: "A",
+						}),
+					),
+				),
+			)
+		expect(banner("A")).toContain("You win!")
+		expect(banner("B")).toContain("Dimas wins")
+		expect(banner("B")).not.toContain("no stones")
 	})
 
 	test("Skip is only for a first run: a player replaying the tutorial just leaves", () => {

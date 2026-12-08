@@ -1,3 +1,4 @@
+import type { Seat } from "@damdaman/engine"
 import { m } from "../paraglide/messages.js"
 import { Button } from "../ui/Button"
 import type { Over } from "./store"
@@ -18,14 +19,29 @@ export const drawReasons = {
 	agreed: m.result_draw_agreed,
 } as const
 
-const Message = ({ result, view }: { result: MatchResult | Over; view: MatchView }) => {
+const Message = ({
+	result,
+	view,
+	you,
+}: {
+	result: MatchResult | Over
+	view: MatchView
+	you?: Seat
+}) => {
 	if (result.kind === "win") {
+		const loser = view.seats[result.winner === "A" ? "B" : "A"]
+		// Against the computer: the computer's win has no reason line, since the reasons are written about the loser by name ("You has no stones left").
+		if (you !== undefined && result.winner !== you) {
+			return <h2>{m.result_wins({ name: view.seats[result.winner].name })}</h2>
+		}
 		return (
 			<>
-				<h2>{m.result_wins({ name: view.seats[result.winner].name })}</h2>
-				<p>
-					{reasons[result.reason]({ name: view.seats[result.winner === "A" ? "B" : "A"].name })}
-				</p>
+				<h2>
+					{you === undefined
+						? m.result_wins({ name: view.seats[result.winner].name })
+						: m.result_you_win()}
+				</h2>
+				<p>{reasons[result.reason]({ name: loser.name })}</p>
 			</>
 		)
 	}
@@ -52,13 +68,16 @@ export const GameEndBanner = ({
 	outcome,
 	view,
 	onAgain,
+	you,
 }: {
 	outcome: MatchResult | Over
 	view: MatchView
 	onAgain: () => void
+	/** The player's own seat against the computer. Unset on one screen, where the winner is whoever won. */
+	you?: Seat
 }) => (
 	<div className="banner" role="status">
-		<Message result={outcome} view={view} />
+		<Message result={outcome} view={view} you={you} />
 		<Button.Play label={m.result_play_again()} onClick={onAgain} />
 	</div>
 )

@@ -88,12 +88,14 @@ export const LessonDone = ({
 	total,
 	onNext,
 	onQuickMatch,
+	onComputer,
 	onLobby,
 }: {
 	index: number
 	total: number
 	onNext: () => void
 	onQuickMatch: () => void
+	onComputer: () => void
 	onLobby: () => void
 }) => (
 	<div className="actions">
@@ -107,6 +109,7 @@ export const LessonDone = ({
 			) : (
 				<>
 					<Button.Slate onClick={onLobby}>{m.result_back()}</Button.Slate>
+					<Button.Slate onClick={onComputer}>{m.lobby_play_computer()}</Button.Slate>
 					<SunButton onClick={onQuickMatch}>{m.tutorial_quick_match()}</SunButton>
 				</>
 			)}

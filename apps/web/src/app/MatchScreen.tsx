@@ -15,6 +15,7 @@ import { DrawControls } from "../match/DrawControls"
 import { DrawPrompt } from "../match/DrawPrompt"
 import { GameEndBanner } from "../match/GameEndBanner"
 import { rulesHint } from "../match/hint"
+import { botSource } from "../match/bot-source"
 import { defaultSetup, localSource } from "../match/local-source"
 import { MoveList } from "../match/MoveList"
 import {
@@ -31,7 +32,7 @@ import {
 	settledResultAtom,
 } from "../match/store"
 import type { MatchActions, Over } from "../match/store"
-import type { Connection, MatchResult } from "../match/types"
+import type { Connection, MatchResult, MatchView } from "../match/types"
 import { roomSource } from "../net/room-socket"
 import { m } from "../paraglide/messages.js"
 import { useTabClaim } from "../pwa/use-tab-claim"
@@ -61,6 +62,41 @@ const roomOfUrl = (): RoomId | "bad" | null => {
 		return null
 	}
 	return Option.getOrElse(Schema.decodeUnknownOption(RoomId)(room), () => "bad" as const)
+}
+
+/** `/match?vs=computer` is a game against the computer, on this device. A `room` in the URL still wins. */
+export const computerOfUrl = () =>
+	new URLSearchParams(window.location.search).get("vs") === "computer"
+
+/** Where the match's views come from: the Room, the computer, or the other player on this device. */
+const sourceFor = (room: RoomId | null, computer: boolean) => {
+	if (room) {
+		return roomSource(room)
+	}
+	return computer ? botSource(defaultSetup, LOCAL_BOTTOM) : localSource(defaultSetup, LOCAL_BOTTOM)
+}
+
+/** The player's own seat, online or against the computer. Null on one screen, where both players share it. */
+const playerSeat = (
+	room: RoomId | null,
+	computer: boolean,
+	settled: MatchView | null,
+): Seat | null => {
+	if (room === null && !computer) {
+		return null
+	}
+	return settled?.you ?? null
+}
+
+/** Whether the clock and the turn alert are the player's: always on one screen, else when the player is to move. */
+const playerToMove = (room: RoomId | null, computer: boolean, settled: MatchView | null) => {
+	if (settled?.status !== "playing") {
+		return false
+	}
+	if (room === null && !computer) {
+		return true
+	}
+	return settled.you === settled.game.turn
 }
 
 const connectionText = (connection: Connection) => {
@@ -119,12 +155,14 @@ export const Skeleton = ({ notice }: { notice: string | null }) => (
 )
 
 /**
- * The match screen: two players on one device, or a match in a Room (`?room=`). Owns the match's lifetime.
+ * The match screen: two players on one device, one player against the computer (`?vs=computer`), or a match in a
+ * Room (`?room=`). Owns the match's lifetime.
  * The board and the buttons follow the server view. The cards, the clock and the result follow the settled view,
  * which waits for the animation queue to empty, so the last hop is seen before the banner.
  */
 export const MatchScreen = () => {
 	const [room, setRoom] = useState(roomOfUrl)
+	const [computer] = useState(computerOfUrl)
 	const setLastRoom = useAtomSet(lastRoomAtom)
 	/** A rematch moved the match to a new room: the URL follows, and Back still goes to where the player came from. */
 	const onMoved = useCallback(
@@ -141,7 +179,7 @@ export const MatchScreen = () => {
 			<LeaveLink />
 		</main>
 	) : (
-		<Match room={room} onMoved={onMoved} />
+		<Match room={room} computer={computer} onMoved={onMoved} />
 	)
 }
 
@@ -154,7 +192,15 @@ export const OtherTab = ({ onTakeOver }: { onTakeOver: () => void }) => (
 	</main>
 )
 
-const Match = ({ room, onMoved }: { room: RoomId | null; onMoved: (roomId: RoomId) => void }) => {
+const Match = ({
+	room,
+	computer,
+	onMoved,
+}: {
+	room: RoomId | null
+	computer: boolean
+	onMoved: (roomId: RoomId) => void
+}) => {
 	const registry = useContext(RegistryContext)
 	const navigate = useNavigate()
 	const [round, setRound] = useState(0)
@@ -177,9 +223,10 @@ const Match = ({ room, onMoved }: { room: RoomId | null; onMoved: (roomId: RoomI
 	// One tab plays a room. A tab that finds another one playing it connects only after "Play here".
 	const { claim, takeOver } = useTabClaim(room)
 	const bottom = room ? (view?.you ?? LOCAL_BOTTOM) : LOCAL_BOTTOM
-	// Online, only the player to move hears the clock and the turn alert. On one screen both players share them.
-	const mineToMove =
-		settled?.status === "playing" && (room === null || settled.you === settled.game.turn)
+	// Online or against the computer, `you` is the player. On one screen both players share the clock and the alert.
+	const solo = computer && room === null
+	const player = playerSeat(room, solo, settled)
+	const mineToMove = playerToMove(room, solo, settled)
 	// DAM picking ends when the claim is no longer on offer.
 	const picks = damLit ? marked : null
 	useWakeLock(settled?.status === "playing" && claim === "mine")
@@ -188,7 +235,7 @@ const Match = ({ room, onMoved }: { room: RoomId | null; onMoved: (roomId: RoomI
 		if (claim !== "mine") {
 			return
 		}
-		const source = room ? roomSource(room) : localSource(defaultSetup, "A")
+		const source = sourceFor(room, solo)
 		const connected = connectMatch(registry, source, { bottom: room ? undefined : LOCAL_BOTTOM })
 		// oxlint-disable-next-line react/set-state-in-effect -- the connection is the external system
 		setActions(connected)
@@ -196,7 +243,7 @@ const Match = ({ room, onMoved }: { room: RoomId | null; onMoved: (roomId: RoomI
 			connected.dispose()
 			setActions(null)
 		}
-	}, [registry, room, round, claim])
+	}, [registry, room, solo, round, claim])
 
 	useEffect(
 		() => watchMatchSounds(registry, { reduced: () => reduced, bottom: () => bottom }),
@@ -210,7 +257,7 @@ const Match = ({ room, onMoved }: { room: RoomId | null; onMoved: (roomId: RoomI
 	}, [room, mineToMove])
 
 	// The jingle plays once as the match ends, and again after a local "Play again".
-	const jingle = result && resultSound(result, room ? (settled?.you ?? null) : null)
+	const jingle = result && resultSound(result, player)
 	useEffect(() => {
 		if (jingle) {
 			playSound(jingle)
@@ -299,7 +346,12 @@ const Match = ({ room, onMoved }: { room: RoomId | null; onMoved: (roomId: RoomI
 
 	return (
 		<div className="match" data-ended={ended}>
-			<MatchHeader title={setupLabel(view.setup)} online={online} onMenu={() => setPanel("menu")}>
+			<MatchHeader
+				title={setupLabel(view.setup)}
+				online={online}
+				sub={solo ? m.match_sub_computer() : undefined}
+				onMenu={() => setPanel("menu")}
+			>
 				{notice && <p role="status">{notice}</p>}
 			</MatchHeader>
 			{card(top, "top")}
@@ -330,6 +382,7 @@ const Match = ({ room, onMoved }: { room: RoomId | null; onMoved: (roomId: RoomI
 					<GameEndBanner
 						outcome={result}
 						view={settled}
+						you={solo ? LOCAL_BOTTOM : undefined}
 						onAgain={() => {
 							setPicks(null)
 							setRound((n) => n + 1)
@@ -346,7 +399,7 @@ const Match = ({ room, onMoved }: { room: RoomId | null; onMoved: (roomId: RoomI
 				)}
 				<MoveList
 					moves={moves}
-					you={online ? bottom : null}
+					you={player === null ? null : bottom}
 					names={{ A: seats.A.name, B: seats.B.name }}
 				/>
 				{online && !ended && (

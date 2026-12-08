@@ -6,10 +6,12 @@ import { capturedBy, stonesLeft } from "../src/match/captured"
 import { clockTurn, reading, TURN_MS } from "../src/match/clock"
 import { damCandidates, pickDam } from "../src/match/dam"
 import { jumpCount } from "../src/match/path"
+import { botSource } from "../src/match/bot-source"
 import { defaultSetup, localSource } from "../src/match/local-source"
 import { IllegalDam, IllegalTurn, NotPlaying, StaleSeq } from "@damdaman/protocol"
 import { rulesHint } from "../src/match/hint"
 import { rejectionText } from "../src/match/rejection"
+import { m } from "../src/paraglide/messages.js"
 import { inLocale, LOCALES } from "./locale"
 import { connectMatch, serverAtom, settledAtom, settledOutcomeAtom } from "../src/match/store"
 
@@ -218,3 +220,21 @@ const registry0 = () => {
 	connectMatch(registry, localSource(defaultSetup, "A"))
 	return registry.get(serverAtom)!
 }
+
+describe("the computer game", () => {
+	test("the player is the human seat, and the other card says Computer", () => {
+		for (const locale of LOCALES) {
+			inLocale(locale, () => {
+				const registry = AtomRegistry.make()
+				const actions = connectMatch(registry, botSource(defaultSetup, "A", { delayMs: 60_000 }), {
+					bottom: "A",
+				})
+				const view = registry.get(serverAtom)!
+				expect(view.you).toBe("A")
+				expect(view.seats.A.name).toBe(m.common_you())
+				expect(view.seats.B.name).toBe(m.match_computer())
+				actions.dispose()
+			})
+		}
+	})
+})

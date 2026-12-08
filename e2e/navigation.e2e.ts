@@ -24,3 +24,24 @@ test("a signed-in player who leaves a local match sees the lobby", async ({ brow
 	await expect(page).toHaveURL(/\/lobby$/)
 	await expect(lobby(page)).toBeVisible()
 })
+
+test("a game against the computer stays on the device", async ({ browser }) => {
+	const { page } = await signIn(browser, "alice")
+	// The lobby holds its own socket from before the click: only what opens after it counts.
+	const seen: Array<string> = []
+	page.on("request", (request) => seen.push(new URL(request.url()).pathname))
+	page.on("websocket", (socket) => seen.push(new URL(socket.url()).pathname))
+
+	await page.getByRole("button", { name: /Play vs computer/ }).click()
+	await expect(page).toHaveURL(/\/match\?vs=computer$/)
+	await expect(page.getByRole("region", { name: /^Computer/ })).toBeVisible()
+	// Long enough for the computer to move first, if it won the draw.
+	await page.waitForTimeout(2000)
+	expect(seen.filter((path) => path.startsWith("/api/") || path.startsWith("/ws/"))).toEqual([])
+
+	await page.getByRole("button", { name: "Match menu" }).click()
+	await page.getByRole("button", { name: "Leave match" }).click()
+	await expect(page).toHaveURL(/\/lobby$/)
+	await page.getByRole("link", { name: "History" }).first().click()
+	await expect(page.getByText("No matches yet")).toBeVisible()
+})

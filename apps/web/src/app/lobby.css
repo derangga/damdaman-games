@@ -392,7 +392,8 @@
 
 /* The play card and the panel under it. Phones keep the card alone: their design has no recent matches. */
 .lobby-grid,
-.lobby-main {
+.lobby-main,
+.lobby-side {
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-4);

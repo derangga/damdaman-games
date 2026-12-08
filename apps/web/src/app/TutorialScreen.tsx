@@ -17,6 +17,7 @@ import { LESSONS } from "../tutorial/lessons"
 import { tutorialSource } from "../tutorial/source"
 import { useReducedMotion } from "../ui/useReducedMotion"
 import { Link } from "./Link"
+import { useOpenComputer } from "./room"
 import { useNavigate } from "./router"
 import "../match/match.css"
 import "./match-screen.css"
@@ -47,6 +48,7 @@ export const TutorialScreen = () => {
 const LessonScreen = ({ index, onNext }: { index: number; onNext: () => void }) => {
 	const registry = useContext(RegistryContext)
 	const navigate = useNavigate()
+	const openComputer = useOpenComputer()
 	const setTutorial = useAtomSet(tutorialSetting)
 	// Skip is for the first run: a player who finished or skipped it before just leaves.
 	const firstRun = useAtomValue(tutorialSetting) === "unseen"
@@ -174,6 +176,7 @@ const LessonScreen = ({ index, onNext }: { index: number; onNext: () => void }) 
 						total={LESSONS.length}
 						onNext={onNext}
 						onQuickMatch={() => navigate("setup")}
+						onComputer={openComputer}
 						onLobby={() => navigate("lobby")}
 					/>
 				)}

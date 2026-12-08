@@ -16,3 +16,12 @@ export const useOpenMatch = () => {
 		[navigate],
 	)
 }
+
+/** Starts a game against the computer: the match screen with `?vs=computer`. It never reaches the Worker. */
+export const useOpenComputer = () => {
+	const navigate = useNavigate()
+	return useCallback(() => {
+		window.history.pushState(null, "", "/match?vs=computer")
+		navigate("match")
+	}, [navigate])
+}

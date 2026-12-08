@@ -4,16 +4,18 @@ import type { ReactNode } from "react"
 
 /**
  * The match screen's header. Phone: menu, title, sound. Desktop: wordmark, the title as one line, sound, menu.
- * `children` is the connection notice.
+ * `children` is the connection notice. `sub` replaces the line under the title.
  */
 export const MatchHeader = ({
 	title,
 	online,
+	sub,
 	onMenu,
 	children,
 }: {
 	title: string
 	online: boolean
+	sub?: string
 	onMenu: () => void
 	children?: ReactNode
 }) => (
@@ -43,7 +45,7 @@ export const MatchHeader = ({
 		</button>
 		<div className="match-title">
 			<h1>{title}</h1>
-			<p>{online ? m.match_sub_online() : m.match_sub_local()}</p>
+			<p>{sub ?? (online ? m.match_sub_online() : m.match_sub_local())}</p>
 			{children}
 		</div>
 		<span className="match-sound">
