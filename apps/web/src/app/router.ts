@@ -1,7 +1,10 @@
-import { useAtomSet } from "@effect/atom-react"
+import { RegistryContext } from "@effect/atom-react"
 import { Atom } from "effect/reactivity"
-import { useCallback, useEffect } from "react"
+import type { AtomRegistry } from "effect/reactivity"
+import { useCallback, useContext, useEffect } from "react"
+import { flushSync } from "react-dom"
 import { m } from "../paraglide/messages.js"
+import { changeScreen } from "./screen-motion"
 
 export const screens = {
 	landing: { path: "/", title: () => "Dam-daman" },
@@ -32,29 +35,74 @@ export const cameFromApp = () => window.history.state === APP_ENTRY
 
 export const routeAtom = Atom.make<Route>(routeOf(window.location.pathname))
 
+/**
+ * Sets the route from the address, which is always the newest screen. A transition that was skipped runs its update
+ * late, so the route it was started for may be old by then.
+ */
+const syncRouteToAddress = (registry: AtomRegistry.AtomRegistry) => () =>
+	registry.set(routeAtom, routeOf(window.location.pathname))
+
+/**
+ * Where the player left each screen, so Back and Forward return to the same spot.
+ * shortcut: one spot per screen, not per history entry; key it by entry if a screen can appear twice in one history.
+ */
+const scrollByPath = new Map<string, number>()
+
 /** Keeps routeAtom in step with the browser's back and forward buttons. */
 export const useRouteSync = () => {
-	const setRoute = useAtomSet(routeAtom)
+	const registry = useContext(RegistryContext)
 	useEffect(() => {
-		const onPopState = () => setRoute(routeOf(window.location.pathname))
+		// The app puts the page back itself. The browser would scroll the old screen before the transition captures it,
+		// so the old page would jump before it fades. A reload still gets the browser's own restore.
+		window.history.scrollRestoration = "manual"
+		const onPageHide = () => {
+			window.history.scrollRestoration = "auto"
+		}
+		const onPopState = (event: PopStateEvent) => {
+			scrollByPath.set(screens[registry.get(routeAtom)].path, window.scrollY)
+			const show = syncRouteToAddress(registry)
+			const update = () => {
+				// Committed first, so the spot exists on the new screen before it scrolls there.
+				flushSync(show)
+				window.scrollTo(0, scrollByPath.get(window.location.pathname) ?? 0)
+			}
+			// A swipe back on iOS already slid the page across. A second animation would play it twice.
+			if (event.hasUAVisualTransition) {
+				update()
+				return
+			}
+			changeScreen(registry.get(routeAtom), routeOf(window.location.pathname), update)
+		}
 		window.addEventListener("popstate", onPopState)
-		return () => window.removeEventListener("popstate", onPopState)
-	}, [setRoute])
+		window.addEventListener("pagehide", onPageHide)
+		return () => {
+			window.removeEventListener("popstate", onPopState)
+			window.removeEventListener("pagehide", onPageHide)
+		}
+	}, [registry])
 }
 
 export const useNavigate = () => {
-	const setRoute = useAtomSet(routeAtom)
+	const registry = useContext(RegistryContext)
 	return useCallback(
 		(route: Route, options?: { replace?: boolean }) => {
-			if (screens[route].path !== window.location.pathname) {
+			const moved = screens[route].path !== window.location.pathname
+			if (moved) {
+				scrollByPath.set(window.location.pathname, window.scrollY)
 				// `replace` keeps Back from returning to a screen the player was sent away from.
 				const change = options?.replace ? "replaceState" : "pushState"
 				window.history[change](APP_ENTRY, "", screens[route].path)
-				// A new screen starts at the top, not at the scroll position of the one the player left.
-				window.scrollTo(0, 0)
 			}
-			setRoute(route)
+			const show = syncRouteToAddress(registry)
+			changeScreen(registry.get(routeAtom), route, () => {
+				// A new screen starts at the top, not at the scroll position of the one the player left. Scrolled after the old
+				// screen is captured, so the old page fades out where the player left it instead of jumping to its top first.
+				if (moved) {
+					window.scrollTo(0, 0)
+				}
+				show()
+			})
 		},
-		[setRoute],
+		[registry],
 	)
 }

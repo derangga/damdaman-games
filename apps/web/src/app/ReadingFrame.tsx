@@ -2,6 +2,7 @@ import type { MouseEvent, ReactNode } from "react"
 import { m } from "../paraglide/messages.js"
 import { LanguageSwitch } from "../ui/LanguageSwitch"
 import { cameFromApp, screens, useNavigate } from "./router"
+import type { Route } from "./router"
 import "./reading-frame.css"
 
 /**
@@ -43,8 +44,8 @@ const BackLink = () => {
 }
 
 /** The frame of a page that is read, not played, such as the rules and the privacy page. It works signed in or out, and has no tabs. */
-export const ReadingFrame = ({ children }: { children: ReactNode }) => (
-	<div className="reading">
+export const ReadingFrame = ({ route, children }: { route: Route; children: ReactNode }) => (
+	<div className="reading" style={{ viewTransitionName: `page-${route}` }}>
 		<header className="reading-header">
 			<BackLink />
 			<span className="reading-wordmark">Dam-daman</span>

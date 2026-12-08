@@ -72,6 +72,28 @@ The opponent sees the same hops and hears the same rising pitch, but not the pla
 
 The landing boards float on a 3.6 s and 4.4 s loop, out of step with each other. Nothing floats on the match screen while a game is running.
 
+The result headline and the score card rise 8 px as they fade in, for a win, a loss or a draw. The card starts 60 ms after the headline. A win's burst and crown play on top.
+
+## Screen changes
+
+Screen changes use the browser's view transitions (`apps/web/src/app/screen-motion.ts` and `navigation.css`). A browser without them changes the screen at once. The header and the tab bar stay still, above the pages, and only the page moves. Each screen's page is its own layer, so the old page fades out in 100 ms where the player left it, scrolled or not, and never morphs into the new one. The new page starts 40 ms later, when the old one is over 90% gone, so two pages of text never show through each other. The direction comes from how deep each screen sits: Landing is 0. Lobby, History and Settings are 1. Setup is 2. The match, Rules and Privacy are 3, so Rules and Privacy open deeper than every screen that links to them, and Back from them drops.
+
+The router puts the scroll back itself on Back and Forward (`history.scrollRestoration` is manual while the app runs). The browser would scroll the old screen before the transition captures it, so the old page would jump before it fades. A new screen starts at the top, and the scroll moves only after the old screen is captured. A reload keeps the browser's own restore.
+
+| Change                                          | What moves                                                                                                            | Duration and curve                                |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| Tab to tab (Play, History, Settings)            | The new page fades in. No movement, because players switch tabs often.                                                | 160 ms after 40 ms, `--ease-out`                  |
+| Deeper, as Lobby to Setup or Settings to Rules  | The new page rises 8 px as it fades in                                                                                | 200 ms after 40 ms, `--ease-out`                  |
+| Shallower, as Setup to Lobby or Back from Rules | The new page drops 8 px from above as it fades in                                                                     | 200 ms after 40 ms, `--ease-out`                  |
+| The current tab changes                         | The tab's paper and navy label slide to the new tab as one clipped shape                                              | 200 ms, `--ease-in-out`                           |
+| Into or out of the shell, as Landing            | The header and the tab bar fade with the page                                                                         | 100 ms out, 200 ms in                             |
+| Arriving at the match                           | No view transition. The loading skeleton grows from 98% as it fades in, and the board takes over from it with a fade. | 280 ms, then 160 ms, `--ease-out`                 |
+| Leaving the match or the result                 | The match fades out, and the next page drops in from above                                                            | 100 ms out, then 200 ms after 40 ms, `--ease-out` |
+| Match menu or Resign confirm opens              | The sheet grows from 96% as it fades in, over a fading backdrop                                                       | 200 ms, `--ease-out`                              |
+| Tab press                                       | The tab shrinks to 97%                                                                                                | 120 ms, `--ease-out`                              |
+
+The match has no view transition because its board canvas goes to a render worker as it mounts. Inside a view transition the worker drew its first board about 400 ms late, so early taps on the board did nothing. A transition still playing when a match is found is skipped for the same reason. A swipe back on iOS already animates, so a Back that the browser animated gets no second transition. The page takes no taps while a transition plays.
+
 ## Reduced motion and audio
 
 ### When reduce motion is on
@@ -83,6 +105,7 @@ Reduce motion means less movement, not none. Changes that explain the game stay,
 - The invalid-tap shake becomes a 200 ms red outline flash.
 - The jump path stays dashed but does not flow.
 - The win burst, crown drop, landing float and timer pulse are off. Their final picture shows at once.
+- Screen changes, the match skeleton, the menu sheet and the result keep their fades but do not rise, drop or grow. The current tab's paper moves to the new tab at once.
 - Sounds play as normal.
 
 ### Audio settings

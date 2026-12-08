@@ -182,11 +182,29 @@
 		transform: translateY(-6px);
 	}
 }
+/* The result arrives the moment the last hop lands: the headline first, the score card just after. */
+.result-head,
+.result-body {
+	transition:
+		opacity 250ms var(--ease-out),
+		transform 250ms var(--ease-out);
+	@starting-style {
+		opacity: 0;
+		transform: translateY(8px);
+	}
+}
+.result-body {
+	transition-delay: 60ms;
+}
 @media (prefers-reduced-motion: reduce) {
 	.burst,
 	.crown,
 	.king {
 		animation: none;
+	}
+	.result-head,
+	.result-body {
+		transition-property: opacity;
 	}
 }
 

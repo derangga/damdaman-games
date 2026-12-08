@@ -103,6 +103,8 @@ export const playTurn = async (players: ReadonlyArray<Player>, state: GameState)
 	const canvas = page.getByRole("img", { name: "Dam-daman board" })
 	await expect(page.locator(".status")).toHaveText(`${mover.name} to move`)
 	await expect(canvas).toHaveAttribute("aria-busy", "false")
+	// `aria-busy` only covers animations. The board drops taps until its renderer is up, and the skeleton shows until then.
+	await expect(page.locator(".board .board-skeleton")).toHaveCount(0)
 	await canvas.scrollIntoViewIfNeeded()
 	const box = await canvas.boundingBox()
 	if (!box) {

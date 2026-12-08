@@ -8,6 +8,7 @@ import { History } from "./History"
 import { Landing } from "./Landing"
 import { Lobby } from "./Lobby"
 import { MatchScreen } from "./MatchScreen"
+import "./navigation.css"
 import { useInviteNotifications } from "../pwa/notify"
 import { inviteAnnouncement, noticeMessage } from "./lobby-messages"
 import { landingRedirect } from "./redirect"
@@ -127,7 +128,11 @@ export const App = () => {
 	}
 	// Read, not played: no shell, and no lobby socket, so it works signed in or out.
 	if (route === "rules" || route === "privacy") {
-		return <ReadingFrame>{route === "rules" ? <RulesPage /> : <PrivacyPage />}</ReadingFrame>
+		return (
+			<ReadingFrame route={route}>
+				{route === "rules" ? <RulesPage /> : <PrivacyPage />}
+			</ReadingFrame>
+		)
 	}
 	return (
 		<Shell route={route}>

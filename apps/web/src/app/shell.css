@@ -35,14 +35,38 @@
 	font-size: var(--text-xs);
 }
 .shell-tab {
+	display: inline-flex;
+	align-items: center;
 	box-sizing: border-box;
 	font-weight: 600;
 	text-decoration: none;
+	transition: transform var(--dur-press) var(--ease-out);
 }
-a.shell-tab[aria-current="page"],
-a.shell-tab[aria-current="page"]:hover {
+a.shell-tab:active {
+	transform: scale(0.97);
+}
+/* The current tab: a copy of the bar, all paper and navy, clipped to that tab (Shell.tsx). The clip slides on a change. */
+/* The bar on phones is sticky, which already places the copy. */
+.shell-links {
+	position: relative;
+}
+.shell-tab-copy {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	flex-wrap: inherit;
+	gap: inherit;
+	box-sizing: border-box;
+	padding: inherit;
 	background: var(--color-paper);
 	color: var(--color-navy);
+	pointer-events: none;
+	transition: clip-path 200ms var(--ease-in-out);
+}
+@media (prefers-reduced-motion: reduce) {
+	.shell-tab-copy {
+		transition: none;
+	}
 }
 
 @media (min-width: 900px) {

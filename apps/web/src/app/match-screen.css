@@ -12,6 +12,30 @@
 	grid-template-areas: "head" "top" "board" "bottom" "actions";
 	gap: var(--space-2);
 }
+/*
+ * Arriving at the match: the skeleton grows in, the longest screen change, because it is the one the player waited for.
+ * The real match then takes over from the skeleton with a fade. Same layout, so nothing moves.
+ */
+.match[aria-busy] {
+	transition:
+		opacity 280ms var(--ease-out),
+		transform 280ms var(--ease-out);
+	@starting-style {
+		opacity: 0;
+		transform: scale(0.98);
+	}
+}
+.match:not([aria-busy]) {
+	transition: opacity var(--dur-ui) var(--ease-out);
+	@starting-style {
+		opacity: 0;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.match[aria-busy] {
+		transition-property: opacity;
+	}
+}
 /* Header: phone is menu, title, sound. Desktop is wordmark, one title line, sound, menu. */
 .match-head {
 	grid-area: head;
@@ -99,6 +123,13 @@
 	border-radius: var(--radius-lg);
 	background: var(--color-sky-deep);
 	color: var(--color-text);
+	transition:
+		opacity 200ms var(--ease-out),
+		transform 200ms var(--ease-out);
+	@starting-style {
+		opacity: 0;
+		transform: scale(0.96);
+	}
 }
 .match-sheet[open] {
 	display: flex;
@@ -107,6 +138,18 @@
 }
 .match-sheet::backdrop {
 	background: rgba(11, 46, 102, 0.6);
+	transition: opacity 200ms ease;
+	@starting-style {
+		opacity: 0;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.match-sheet {
+		transition: opacity 200ms ease;
+		@starting-style {
+			transform: none;
+		}
+	}
 }
 .match-sheet h2 {
 	margin: 0;

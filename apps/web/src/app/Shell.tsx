@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import type { ReactNode } from "react"
 import { fetchMe } from "../auth/api"
 import type { Me } from "../auth/api"
@@ -26,28 +26,76 @@ const icons: Record<Tab, ReactNode> = {
 	),
 }
 
+const Face = ({ tab }: { tab: (typeof tabs)[number] }) => (
+	<>
+		<svg
+			width="22"
+			height="22"
+			viewBox="0 0 24 24"
+			fill="none"
+			stroke="currentColor"
+			strokeWidth="2.2"
+			strokeLinecap="round"
+			strokeLinejoin="round"
+			aria-hidden="true"
+		>
+			{icons[tab.id]}
+		</svg>
+		{tab.label()}
+	</>
+)
+
+/** The clip that shows the current tab, and only it, out of the copy. Measured, because desktop tabs differ in width. */
+const clipOf = (nav: HTMLElement) => {
+	const link = nav.querySelector<HTMLElement>('a[aria-current="page"]')
+	// The bar CSS hides measures 0 wide. Its first real clip comes when a resize shows it, and from no clip it cannot slide.
+	if (!link || nav.clientWidth === 0) {
+		return undefined
+	}
+	const right = nav.clientWidth - link.offsetLeft - link.offsetWidth
+	const bottom = nav.clientHeight - link.offsetTop - link.offsetHeight
+	const radius = getComputedStyle(link).borderTopLeftRadius
+	return `inset(${link.offsetTop}px ${right}px ${bottom}px ${link.offsetLeft}px round ${radius})`
+}
+
+/**
+ * The tab links, with a copy of them in the current tab's colours laid on top. Clipping the copy to the current tab
+ * draws its paper and its navy label as one piece, so a tab change slides the clip and both move together.
+ */
 const TabLinks = ({ route, className }: { route: Route; className: string }) => {
 	const active = currentTab(route)
+	const nav = useRef<HTMLElement>(null)
+	const [clip, setClip] = useState<string | undefined>()
+	useLayoutEffect(() => {
+		const el = nav.current
+		if (!el) {
+			return
+		}
+		const measure = () => setClip(clipOf(el))
+		measure()
+		// The hidden bar measures nothing until a resize shows it, and the font loading late widens the labels.
+		const observer = new ResizeObserver(measure)
+		observer.observe(el)
+		return () => observer.disconnect()
+	}, [active])
 	return (
-		<nav aria-label={m.nav_label()} className={className}>
+		<nav ref={nav} aria-label={m.nav_label()} className={className}>
 			{tabs.map((tab) => (
 				<Link key={tab.id} to={tab.to} className="shell-tab" current={tab.id === active}>
-					<svg
-						width="22"
-						height="22"
-						viewBox="0 0 24 24"
-						fill="none"
-						stroke="currentColor"
-						strokeWidth="2.2"
-						strokeLinecap="round"
-						strokeLinejoin="round"
-						aria-hidden="true"
-					>
-						{icons[tab.id]}
-					</svg>
-					{tab.label()}
+					<Face tab={tab} />
 				</Link>
 			))}
+			<div
+				className="shell-tab-copy"
+				aria-hidden="true"
+				style={clip ? { clipPath: clip } : { visibility: "hidden" }}
+			>
+				{tabs.map((tab) => (
+					<span key={tab.id} className="shell-tab">
+						<Face tab={tab} />
+					</span>
+				))}
+			</div>
 		</nav>
 	)
 }
@@ -80,7 +128,10 @@ const HeaderBar = ({ route }: { route: Route }) => {
 export const Shell = ({ route, children }: { route: Route; children: ReactNode }) => (
 	<div className="shell">
 		<HeaderBar route={route} />
-		<main className="shell-main">{children}</main>
+		{/* Named per screen, so the old page fades out where the player left it instead of morphing into the new one. */}
+		<main className="shell-main" style={{ viewTransitionName: `page-${route}` }}>
+			{children}
+		</main>
 		<TabLinks route={route} className="shell-tabs" />
 	</div>
 )
