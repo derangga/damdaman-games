@@ -1,0 +1,35 @@
+id: atom-thunk
+language: Tsx
+severity: error
+message: Pass the atom as a thunk, such as `useAtomValue(() => atom)`. atom-solid reads the thunk in its own computation, so the hook follows a changing atom.
+note: See docs/guides/code-conventions.md, "Solid components in apps/web".
+rule:
+  kind: call_expression
+  all:
+    - has:
+        field: function
+        regex: ^(useAtomValue|useAtom|useAtomSet|useAtomMount)$
+    - has:
+        field: arguments
+        not:
+          has:
+            nthChild: 1
+            kind: arrow_function
+---
+id: atom-thunk-ts
+language: TypeScript
+severity: error
+message: Pass the atom as a thunk, such as `useAtomValue(() => atom)`. atom-solid reads the thunk in its own computation, so the hook follows a changing atom.
+note: See docs/guides/code-conventions.md, "Solid components in apps/web".
+rule:
+  kind: call_expression
+  all:
+    - has:
+        field: function
+        regex: ^(useAtomValue|useAtom|useAtomSet|useAtomMount)$
+    - has:
+        field: arguments
+        not:
+          has:
+            nthChild: 1
+            kind: arrow_function

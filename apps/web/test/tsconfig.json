@@ -4,7 +4,8 @@
 		"composite": true,
 		"outDir": "dist",
 		"rootDir": ".",
-		"jsx": "react-jsx",
+		"jsx": "preserve",
+		"jsxImportSource": "@solidjs/web",
 		"types": ["bun"]
 	},
 	"include": ["."],

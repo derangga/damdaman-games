@@ -1,6 +1,7 @@
 import { CLOCK } from "@damdaman/protocol"
 import type { Seat } from "@damdaman/protocol"
-import { useEffect, useState } from "react"
+import { createEffect, createMemo, createSignal } from "solid-js"
+import type { Accessor } from "solid-js"
 import type { MatchView } from "./types"
 
 /** The starting bank: a full ring. A bank that grew past it stays full. */
@@ -25,16 +26,17 @@ export const clockText = (seconds: number) =>
  * The Room's time now, from the view's `serverNow` and the time since this client first saw that value. A view that
  * keeps its `serverNow` (a presence) keeps counting. Refreshes four times a second.
  */
-export const useServerNow = (view: MatchView | null) => {
-	const serverNow = view?.serverNow ?? 0
+export const useServerNow = (view: () => MatchView | null): Accessor<number> => {
+	// A memo, so a new view that keeps its `serverNow` does not restart the count.
+	const serverNow = createMemo(() => view()?.serverNow ?? 0)
 	// Each count carries its `serverNow`, so a count from the value before reads as 0 elapsed.
-	const [elapsed, setElapsed] = useState({ serverNow, ms: 0 })
-	useEffect(() => {
+	const [elapsed, setElapsed] = createSignal({ serverNow: 0, ms: 0 })
+	createEffect(serverNow, (now) => {
 		const start = Date.now()
-		const timer = setInterval(() => setElapsed({ serverNow, ms: Date.now() - start }), 250)
+		const timer = setInterval(() => setElapsed({ serverNow: now, ms: Date.now() - start }), 250)
 		return () => clearInterval(timer)
-	}, [serverNow])
-	return serverNow + (elapsed.serverNow === serverNow ? elapsed.ms : 0)
+	})
+	return () => serverNow() + (elapsed().serverNow === serverNow() ? elapsed().ms : 0)
 }
 
 /**

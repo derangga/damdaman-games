@@ -1,0 +1,43 @@
+id: no-react-imports
+language: Tsx
+severity: error
+message: apps/web is Solid 2. Import from `solid-js`, `@solidjs/web` or `@effect/atom-solid`, not from React or `@effect/atom-react`.
+note: See docs/guides/code-conventions.md, "Solid components in apps/web".
+rule:
+  any:
+    - kind: import_statement
+      has:
+        field: source
+        regex: ^["'](react|react-dom|@effect/atom-react)(/.*)?["']$
+    - kind: call_expression
+      all:
+        - has:
+            field: function
+            regex: ^import$
+        - has:
+            field: arguments
+            has:
+              nthChild: 1
+              regex: ^["'](react|react-dom|@effect/atom-react)(/.*)?["']$
+---
+id: no-react-imports-ts
+language: TypeScript
+severity: error
+message: apps/web is Solid 2. Import from `solid-js`, `@solidjs/web` or `@effect/atom-solid`, not from React or `@effect/atom-react`.
+note: See docs/guides/code-conventions.md, "Solid components in apps/web".
+rule:
+  any:
+    - kind: import_statement
+      has:
+        field: source
+        regex: ^["'](react|react-dom|@effect/atom-react)(/.*)?["']$
+    - kind: call_expression
+      all:
+        - has:
+            field: function
+            regex: ^import$
+        - has:
+            field: arguments
+            has:
+              nthChild: 1
+              regex: ^["'](react|react-dom|@effect/atom-react)(/.*)?["']$

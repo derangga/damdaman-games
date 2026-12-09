@@ -1,4 +1,4 @@
-import type { MouseEvent, ReactNode } from "react"
+import type { Element } from "solid-js"
 import { m } from "../paraglide/messages.js"
 import { LanguageSwitch } from "../ui/LanguageSwitch"
 import { cameFromApp, screens, useNavigate } from "./router"
@@ -11,7 +11,7 @@ import "./reading-frame.css"
  */
 const BackLink = () => {
 	const navigate = useNavigate()
-	const onClick = (event: MouseEvent<HTMLAnchorElement>) => {
+	const onClick = (event: MouseEvent) => {
 		// Let the browser handle new-tab clicks and other modified clicks.
 		if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
 			return
@@ -24,16 +24,16 @@ const BackLink = () => {
 		}
 	}
 	return (
-		<a className="reading-back" href={screens.landing.path} onClick={onClick}>
+		<a class="reading-back" href={screens.landing.path} onClick={onClick}>
 			<svg
 				width="22"
 				height="22"
 				viewBox="0 0 24 24"
 				fill="none"
 				stroke="currentColor"
-				strokeWidth="2.2"
-				strokeLinecap="round"
-				strokeLinejoin="round"
+				stroke-width="2.2"
+				stroke-linecap="round"
+				stroke-linejoin="round"
 				aria-hidden="true"
 			>
 				<path d="M15 5l-7 7 7 7" />
@@ -44,13 +44,13 @@ const BackLink = () => {
 }
 
 /** The frame of a page that is read, not played, such as the rules and the privacy page. It works signed in or out, and has no tabs. */
-export const ReadingFrame = ({ route, children }: { route: Route; children: ReactNode }) => (
-	<div className="reading" style={{ viewTransitionName: `page-${route}` }}>
-		<header className="reading-header">
+export const ReadingFrame = (props: { route: Route; children: Element }) => (
+	<div class="reading" style={{ "view-transition-name": `page-${props.route}` }}>
+		<header class="reading-header">
 			<BackLink />
-			<span className="reading-wordmark">Dam-daman</span>
+			<span class="reading-wordmark">Dam-daman</span>
 			<LanguageSwitch compact />
 		</header>
-		<main className="reading-main">{children}</main>
+		<main class="reading-main">{props.children}</main>
 	</div>
 )

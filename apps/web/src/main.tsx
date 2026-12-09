@@ -1,6 +1,6 @@
-import { RegistryProvider } from "@effect/atom-react"
+import { RegistryProvider } from "@effect/atom-solid"
 import "@fontsource-variable/fredoka"
-import { createRoot } from "react-dom/client"
+import { render } from "@solidjs/web"
 import { App } from "./app/App"
 import { installAudioUnlock } from "./audio/engine"
 import { AudioLevels } from "./audio/AudioLevels"
@@ -23,9 +23,12 @@ if (import.meta.env.PROD) {
 	registerServiceWorker()
 }
 
-createRoot(root).render(
-	<RegistryProvider>
-		<AudioLevels />
-		<App />
-	</RegistryProvider>,
+render(
+	() => (
+		<RegistryProvider>
+			<AudioLevels />
+			<App />
+		</RegistryProvider>
+	),
+	root,
 )

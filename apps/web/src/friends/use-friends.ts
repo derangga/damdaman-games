@@ -1,5 +1,5 @@
 import type { Api, UserId } from "@damdaman/protocol"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { createEffect, createMemo, createSignal, onSettled } from "solid-js"
 import { useNavigate } from "../app/router"
 import { useLobby } from "../lobby/store"
 import { acceptRequest, deleteRequest, fetchFriends, removeFriend, sendRequest } from "./api"
@@ -21,21 +21,21 @@ const problemOf = (result: WriteResult): FriendsProblem | null =>
  */
 export const useFriends = () => {
 	const navigate = useNavigate()
-	const { state } = useLobby()
-	const [list, setList] = useState<Api.FriendsList | null>(null)
-	const [failed, setFailed] = useState(false)
-	const [pending, setPending] = useState<ReadonlySet<UserId>>(new Set())
-	const [problem, setProblem] = useState<FriendsProblem | null>(null)
+	const lobby = useLobby()
+	const [list, setList] = createSignal<Api.FriendsList | null>(null)
+	const [failed, setFailed] = createSignal(false)
+	const [pending, setPending] = createSignal<ReadonlySet<UserId>>(new Set())
+	const [problem, setProblem] = createSignal<FriendsProblem | null>(null)
 	// A newer fetch, or an unmount, makes the answer of an older one stale.
-	const latest = useRef(0)
-	const dropAnswers = useCallback(() => {
-		latest.current++
-	}, [])
+	let latest = 0
+	const dropAnswers = () => {
+		latest++
+	}
 
-	const load = useCallback(() => {
-		const mine = ++latest.current
+	const load = () => {
+		const mine = ++latest
 		void fetchFriends().then((result) => {
-			if (mine !== latest.current) {
+			if (mine !== latest) {
 				return
 			}
 			if (result.kind === "signedOut") {
@@ -48,36 +48,35 @@ export const useFriends = () => {
 				setList(result.list)
 			}
 		})
-	}, [navigate])
+	}
 
-	useEffect(() => {
+	// A memo, so only a new `friendsVersion` runs the effect, not every other change in the lobby state.
+	const friendsVersion = createMemo(() => lobby.state().friendsVersion)
+	createEffect(friendsVersion, () => {
 		load()
 		return dropAnswers
-	}, [load, dropAnswers, state.friendsVersion])
+	})
 
-	useEffect(() => startPoll(load), [load])
+	onSettled(() => startPoll(load))
 
 	/** Runs a write for `userId`: its buttons are disabled meanwhile, the lists are fetched after it, and a refusal shows. */
-	const act = useCallback(
-		async (userId: UserId, write: (userId: UserId) => Promise<WriteResult>) => {
-			setProblem(null)
-			setPending((ids) => new Set(ids).add(userId))
-			const result = await write(userId)
-			setPending((ids) => {
-				const rest = new Set(ids)
-				rest.delete(userId)
-				return rest
-			})
-			if (result === "signed_out") {
-				navigate("landing", { replace: true })
-			} else {
-				setProblem(problemOf(result))
-				load()
-			}
-			return result
-		},
-		[load, navigate],
-	)
+	const act = async (userId: UserId, write: (userId: UserId) => Promise<WriteResult>) => {
+		setProblem(null)
+		setPending((ids) => new Set(ids).add(userId))
+		const result = await write(userId)
+		setPending((ids) => {
+			const rest = new Set(ids)
+			rest.delete(userId)
+			return rest
+		})
+		if (result === "signed_out") {
+			navigate("landing", { replace: true })
+		} else {
+			setProblem(problemOf(result))
+			load()
+		}
+		return result
+	}
 
 	return {
 		list,

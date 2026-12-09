@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { onSettled, Show } from "solid-js"
 import { takeAccountDeleted } from "../auth/api"
 import { signInMessage, signInProblemOf } from "../auth/signin"
 import type { SignInProblem } from "../auth/signin"
@@ -11,7 +11,7 @@ import { Link } from "./Link"
 import "./landing.css"
 
 const GoogleMark = () => (
-	<span className="landing-google" aria-hidden="true">
+	<span class="landing-google" aria-hidden="true">
 		G
 	</span>
 )
@@ -24,14 +24,14 @@ const GitHubMark = () => (
 
 // The artboards' two boards: toy tilted -7 degrees on float-a, kite tilted 9 on float-b. Kite goes first so toy sits on top.
 const LandingBoards = () => (
-	<div className="landing-boards" aria-hidden="true">
-		<div className="landing-board landing-board-kite">
-			<div className="landing-drift landing-drift-b">
+	<div class="landing-boards" aria-hidden="true">
+		<div class="landing-board landing-board-kite">
+			<div class="landing-drift landing-drift-b">
 				<MiniBoard mode={16} theme="kite" stones />
 			</div>
 		</div>
-		<div className="landing-board landing-board-toy">
-			<div className="landing-drift landing-drift-a">
+		<div class="landing-board landing-board-toy">
+			<div class="landing-drift landing-drift-a">
 				<MiniBoard mode={16} theme="toy" stones />
 			</div>
 		</div>
@@ -48,46 +48,53 @@ const noticeOf = (deleted: boolean, problem: SignInProblem | null): string | nul
 
 export const Landing = () => {
 	// Read once, then drop the param from the URL so a reload does not show the message again.
-	const [problem] = useState(() => signInProblemOf(window.location.search))
+	const problem = signInProblemOf(window.location.search)
 	// Set by Settings once the account is gone. Read once, so a reload shows nothing.
-	const [deleted] = useState(takeAccountDeleted)
+	const deleted = takeAccountDeleted()
 	const notice = noticeOf(deleted, problem)
 	// An alert already in the page is often not announced, so move focus to it.
-	const alert = useRef<HTMLParagraphElement>(null)
-	useEffect(() => {
-		alert.current?.focus()
+	let alertEl: HTMLParagraphElement | undefined
+	onSettled(() => {
+		alertEl?.focus()
 		const url = new URL(window.location.href)
 		if (url.searchParams.has("signin_error")) {
 			url.searchParams.delete("signin_error")
 			window.history.replaceState(null, "", url)
 		}
-	}, [])
+	})
 
 	return (
-		<main className="landing">
-			<div className="landing-language">
+		<main class="landing">
+			<div class="landing-language">
 				<LanguageSwitch compact />
 			</div>
-			<div className="landing-wordmark" aria-hidden="true">
+			<div class="landing-wordmark" aria-hidden="true">
 				Dam-daman
 			</div>
-			<div className="landing-grid">
+			<div class="landing-grid">
 				<LandingBoards />
-				<div className="landing-copy">
-					<div className="landing-hero">
+				<div class="landing-copy">
+					<div class="landing-hero">
 						<h1>Dam-daman</h1>
-						<p className="landing-tagline">{m.landing_tagline()}</p>
+						<p class="landing-tagline">{m.landing_tagline()}</p>
 						<p>
 							{m.landing_intro()}
-							<span className="landing-more"> {m.landing_intro_more()}</span>
+							<span class="landing-more"> {m.landing_intro_more()}</span>
 						</p>
 					</div>
-					<div className="landing-actions">
-						{notice !== null && (
-							<p ref={alert} tabIndex={-1} role="alert" className="landing-error">
-								{notice}
-							</p>
-						)}
+					<div class="landing-actions">
+						<Show when={notice}>
+							{(text) => (
+								<p
+									ref={(node) => (alertEl = node)}
+									tabindex={-1}
+									role="alert"
+									class="landing-error"
+								>
+									{text()}
+								</p>
+							)}
+						</Show>
 						<Button.PageLink tone="light" href="/auth/google/start">
 							<GoogleMark />
 							{m.landing_google()}
@@ -96,11 +103,13 @@ export const Landing = () => {
 							<GitHubMark />
 							{m.landing_github()}
 						</Button.PageLink>
-						{import.meta.env.DEV && <DevSignIn />}
-						<p className="landing-consent">
+						<Show when={import.meta.env.DEV}>
+							<DevSignIn />
+						</Show>
+						<p class="landing-consent">
 							{m.landing_consent()} <Link to="privacy">{m.title_privacy()}</Link>.
 						</p>
-						<Link to="rules" className="landing-rules">
+						<Link to="rules" class="landing-rules">
 							{m.rules_link()}
 						</Link>
 					</div>

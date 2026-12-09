@@ -1,0 +1,23 @@
+id: no-react-imports
+valid:
+  - |
+    import { createSignal } from "solid-js"
+  - |
+    import { render } from "@solidjs/web"
+  - |
+    import { useAtomValue } from "@effect/atom-solid"
+  - |
+    import { Atom } from "effect/reactivity"
+invalid:
+  - |
+    import { useState } from "react"
+  - |
+    import type { ReactNode } from "react"
+  - |
+    import { flushSync } from "react-dom"
+  - |
+    import { createRoot } from "react-dom/client"
+  - |
+    import { useAtomValue } from "@effect/atom-react"
+  - |
+    const server = await import("react-dom/server")

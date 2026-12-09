@@ -1,66 +1,66 @@
-import type { ReactNode } from "react"
+import type { Element } from "solid-js"
 
 /** A 24-unit line icon that takes the text colour. Decorative: the button or the text next to it names it. */
-const Line = ({ size = 18, children }: { size?: number; children: ReactNode }) => (
+const Line = (props: { size?: number; children: Element }) => (
 	<svg
-		width={size}
-		height={size}
+		width={props.size ?? 18}
+		height={props.size ?? 18}
 		viewBox="0 0 24 24"
 		fill="none"
 		stroke="currentColor"
-		strokeWidth="2.4"
-		strokeLinecap="round"
-		strokeLinejoin="round"
+		stroke-width="2.4"
+		stroke-linecap="round"
+		stroke-linejoin="round"
 		aria-hidden="true"
 	>
-		{children}
+		{props.children}
 	</svg>
 )
 
 type IconProps = { size?: number }
 
-export const SearchIcon = ({ size }: IconProps) => (
-	<Line size={size}>
+export const SearchIcon = (props: IconProps) => (
+	<Line size={props.size}>
 		<circle cx="11" cy="11" r="6.5" />
 		<path d="m16 16 4 4" />
 	</Line>
 )
 
-export const UserPlusIcon = ({ size }: IconProps) => (
-	<Line size={size}>
+export const UserPlusIcon = (props: IconProps) => (
+	<Line size={props.size}>
 		<circle cx="9" cy="8" r="3.5" />
 		<path d="M3 19.5c.8-3.2 3.2-5 6-5s5.2 1.8 6 5M18.5 8v6M15.5 11h6" />
 	</Line>
 )
 
-export const UserMinusIcon = ({ size }: IconProps) => (
-	<Line size={size}>
+export const UserMinusIcon = (props: IconProps) => (
+	<Line size={props.size}>
 		<circle cx="9" cy="8" r="3.5" />
 		<path d="M3 19.5c.8-3.2 3.2-5 6-5s5.2 1.8 6 5M15.5 11h6" />
 	</Line>
 )
 
-export const CheckIcon = ({ size }: IconProps) => (
-	<Line size={size}>
+export const CheckIcon = (props: IconProps) => (
+	<Line size={props.size}>
 		<path d="m5 12.5 4.5 4.5L19 7.5" />
 	</Line>
 )
 
-export const CloseIcon = ({ size }: IconProps) => (
-	<Line size={size}>
+export const CloseIcon = (props: IconProps) => (
+	<Line size={props.size}>
 		<path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />
 	</Line>
 )
 
-export const ClockIcon = ({ size }: IconProps) => (
-	<Line size={size}>
+export const ClockIcon = (props: IconProps) => (
+	<Line size={props.size}>
 		<circle cx="12" cy="12" r="8" />
 		<path d="M12 8v4.5l3 1.5" />
 	</Line>
 )
 
-export const PlayIcon = ({ size }: IconProps) => (
-	<svg width={size ?? 18} height={size ?? 18} viewBox="0 0 24 24" aria-hidden="true">
+export const PlayIcon = (props: IconProps) => (
+	<svg width={props.size ?? 18} height={props.size ?? 18} viewBox="0 0 24 24" aria-hidden="true">
 		<path
 			d="M8 5.5v13a1 1 0 0 0 1.5.9l10-6.5a1 1 0 0 0 0-1.7l-10-6.5A1 1 0 0 0 8 5.5Z"
 			fill="currentColor"

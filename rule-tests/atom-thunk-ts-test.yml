@@ -1,0 +1,11 @@
+id: atom-thunk-ts
+valid:
+  - |
+    const state = useAtomValue(() => lobbyAtom)
+  - |
+    const value = registry.get(lobbyAtom)
+invalid:
+  - |
+    const state = useAtomValue(lobbyAtom)
+  - |
+    const set = useAtomSet(settingsAtom)

@@ -1,9 +1,8 @@
-import { RegistryContext } from "@effect/atom-react"
+import { RegistryContext } from "@effect/atom-solid"
 import { Option, Schema } from "effect"
 import { Atom } from "effect/reactivity"
 import type { AtomRegistry } from "effect/reactivity"
-import { useCallback, useContext, useEffect } from "react"
-import { flushSync } from "react-dom"
+import { flush, onSettled, useContext } from "solid-js"
 import { m } from "../paraglide/messages.js"
 import { changeScreen } from "./screen-motion"
 
@@ -77,63 +76,61 @@ const syncRouteToAddress = (registry: AtomRegistry.AtomRegistry) => () =>
  */
 const scrollByPath = new Map<string, number>()
 
+const onPageHide = () => {
+	window.history.scrollRestoration = "auto"
+}
+
 /** Keeps routeAtom in step with the browser's back and forward buttons. */
 export const useRouteSync = () => {
 	const registry = useContext(RegistryContext)
-	useEffect(() => {
+	const onPopState = (event: PopStateEvent) => {
+		scrollByPath.set(screens[registry.get(routeAtom)].path, window.scrollY)
+		const show = syncRouteToAddress(registry)
+		const update = () => {
+			// Committed first, so the spot exists on the new screen before it scrolls there.
+			flush(show)
+			window.scrollTo(0, scrollByPath.get(window.location.pathname) ?? 0)
+		}
+		// A swipe back on iOS already slid the page across. A second animation would play it twice.
+		if (event.hasUAVisualTransition) {
+			update()
+			return
+		}
+		changeScreen(registry.get(routeAtom), routeOf(window.location.pathname), update)
+	}
+	onSettled(() => {
 		// The app puts the page back itself. The browser would scroll the old screen before the transition captures it,
 		// so the old page would jump before it fades. A reload still gets the browser's own restore.
 		window.history.scrollRestoration = "manual"
-		const onPageHide = () => {
-			window.history.scrollRestoration = "auto"
-		}
-		const onPopState = (event: PopStateEvent) => {
-			scrollByPath.set(screens[registry.get(routeAtom)].path, window.scrollY)
-			const show = syncRouteToAddress(registry)
-			const update = () => {
-				// Committed first, so the spot exists on the new screen before it scrolls there.
-				flushSync(show)
-				window.scrollTo(0, scrollByPath.get(window.location.pathname) ?? 0)
-			}
-			// A swipe back on iOS already slid the page across. A second animation would play it twice.
-			if (event.hasUAVisualTransition) {
-				update()
-				return
-			}
-			changeScreen(registry.get(routeAtom), routeOf(window.location.pathname), update)
-		}
 		window.addEventListener("popstate", onPopState)
 		window.addEventListener("pagehide", onPageHide)
 		return () => {
 			window.removeEventListener("popstate", onPopState)
 			window.removeEventListener("pagehide", onPageHide)
 		}
-	}, [registry])
+	})
 }
 
 export const useNavigate = () => {
 	const registry = useContext(RegistryContext)
-	return useCallback(
-		(route: Route, options?: { replace?: boolean; search?: string }) => {
-			const url = screens[route].path + (options?.search ?? "")
-			const moved = url !== window.location.pathname + window.location.search
+	return (route: Route, options?: { replace?: boolean; search?: string }) => {
+		const url = screens[route].path + (options?.search ?? "")
+		const moved = url !== window.location.pathname + window.location.search
+		if (moved) {
+			scrollByPath.set(window.location.pathname, window.scrollY)
+			// `replace` keeps Back from returning to a screen the player was sent away from.
+			writeEntry(url, options?.replace === true)
+		}
+		const show = syncRouteToAddress(registry)
+		changeScreen(registry.get(routeAtom), route, () => {
+			// A new screen starts at the top, not at the scroll position of the one the player left. Scrolled after the old
+			// screen is captured, so the old page fades out where the player left it instead of jumping to its top first.
 			if (moved) {
-				scrollByPath.set(window.location.pathname, window.scrollY)
-				// `replace` keeps Back from returning to a screen the player was sent away from.
-				writeEntry(url, options?.replace === true)
+				window.scrollTo(0, 0)
 			}
-			const show = syncRouteToAddress(registry)
-			changeScreen(registry.get(routeAtom), route, () => {
-				// A new screen starts at the top, not at the scroll position of the one the player left. Scrolled after the old
-				// screen is captured, so the old page fades out where the player left it instead of jumping to its top first.
-				if (moved) {
-					window.scrollTo(0, 0)
-				}
-				show()
-			})
-		},
-		[registry],
-	)
+			show()
+		})
+	}
 }
 
 /**
@@ -143,11 +140,11 @@ export const useNavigate = () => {
  */
 export const useLeaveToLobby = () => {
 	const navigate = useNavigate()
-	return useCallback(() => {
+	return () => {
 		if (entryState()?.from === "lobby") {
 			window.history.back()
 		} else {
 			navigate("lobby", { replace: true })
 		}
-	}, [navigate])
+	}
 }

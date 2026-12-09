@@ -1,5 +1,5 @@
 import { paraglideVitePlugin } from "@inlang/paraglide-js"
-import react from "@vitejs/plugin-react"
+import solid from "@solidjs/vite-plugin"
 import { defineConfig } from "vite"
 import type { Plugin } from "vite"
 import { precacheUrls } from "./src/pwa/sw-rules"
@@ -31,7 +31,7 @@ export default defineConfig({
 			outdir: "./src/paraglide",
 			strategy: ["localStorage", "preferredLanguage", "baseLocale"],
 		}),
-		react(),
+		solid(),
 		precacheList(),
 	],
 	// The renderer's module worker imports other modules, so it bundles as ES.

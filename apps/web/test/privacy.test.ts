@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
-import { createElement } from "react"
-import { renderToStaticMarkup } from "react-dom/server"
+import { renderToString } from "@solidjs/web"
+import { h } from "./render"
 import { inLocale, LOCALES } from "./locale"
 
 // The router reads `window.location` when it loads, and Settings reads it through the router.
@@ -14,7 +14,7 @@ const { ABOUT_LINKS } = await import("../src/app/Settings")
 const { screens } = await import("../src/app/router")
 
 const page = (locale: (typeof LOCALES)[number]) =>
-	inLocale(locale, () => renderToStaticMarkup(createElement(PrivacyPage)))
+	inLocale(locale, () => renderToString(h(PrivacyPage)))
 
 describe("the privacy page", () => {
 	test("is the /privacy route, and Settings links to it", () => {
@@ -60,7 +60,7 @@ describe("the privacy page", () => {
 
 	test("the Landing consent line links to the page in both languages", () => {
 		const landing = (locale: (typeof LOCALES)[number]) =>
-			inLocale(locale, () => renderToStaticMarkup(createElement(Landing)))
+			inLocale(locale, () => renderToString(h(Landing)))
 		expect(landing("en")).toContain(
 			`By continuing, you accept the <a href="/privacy">Privacy policy</a>.`,
 		)

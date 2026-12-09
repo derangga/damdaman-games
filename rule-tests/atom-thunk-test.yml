@@ -1,0 +1,23 @@
+id: atom-thunk
+valid:
+  - |
+    const route = useAtomValue(() => routeAtom)
+  - |
+    const [muted, setMuted] = useAtom(() => mutedAtom)
+  - |
+    const setLastRoom = useAtomSet(() => lastRoomAtom)
+  - |
+    useAtomMount(() => clockAtom)
+  - |
+    const name = useAtomValue(() => meAtom, (me) => me.name)
+invalid:
+  - |
+    const route = useAtomValue(routeAtom)
+  - |
+    const [muted, setMuted] = useAtom(mutedAtom)
+  - |
+    const setLastRoom = useAtomSet(lastRoomAtom)
+  - |
+    useAtomMount(clockAtom)
+  - |
+    const name = useAtomValue(meAtom, (me) => me.name)

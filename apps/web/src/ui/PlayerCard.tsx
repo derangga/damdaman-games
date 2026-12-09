@@ -1,4 +1,5 @@
-import type { ReactNode } from "react"
+import type { Element } from "solid-js"
+import { Match, Show, Switch } from "solid-js"
 import { m } from "../paraglide/messages.js"
 import { AwayNote } from "./AwayNote"
 import { TimerRing } from "./TimerRing"
@@ -6,20 +7,11 @@ import type { Clock } from "./TimerRing"
 import "./card.css"
 
 /** Plain props, so this imports nothing from a screen. `captured` is the caller's row of taken stones. */
-export const PlayerCard = ({
-	seat,
-	name,
-	left,
-	captured,
-	clock,
-	active,
-	label,
-	away,
-}: {
+export const PlayerCard = (props: {
 	seat: "A" | "B"
 	name: string
 	left: number
-	captured: ReactNode
+	captured: Element
 	/** The ring and time left of this player. Null when no clock runs. */
 	clock: Clock | null
 	/** This player is to move. */
@@ -30,33 +22,30 @@ export const PlayerCard = ({
 	away?: { deadline: number | null } | null
 }) => (
 	<section
-		className="card"
-		data-active={active}
-		data-seat={seat}
-		aria-label={m.card_label({ name, count: left })}
+		class="card"
+		data-active={props.active ? "true" : "false"}
+		data-seat={props.seat}
+		aria-label={m.card_label({ name: props.name, count: props.left })}
 	>
-		<div className="avatar" data-seat={seat} aria-hidden="true">
-			{seat}
+		<div class="avatar" data-seat={props.seat} aria-hidden="true">
+			{props.seat}
 		</div>
-		<div className="card-body">
-			<div className="card-name">
-				{name}
-				<span className="card-left">{m.card_left({ count: left })}</span>
+		<div class="card-body">
+			<div class="card-name">
+				{props.name}
+				<span class="card-left">{m.card_left({ count: props.left })}</span>
 			</div>
-			{away && <AwayNote deadline={away.deadline} />}
-			{captured}
+			<Show when={props.away}>{(away) => <AwayNote deadline={away().deadline} />}</Show>
+			{props.captured}
 		</div>
-		<CardBadge clock={clock} label={label} />
+		<CardBadge clock={props.clock} label={props.label} />
 	</section>
 )
 
 /** The player's clock, or the label, or nothing. */
-const CardBadge = ({ clock, label }: { clock: Clock | null; label: string | null }) => {
-	if (clock) {
-		return <TimerRing {...clock} />
-	}
-	if (label) {
-		return <span className="pill">{label}</span>
-	}
-	return null
-}
+const CardBadge = (props: { clock: Clock | null; label: string | null }) => (
+	<Switch>
+		<Match when={props.clock}>{(clock) => <TimerRing {...clock()} />}</Match>
+		<Match when={props.label}>{(label) => <span class="pill">{label()}</span>}</Match>
+	</Switch>
+)

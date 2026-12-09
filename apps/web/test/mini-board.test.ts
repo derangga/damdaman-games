@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test"
 import { pointId } from "@damdaman/engine"
-import { createElement } from "react"
-import { renderToStaticMarkup } from "react-dom/server"
+import { renderToString } from "@solidjs/web"
 import { MiniBoard } from "../src/ui/MiniBoard"
 import { frameRects, miniBoardGeometry } from "../src/ui/mini-board"
+import { h } from "./render"
 
 describe("miniBoardGeometry", () => {
 	test("the 37-point board fills the artboard's 255 by 455 viewBox with 32 stones and two triangles", () => {
@@ -81,7 +81,7 @@ describe("miniBoardGeometry with a given position", () => {
 
 describe("MiniBoard", () => {
 	const draw = (props: Partial<Parameters<typeof MiniBoard>[0]>) =>
-		renderToStaticMarkup(createElement(MiniBoard, { mode: 16, theme: "toy", ...props }))
+		renderToString(h(MiniBoard, { mode: 16, theme: "toy", ...props }))
 	const count = (markup: string, text: string) => markup.split(text).length - 1
 	/** One drop shadow sits under each stone: the red's `#9E2414` and the white's `#B9C6DC`. */
 	const stonesIn = (markup: string) => count(markup, "#9E2414") + count(markup, "#B9C6DC")

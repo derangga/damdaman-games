@@ -10,11 +10,8 @@ import type {
 	RoomId,
 	UserId,
 } from "@damdaman/protocol"
-import { RegistryContext } from "@effect/atom-react"
 import { AtomRegistry } from "effect/reactivity"
-import { createElement } from "react"
-import type { ReactNode } from "react"
-import { renderToStaticMarkup } from "react-dom/server"
+import { renderToString } from "@solidjs/web"
 import { defaultSetup, localSource } from "../src/match/local-source"
 import type { LobbyState } from "../src/lobby/store"
 import { connectMatch, serverAtom } from "../src/match/store"
@@ -22,6 +19,8 @@ import { m } from "../src/paraglide/messages.js"
 import type { Lesson, PlayerStep, Progress } from "../src/tutorial/lesson"
 import type { Rematch } from "../src/match/store"
 import type { MatchResult, MatchView } from "../src/match/types"
+import { h, within } from "./render"
+import type { View } from "./render"
 import { inLocale } from "./locale"
 import { en, id } from "./message-files"
 
@@ -123,8 +122,6 @@ const lobbyWith = (state: Partial<LobbyState>) => {
 	})
 	return lobby
 }
-const within = (lobby: AtomRegistry.AtomRegistry, node: ReactNode) =>
-	createElement(RegistryContext.Provider, { value: lobby }, node)
 
 const rematchOf = (
 	ready: ReadonlyArray<Seat>,
@@ -140,7 +137,7 @@ const result = (
 	outcome: MatchResult | { kind: "over" },
 	connection: "live" | "reconnecting" = "live",
 ) =>
-	createElement(Result, {
+	h(Result, {
 		view,
 		result: outcome,
 		rematch,
@@ -151,7 +148,7 @@ const result = (
 
 const noop = () => {}
 const menu = (panel: "menu" | "resign", online: boolean, offered: boolean) =>
-	createElement(MatchMenu, {
+	h(MatchMenu, {
 		panel,
 		onPanel: noop,
 		online,
@@ -178,7 +175,7 @@ const lesson: Lesson = {
 	done: m.tutorial_l1_done,
 }
 const lessonCard = (index: number, progress: Progress, canSkip = true) =>
-	createElement(LessonCard, {
+	h(LessonCard, {
 		lessons: [lesson, lesson, lesson, lesson],
 		index,
 		progress,
@@ -186,7 +183,7 @@ const lessonCard = (index: number, progress: Progress, canSkip = true) =>
 		onSkip: noop,
 	})
 const lessonDone = (index: number) =>
-	createElement(LessonDone, {
+	h(LessonDone, {
 		index,
 		total: 4,
 		onNext: noop,
@@ -196,51 +193,41 @@ const lessonDone = (index: number) =>
 	})
 
 /** Every screen and piece of a screen in a state worth showing. A function, so each render reads the locale. */
-const screens: ReadonlyArray<readonly [string, () => ReactNode]> = [
-	["Lobby, connecting", () => createElement(Lobby)],
-	["Lobby, live and idle", () => within(lobbyWith({}), createElement(Lobby))],
-	["Lobby, queued", () => within(lobbyWith({ status: "queued" }), createElement(Lobby))],
-	["Lobby, in a match", () => within(lobbyWith({ status: "in_match" }), createElement(Lobby))],
-	["Lobby, closed", () => within(lobbyWith({ connection: "closed" }), createElement(Lobby))],
-	["Lobby, limited", () => within(lobbyWith({ connection: "limited" }), createElement(Lobby))],
+const screens: ReadonlyArray<readonly [string, () => View]> = [
+	["Lobby, connecting", () => h(Lobby)],
+	["Lobby, live and idle", () => within(lobbyWith({}), h(Lobby))],
+	["Lobby, queued", () => within(lobbyWith({ status: "queued" }), h(Lobby))],
+	["Lobby, in a match", () => within(lobbyWith({ status: "in_match" }), h(Lobby))],
+	["Lobby, closed", () => within(lobbyWith({ connection: "closed" }), h(Lobby))],
+	["Lobby, limited", () => within(lobbyWith({ connection: "limited" }), h(Lobby))],
 	[
 		"Lobby, waiting for a friend, with a room",
 		() => {
 			const lobby = lobbyWith({ status: "inviting", inviteOut })
 			lobby.set(lastRoomAtom, "rm_x")
-			return within(lobby, createElement(Lobby))
+			return within(lobby, h(Lobby))
 		},
 	],
 	[
 		"invite waiting card",
-		() => createElement(InviteWaitingCard, { invite: inviteOut, canCancel: true, onCancel: noop }),
+		() => h(InviteWaitingCard, { invite: inviteOut, canCancel: true, onCancel: noop }),
 	],
 	[
 		"invite dialog",
-		() =>
-			within(lobbyWith({ status: "invited", invitesIn: [inviteIn] }), createElement(InviteDialog)),
+		() => within(lobbyWith({ status: "invited", invitesIn: [inviteIn] }), h(InviteDialog)),
 	],
-	["invite dialog, nothing held", () => within(lobbyWith({}), createElement(InviteDialog))],
-	["Landing", () => createElement(Landing)],
-	["Alert", () => createElement(Alert, { message: "x", tone: "info", onDismiss: noop })],
-	["Alert, error", () => createElement(Alert, { message: "x", tone: "error", onDismiss: noop })],
-	[
-		"Alert, no notice",
-		() => createElement(Alert, { message: null, tone: "info", onDismiss: noop }),
-	],
-	["Setup", () => createElement(Setup)],
-	[
-		"Rules page in the reading frame",
-		() => createElement(ReadingFrame, null, createElement(RulesPage)),
-	],
-	[
-		"Privacy page in the reading frame",
-		() => createElement(ReadingFrame, null, createElement(PrivacyPage)),
-	],
+	["invite dialog, nothing held", () => within(lobbyWith({}), h(InviteDialog))],
+	["Landing", () => h(Landing)],
+	["Alert", () => h(Alert, { message: "x", tone: "info", onDismiss: noop })],
+	["Alert, error", () => h(Alert, { message: "x", tone: "error", onDismiss: noop })],
+	["Alert, no notice", () => h(Alert, { message: null, tone: "info", onDismiss: noop })],
+	["Setup", () => h(Setup)],
+	["Rules page in the reading frame", () => h(ReadingFrame, null, h(RulesPage))],
+	["Privacy page in the reading frame", () => h(ReadingFrame, null, h(PrivacyPage))],
 	[
 		"Setup, custom options",
 		() =>
-			createElement(CustomOptions, {
+			h(CustomOptions, {
 				mode: 16,
 				rules: presetRules("klasik", 16),
 				draw: "",
@@ -248,11 +235,11 @@ const screens: ReadonlyArray<readonly [string, () => ReactNode]> = [
 				onDrawChange: noop,
 			}),
 	],
-	["History, loading", () => createElement(History)],
+	["History, loading", () => h(History)],
 	[
 		"History, list",
 		() =>
-			createElement(HistoryView, {
+			h(HistoryView, {
 				entries,
 				filter: null,
 				hasMore: true,
@@ -266,7 +253,7 @@ const screens: ReadonlyArray<readonly [string, () => ReactNode]> = [
 	[
 		"History, busy and loading",
 		() =>
-			createElement(HistoryView, {
+			h(HistoryView, {
 				entries: null,
 				filter: null,
 				hasMore: false,
@@ -280,7 +267,7 @@ const screens: ReadonlyArray<readonly [string, () => ReactNode]> = [
 	[
 		"History, failed",
 		() =>
-			createElement(HistoryView, {
+			h(HistoryView, {
 				entries: null,
 				filter: null,
 				hasMore: false,
@@ -296,7 +283,7 @@ const screens: ReadonlyArray<readonly [string, () => ReactNode]> = [
 			[
 				`History, empty under ${filter ?? "all"}`,
 				() =>
-					createElement(HistoryView, {
+					h(HistoryView, {
 						entries: [],
 						filter,
 						hasMore: false,
@@ -308,28 +295,22 @@ const screens: ReadonlyArray<readonly [string, () => ReactNode]> = [
 					}),
 			] as const,
 	),
-	["History totals", () => createElement(HistoryTotals, { totals: { win: 1, loss: 2, draw: 3 } })],
+	["History totals", () => h(HistoryTotals, { totals: { win: 1, loss: 2, draw: 3 } })],
 	[
 		"outcome chips",
 		() =>
-			createElement(
+			h(
 				"div",
 				null,
-				entries.map((e) => createElement(OutcomeChip, { key: e.roomId, outcome: e.outcome })),
+				entries.map((e) => h(OutcomeChip, { outcome: e.outcome })),
 			),
 	],
-	[
-		"match header, online",
-		() => createElement(MatchHeader, { title: "Klasik", online: true, onMenu: noop }),
-	],
-	[
-		"match header, local",
-		() => createElement(MatchHeader, { title: "Klasik", online: false, onMenu: noop }),
-	],
+	["match header, online", () => h(MatchHeader, { title: "Klasik", online: true, onMenu: noop })],
+	["match header, local", () => h(MatchHeader, { title: "Klasik", online: false, onMenu: noop })],
 	[
 		"match header, computer",
 		() =>
-			createElement(MatchHeader, {
+			h(MatchHeader, {
 				title: "Klasik",
 				online: false,
 				sub: m.match_sub_computer(),
@@ -340,15 +321,14 @@ const screens: ReadonlyArray<readonly [string, () => ReactNode]> = [
 	["match menu, local", () => menu("menu", false, false)],
 	["match menu, draw offered", () => menu("menu", true, true)],
 	["match menu, resign", () => menu("resign", true, false)],
-	["match skeleton", () => createElement(Skeleton, { notice: "x" })],
-	["match in another tab", () => createElement(OtherTab, { onTakeOver: noop })],
+	["match skeleton", () => h(Skeleton, { notice: "x" })],
+	["match in another tab", () => h(OtherTab, { onTakeOver: noop })],
 	[
 		"draw prompt and controls",
 		() =>
-			createElement("div", null, [
-				createElement(DrawPrompt, { key: "p", name: "Dimas", onAnswer: noop }),
-				createElement(DrawControls, {
-					key: "c",
+			h("div", null, [
+				h(DrawPrompt, { name: "Dimas", onAnswer: noop }),
+				h(DrawControls, {
 					offered: false,
 					locked: false,
 					onOffer: noop,
@@ -359,7 +339,7 @@ const screens: ReadonlyArray<readonly [string, () => ReactNode]> = [
 	[
 		"action bar",
 		() =>
-			createElement(ActionBar, {
+			h(ActionBar, {
 				view,
 				actions,
 				picked: null,
@@ -369,16 +349,16 @@ const screens: ReadonlyArray<readonly [string, () => ReactNode]> = [
 	],
 	[
 		"action bar, picking for DAM",
-		() => createElement(ActionBar, { view, actions, picked: 1, onDam: noop, onCancelDam: noop }),
+		() => h(ActionBar, { view, actions, picked: 1, onDam: noop, onCancelDam: noop }),
 	],
 	[
 		"move list, empty",
-		() => createElement(MoveList, { moves: [], you: "A", names: { A: "Sekar", B: "Dimas" } }),
+		() => h(MoveList, { moves: [], you: "A", names: { A: "Sekar", B: "Dimas" } }),
 	],
 	[
 		"move list",
 		() =>
-			createElement(MoveList, {
+			h(MoveList, {
 				moves: [
 					{ n: 1, seat: "A", text: "3,3 → 3,4", missed: true },
 					{ n: 2, seat: "B", text: "DAM", missed: false },
@@ -387,11 +367,8 @@ const screens: ReadonlyArray<readonly [string, () => ReactNode]> = [
 				names: { A: "Sekar", B: "Dimas" },
 			}),
 	],
-	[
-		"board",
-		() => createElement(BoardView, { view, orientation: "A", actions, picks: null, onTap: noop }),
-	],
-	["tutorial", () => createElement(TutorialScreen)],
+	["board", () => h(BoardView, { view, orientation: "A", actions, picks: null, onTap: noop })],
+	["tutorial", () => h(TutorialScreen)],
 	["lesson card, a step", () => lessonCard(1, { step: turnStep, hint: false })],
 	["lesson card, a step with a hint", () => lessonCard(1, { step: turnStep, hint: true })],
 	[
@@ -402,35 +379,31 @@ const screens: ReadonlyArray<readonly [string, () => ReactNode]> = [
 	["lesson card, last lesson done", () => lessonCard(3, { step: null, hint: false })],
 	["lesson done bar", () => lessonDone(1)],
 	["lesson done bar, last lesson", () => lessonDone(3)],
-	[
-		"guide layer",
-		() => createElement(GuideLayer, { guide: turnStep.guide, mode: view.setup.rules.mode }),
-	],
-	["sound toggle", () => createElement(SoundToggle)],
+	["guide layer", () => h(GuideLayer, { guide: turnStep.guide, mode: view.setup.rules.mode })],
+	["sound toggle", () => h(SoundToggle)],
 	[
 		"captured stones",
 		() =>
-			createElement("div", null, [
-				createElement(CapturedStones, { key: "0", seat: "A", count: 0 }),
-				createElement(CapturedStones, { key: "3", seat: "A", count: 3 }),
-				createElement(CapturedStones, { key: "12", seat: "A", count: 12 }),
+			h("div", null, [
+				h(CapturedStones, { seat: "A", count: 0 }),
+				h(CapturedStones, { seat: "A", count: 3 }),
+				h(CapturedStones, { seat: "A", count: 12 }),
 			]),
 	],
 	[
 		"away note",
 		() =>
-			createElement("div", null, [
-				createElement(AwayNote, { key: "a", deadline: null }),
-				createElement(AwayNote, { key: "b", deadline: Date.now() + 9000 }),
+			h("div", null, [
+				h(AwayNote, { deadline: null }),
+				h(AwayNote, { deadline: Date.now() + 9000 }),
 			]),
 	],
-	["timer ring", () => createElement(TimerRing, { seconds: 12, fraction: 0.4, warning: false })],
+	["timer ring", () => h(TimerRing, { seconds: 12, fraction: 0.4, warning: false })],
 	[
 		"player cards",
 		() =>
-			createElement("div", null, [
-				createElement(PlayerCardView, {
-					key: "a",
+			h("div", null, [
+				h(PlayerCardView, {
 					seat: "A",
 					name: "Sekar",
 					left: 16,
@@ -440,8 +413,7 @@ const screens: ReadonlyArray<readonly [string, () => ReactNode]> = [
 					label: "x",
 					away: { deadline: null },
 				}),
-				createElement(PlayerCardView, {
-					key: "b",
+				h(PlayerCardView, {
 					seat: "B",
 					name: "Dimas",
 					left: 1,
@@ -501,7 +473,7 @@ const screens: ReadonlyArray<readonly [string, () => ReactNode]> = [
 		([name, outcome]) =>
 			[
 				`game end banner, ${name}`,
-				() => createElement(GameEndBanner, { outcome, view, onAgain: noop }),
+				() => h(GameEndBanner, { outcome, view, onAgain: noop }),
 			] as const,
 	),
 	...(
@@ -513,12 +485,12 @@ const screens: ReadonlyArray<readonly [string, () => ReactNode]> = [
 		([name, outcome]) =>
 			[
 				`game end banner against the computer, ${name}`,
-				() => createElement(GameEndBanner, { outcome, view, onAgain: noop, you: "A" }),
+				() => h(GameEndBanner, { outcome, view, onAgain: noop, you: "A" }),
 			] as const,
 	),
 	[
 		"game end banner, over",
-		() => createElement(GameEndBanner, { outcome: { kind: "over" }, view, onAgain: noop }),
+		() => h(GameEndBanner, { outcome: { kind: "over" }, view, onAgain: noop }),
 	],
 ]
 
@@ -565,14 +537,14 @@ const expectNoEnglish = (shown: string, where: string) => {
 describe("the screens under Indonesian", () => {
 	for (const [name, screen] of screens) {
 		test(`${name} has no English message`, () => {
-			expectNoEnglish(shownBy(inLocale("id", () => renderToStaticMarkup(screen()))), name)
+			expectNoEnglish(shownBy(inLocale("id", () => renderToString(screen()))), name)
 		})
 	}
 
 	test("the same screens under English do show English, so the check can fail", () => {
 		const shown = shownBy(
 			inLocale("en", () =>
-				renderToStaticMarkup(
+				renderToString(
 					result(rematchOf([], now + 9000), { kind: "win", winner: "A", reason: "resign" }),
 				),
 			),
@@ -581,7 +553,7 @@ describe("the screens under Indonesian", () => {
 		expect(shown).toContain("Dimas")
 		const indonesian = shownBy(
 			inLocale("id", () =>
-				renderToStaticMarkup(
+				renderToString(
 					result(rematchOf([], now + 9000), { kind: "win", winner: "A", reason: "resign" }),
 				),
 			),
@@ -598,7 +570,7 @@ describe("the screens under Indonesian", () => {
 	const cardShows = (index: number, progress: Progress, canSkip = true) =>
 		shownBy(
 			inLocale("en", () =>
-				renderToStaticMarkup(lessonCard(index, progress, canSkip)).replaceAll(
+				renderToString(lessonCard(index, progress, canSkip)).replaceAll(
 					/<div class="lesson-sizer"[^>]*>.*?<\/div>/g,
 					"",
 				),
@@ -618,16 +590,16 @@ describe("the screens under Indonesian", () => {
 
 	test("the lesson card holds one height: every text it can show sits hidden in it", () => {
 		const markup = inLocale("en", () =>
-			renderToStaticMarkup(lessonCard(0, { step: turnStep, hint: false })),
+			renderToString(lessonCard(0, { step: turnStep, hint: false })),
 		)
 		expect(markup).toContain('class="lesson-sizer" aria-hidden="true"')
 		expect(markup).toContain("Try the stone with the ring.")
-		expect(markup).toContain("You&#x27;re ready")
+		expect(markup).toContain("You're ready")
 	})
 
 	test("a finished lesson puts what comes next in the buttons' slot", () => {
 		const shown = (index: number) =>
-			shownBy(inLocale("en", () => renderToStaticMarkup(lessonDone(index))))
+			shownBy(inLocale("en", () => renderToString(lessonDone(index))))
 		expect(shown(1)).toContain("Lesson 2 of 4 complete")
 		expect(shown(1)).toContain("Next lesson")
 		expect(shown(3)).toContain("Quick match")
@@ -637,7 +609,7 @@ describe("the screens under Indonesian", () => {
 
 	test("the last lesson offers the computer beside Quick match", () => {
 		const shown = (index: number) =>
-			shownBy(inLocale("en", () => renderToStaticMarkup(lessonDone(index))))
+			shownBy(inLocale("en", () => renderToString(lessonDone(index))))
 		expect(shown(3)).toContain("Play vs computer")
 		expect(shown(1)).not.toContain("Play vs computer")
 	})
@@ -656,9 +628,7 @@ describe("the screens under Indonesian", () => {
 	})
 
 	test("the lobby offers Play vs computer next to the tutorial", () => {
-		const shown = shownBy(
-			inLocale("en", () => renderToStaticMarkup(within(lobbyWith({}), createElement(Lobby)))),
-		)
+		const shown = shownBy(inLocale("en", () => renderToString(within(lobbyWith({}), h(Lobby)))))
 		expect(shown).toContain("Play vs computer")
 		expect(shown).toContain("Learn in 3 minutes")
 	})
@@ -679,8 +649,8 @@ describe("the screens under Indonesian", () => {
 		const banner = (winner: Seat) =>
 			shownBy(
 				inLocale("en", () =>
-					renderToStaticMarkup(
-						createElement(GameEndBanner, {
+					renderToString(
+						h(GameEndBanner, {
 							outcome: { kind: "win", winner, reason: "no_stones" },
 							view,
 							onAgain: noop,
@@ -701,7 +671,7 @@ describe("the screens under Indonesian", () => {
 
 	test("preset names stay Indonesian in both languages", () => {
 		for (const locale of ["en", "id"] as const) {
-			const shown = shownBy(inLocale(locale, () => renderToStaticMarkup(createElement(Setup))))
+			const shown = shownBy(inLocale(locale, () => renderToString(h(Setup))))
 			expect(shown).toContain("Klasik")
 			expect(shown).toContain("Wajib makan")
 			expect(shown).toContain("Raja terbang")
@@ -713,7 +683,7 @@ describe("Setup with a friend", () => {
 	const setupShows = (search: string) => {
 		location.search = search
 		try {
-			return shownBy(inLocale("en", () => renderToStaticMarkup(createElement(Setup))))
+			return shownBy(inLocale("en", () => renderToString(h(Setup))))
 		} finally {
 			location.search = ""
 		}

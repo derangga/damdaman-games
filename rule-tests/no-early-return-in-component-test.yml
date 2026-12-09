@@ -1,0 +1,55 @@
+id: no-early-return-in-component
+valid:
+  - |
+    const Note = (props: { failed: boolean }) => (
+      <Show when={props.failed} fallback={<div class="skeleton" />}>
+        <p role="alert">failed</p>
+      </Show>
+    )
+  - |
+    const Note = (props: { failed: boolean }) => {
+      const label = () => (props.failed ? "failed" : "ok")
+      return <p>{label()}</p>
+    }
+  - |
+    const Lobby = () => {
+      const onClick = () => {
+        if (busy()) {
+          return
+        }
+        start()
+      }
+      return <button onClick={onClick}>go</button>
+    }
+  - |
+    const Row = () => <For each={items()}>{(item) => { if (item.hidden) { return null } return <i>{item.name}</i> }}</For>
+  - |
+    const clockText = (seconds: number) => {
+      if (seconds < 0) {
+        return "0:00"
+      }
+      return `${seconds}`
+    }
+invalid:
+  - |
+    const Note = (props: { failed: boolean }) => {
+      if (props.failed) {
+        return <p role="alert">failed</p>
+      }
+      return <div class="skeleton" />
+    }
+  - |
+    function Screen(props: { route: Route }) {
+      switch (props.route) {
+        case "lobby":
+          return <Lobby />
+        default:
+          return <h1>title</h1>
+      }
+    }
+  - |
+    const Chip = (props: { outcome: Outcome }) => {
+      const paths = icons[props.outcome]
+      return null
+      console.log(paths)
+    }

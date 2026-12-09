@@ -1,0 +1,11 @@
+id: no-react-imports-ts
+valid:
+  - |
+    import { onSettled } from "solid-js"
+  - |
+    import { Atom } from "effect/reactivity"
+invalid:
+  - |
+    import { useEffect } from "react"
+  - |
+    import { RegistryContext } from "@effect/atom-react"

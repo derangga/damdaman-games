@@ -5,7 +5,8 @@
 		"outDir": "dist",
 		"rootDir": ".",
 		"lib": ["ES2022", "DOM", "DOM.Iterable"],
-		"jsx": "react-jsx",
+		"jsx": "preserve",
+		"jsxImportSource": "@solidjs/web",
 		"types": ["vite/client"]
 	},
 	"include": ["src", "vite.config.ts"],
