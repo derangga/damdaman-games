@@ -8,8 +8,15 @@ import * as HttpClientResponse from "effect/http/HttpClientResponse"
 import { Db } from "../services/db.ts"
 import { retryRpc } from "../services/rpc-retry.ts"
 import { UserNs } from "../services/user-ns.ts"
-import { createSession, firstRow, loadProfile } from "./auth.ts"
+import {
+	createSession,
+	fillUsername,
+	firstRow,
+	insertUserWithUsername,
+	loadProfile,
+} from "./auth.ts"
 import { newUserId } from "./ids.ts"
+import { localPart } from "./username.ts"
 
 export const ProviderName = Schema.Literals(["github", "google"])
 export type ProviderName = typeof ProviderName.Type
@@ -238,12 +245,13 @@ export const fetchIdentity = Effect.fn("oauth.fetchIdentity")(
 	retryUnavailable,
 )
 
-const AccountRow = Schema.Struct({ user_id: UserId })
+const AccountRow = Schema.Struct({ user_id: UserId, username: Schema.NullOr(Schema.String) })
 
 /**
  * "Find or create the user by provider id". The account decides: if the provider id is known, that is the user.
  * Otherwise a signed-in user gets the account linked, and anyone else gets a new user. Never by email.
- * A new user and its account are one batch, so a failed write leaves no orphan user.
+ * A new user and its account are one batch, so a failed write leaves no orphan user. A username is made only here:
+ * for a new user, and for a found user who has none yet. Linking never makes one.
  */
 export const findOrCreateUser = Effect.fn("oauth.findOrCreateUser")(function* (
 	provider: ProviderName,
@@ -253,12 +261,15 @@ export const findOrCreateUser = Effect.fn("oauth.findOrCreateUser")(function* (
 	const db = yield* Db
 	const found = yield* firstRow(
 		AccountRow,
-		yield* db.query("SELECT user_id FROM accounts WHERE provider = ? AND provider_user_id = ?", [
-			provider,
-			identity.providerUserId,
-		]),
+		yield* db.query(
+			"SELECT a.user_id, u.username FROM accounts a JOIN users u ON u.id = a.user_id WHERE a.provider = ? AND a.provider_user_id = ?",
+			[provider, identity.providerUserId],
+		),
 	)
 	if (found !== undefined) {
+		if (found.username === null) {
+			yield* fillUsername(found.user_id, localPart(identity.email))
+		}
 		return found.user_id
 	}
 	const now = yield* Clock.currentTimeMillis
@@ -271,10 +282,10 @@ export const findOrCreateUser = Effect.fn("oauth.findOrCreateUser")(function* (
 		return signedIn.value
 	}
 	const userId = yield* newUserId
-	yield* db.batch([
+	yield* insertUserWithUsername(localPart(identity.email), (username) => [
 		{
-			sql: "INSERT INTO users (id, display_name, avatar_url, created_at) VALUES (?, ?, ?, ?)",
-			params: [userId, identity.displayName, identity.avatarUrl, now],
+			sql: "INSERT INTO users (id, display_name, avatar_url, username, created_at) VALUES (?, ?, ?, ?, ?)",
+			params: [userId, identity.displayName, identity.avatarUrl, username, now],
 		},
 		insertAccount(userId),
 	])

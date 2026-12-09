@@ -12,7 +12,7 @@ import type { OAuthClients } from "../src/domain/oauth.ts"
 import { layerOAuthRoutes, layerRoutes } from "../src/http/routes.ts"
 import { oauthClients } from "../src/config.ts"
 import { memoryDb } from "./db-sqlite.ts"
-import { fakeRateLimiter, fakeSocketLimiter } from "./rate-limit-fakes.ts"
+import { fakeRateLimiter, fakeSearchLimiter, fakeSocketLimiter } from "./rate-limit-fakes.ts"
 import { fakeRoomNs } from "./room-fakes.ts"
 import { fakeUserNs } from "./user-fakes.ts"
 import { github } from "../src/oauth/github.ts"
@@ -117,6 +117,7 @@ const setup = (
 				fakeRoomNs().layer,
 				fakeUserNs().layer,
 				fakeSocketLimiter().layer,
+				fakeSearchLimiter().layer,
 				Layer.succeed(OAuthConfig, options.oauth ?? clients),
 				http.layer,
 				fakeRateLimiter().layer,
@@ -349,6 +350,68 @@ describe("GET /auth/github/callback", () => {
 		const again = await app.signIn()
 		const me = (await (await app.get("/api/me", sessionJar(again))).json()) as { userId: string }
 		expect(me.userId).toBe(before)
+	})
+
+	describe("the username", () => {
+		const usernames = (app: ReturnType<typeof setup>) =>
+			(
+				app.sqlite.query("SELECT username FROM users ORDER BY created_at, rowid").all() as Array<{
+					username: string | null
+				}>
+			).map((row) => row.username)
+
+		test("a new player gets the email's local part, and /api/me says so", async () => {
+			const app = setup()
+			const response = await app.signIn()
+			expect(usernames(app)).toEqual(["octocat"])
+			const me = (await (await app.get("/api/me", sessionJar(response))).json()) as {
+				username: string
+			}
+			expect(me.username).toBe("octocat")
+		})
+
+		test("two players with the same local part get octocat and octocat2", async () => {
+			const answers = happy()
+			const app = setup({ answers })
+			await app.signIn()
+			answers[USER_URL] = ok({ ...octocat, id: 1 })
+			await app.signIn()
+			expect(usernames(app)).toEqual(["octocat", "octocat2"])
+			expect(count(app.sqlite, "accounts")).toBe(2)
+		})
+
+		test("a returning player who has none gets one, with the same suffix retry", async () => {
+			const answers = happy()
+			const app = setup({ answers })
+			await app.signIn()
+			answers[USER_URL] = ok({ ...octocat, id: 1 })
+			await app.signIn()
+			// Both lose their names, then the second comes back first and takes the base.
+			app.sqlite.run("UPDATE users SET username = NULL")
+			await app.signIn()
+			answers[USER_URL] = ok(octocat)
+			await app.signIn()
+			expect(usernames(app)).toEqual(["octocat2", "octocat"])
+		})
+
+		test("a returning player who has a name keeps it", async () => {
+			const app = setup()
+			await app.signIn()
+			app.sqlite.run("UPDATE users SET username = 'chosen_one'")
+			await app.signIn()
+			expect(usernames(app)).toEqual(["chosen_one"])
+		})
+
+		test("linking a provider never makes a username", async () => {
+			const app = setup()
+			const signedIn = sessionJar(await app.devSignIn("alice"))
+			app.sqlite.run("UPDATE users SET username = NULL")
+			const started = await app.get("/auth/github/start")
+			const state = new URL(started.headers.get("location")!).searchParams.get("state")!
+			await app.callbackWith(`code=abc&state=${state}`, `${jar(started)}; ${signedIn}`)
+			expect(count(app.sqlite, "accounts")).toBe(1)
+			expect(usernames(app)).toEqual([null])
+		})
 	})
 
 	test("denied: the player said no at GitHub", async () => {

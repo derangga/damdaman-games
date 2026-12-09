@@ -1,9 +1,12 @@
+import { Schema } from "effect"
+import { Username } from "@damdaman/protocol"
 import { useAtom } from "@effect/atom-react"
 import { THEME_IDS } from "@damdaman/renderer"
 import type { BoardTheme, StoneStyle } from "@damdaman/renderer"
 import { useEffect, useRef, useState } from "react"
+import type { FormEvent } from "react"
 import { closeAudio } from "../audio/engine"
-import { deleteAccount, fetchMe, logout, markAccountDeleted } from "../auth/api"
+import { deleteAccount, fetchMe, logout, markAccountDeleted, setUsername } from "../auth/api"
 import type { Me } from "../auth/api"
 import { disconnectLobby } from "../lobby/store"
 import { m } from "../paraglide/messages.js"
@@ -158,6 +161,103 @@ const Notifications = ({
 				{permission === "denied" && <p className="settings-note">{m.settings_notify_denied()}</p>}
 			</div>
 		</section>
+	)
+}
+
+const isUsername = Schema.is(Username)
+
+type UsernameState = "idle" | "saving" | "saved" | "taken" | "failed"
+
+/** The one line under the field: the format error first, then the server's answer, else the hint. */
+const usernameNote = (formatError: boolean, state: UsernameState) => {
+	if (formatError) {
+		return m.settings_username_invalid()
+	}
+	if (state === "taken") {
+		return m.settings_username_taken()
+	}
+	if (state === "failed") {
+		return m.settings_username_failed()
+	}
+	return state === "saved" ? m.settings_username_saved() : m.settings_username_hint()
+}
+
+/**
+ * The username, saved with its own button because a name is not a setting to flip: the server checks it, and another
+ * player may hold it. The text is lowercased as it is typed, since a username has no capitals. The format error shows
+ * after the field loses focus or on Save, never while the player is still typing "ab" on the way to "abc", and it goes
+ * as soon as the text is valid. A name the server refuses shows its own message.
+ */
+const UsernameField = ({
+	username,
+	onSaved,
+}: {
+	username: string | null
+	onSaved: (username: Username) => void
+}) => {
+	const [draft, setDraft] = useState(username ?? "")
+	const [shown, setShown] = useState(false)
+	const [state, setState] = useState<UsernameState>("idle")
+	const valid = isUsername(draft)
+	const changed = draft !== (username ?? "")
+	const formatError = shown && draft !== "" && !valid
+	const problem = formatError || state === "taken" || state === "failed"
+	const note = usernameNote(formatError, state)
+
+	const save = async (event?: FormEvent) => {
+		event?.preventDefault()
+		setShown(true)
+		if (!valid || !changed || state === "saving") {
+			return
+		}
+		setState("saving")
+		const result = await setUsername(draft)
+		if (result === "saved") {
+			onSaved(draft)
+		}
+		setState(result)
+	}
+
+	return (
+		<form className="settings-username" onSubmit={(event) => void save(event)}>
+			<label className="settings-username-label" htmlFor="settings-username">
+				{m.settings_username()}
+			</label>
+			<div className="settings-username-row">
+				<input
+					id="settings-username"
+					className="settings-username-input"
+					value={draft}
+					autoCapitalize="none"
+					autoComplete="off"
+					autoCorrect="off"
+					spellCheck={false}
+					aria-invalid={formatError || state === "taken"}
+					aria-describedby="settings-username-note"
+					onChange={(event) => {
+						setDraft(event.target.value.toLowerCase())
+						setState("idle")
+					}}
+					onBlur={() => setShown(true)}
+				/>
+				<Button.Slate
+					disabled={!valid || !changed || state === "saving"}
+					onClick={() => void save()}
+				>
+					{state === "saving" ? m.settings_username_saving() : m.settings_username_save()}
+				</Button.Slate>
+			</div>
+			{/* Live, so a screen reader hears the answer to Save and the format error. */}
+			<p
+				id="settings-username-note"
+				className={
+					problem ? "settings-username-note settings-username-problem" : "settings-username-note"
+				}
+				aria-live="polite"
+			>
+				{note}
+			</p>
+		</form>
 	)
 }
 
@@ -361,6 +461,12 @@ export const Settings = () => {
 							{m.settings_sign_out()}
 						</Button.Slate>
 					</div>
+					{me && (
+						<UsernameField
+							username={me.username}
+							onSaved={(username) => setMe((previous) => previous && { ...previous, username })}
+						/>
+					)}
 					{failed && (
 						<p ref={alert} tabIndex={-1} role="alert">
 							{m.settings_sign_out_failed()}

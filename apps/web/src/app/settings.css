@@ -440,6 +440,58 @@
 	padding: 0 18px;
 	font-size: 16px;
 }
+/* The username: its own card under the account row. The input is a plain 48px field, the same height as the buttons. */
+.settings-username {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	padding: 14px;
+	border-radius: var(--radius-xl);
+	background: var(--color-sky-card);
+}
+.settings-username-label {
+	font-size: 18px;
+	font-weight: 600;
+}
+.settings-username-row {
+	display: flex;
+	gap: var(--space-3);
+}
+.settings-username-input {
+	box-sizing: border-box;
+	flex: 1;
+	min-width: 0;
+	height: 48px;
+	padding: 0 14px;
+	border: 2px solid var(--color-line);
+	border-radius: var(--radius-md);
+	background: var(--color-sky-deep);
+	color: var(--color-text);
+	font: inherit;
+	transition: border-color var(--dur-ui) ease;
+}
+.settings-username-input:focus-visible {
+	outline: 3px solid var(--color-sun);
+	outline-offset: 2px;
+}
+.settings-username-input[aria-invalid="true"] {
+	border-color: #ffb4a6;
+}
+.settings-username .gb {
+	min-height: 48px;
+	padding: 0 18px;
+	font-size: 16px;
+}
+/* One line that is the hint, the format error, the server's answer or "Saved", so the card never changes height. */
+.settings-username-note {
+	min-height: 1.4em;
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--color-text-muted);
+}
+.settings-username .settings-username-problem {
+	color: #ffb4a6;
+}
 .settings-block > p {
 	margin: 0;
 }
@@ -474,7 +526,8 @@
 	color: #ffb4a6;
 }
 @media (min-width: 900px) {
-	.settings-delete {
+	.settings-delete,
+	.settings-username {
 		padding: 16px 18px;
 	}
 }
@@ -489,7 +542,8 @@
 }
 @media (prefers-reduced-motion: reduce) {
 	.settings-track,
-	.settings-track::after {
+	.settings-track::after,
+	.settings-username-input {
 		transition: none;
 	}
 }

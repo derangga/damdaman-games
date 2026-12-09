@@ -56,6 +56,7 @@ erDiagram
     TEXT id PK
     TEXT display_name
     TEXT avatar_url
+    TEXT username UK
     INTEGER created_at
   }
   accounts {
@@ -166,6 +167,27 @@ CREATE INDEX match_players_by_user ON match_players(user_id, ended_at DESC);
 
 `match_players.ended_at` copies `matches.ended_at`. The copy lets the history query sort with the index alone, without reading `matches` first.
 
+### Migration `0002_friends.sql`: the username
+
+```sql
+ALTER TABLE users ADD COLUMN username TEXT;
+
+CREATE UNIQUE INDEX users_by_username ON users(username);
+```
+
+The column is nullable: `ALTER TABLE` cannot add a `NOT NULL` column without a default, and the rows that exist have no name yet. A user with no username gets one at the next sign-in. SQLite lets a unique index hold many `NULL`s, so the users still waiting for a name do not clash. The friends tables of the same epic join this file later.
+
+A username matches `^[a-z0-9_]{3,20}$` and is always stored in lowercase, so the unique index is also a case-insensitive match. One schema, `Username` in `packages/protocol`, checks the format for the generator, `PATCH /api/me/username` and the Settings field.
+
+Generation runs only when the `users` row is inserted, and for a found account whose `username` is `NULL`. It never runs when an account is linked to a signed-in user.
+
+1. Take the local part of the email (everything before the last `@`). A dev sign-in takes the dev name.
+2. Lowercase it and drop every character outside `[a-z0-9_]`.
+3. Cut it to 20 characters. A result shorter than 3 characters becomes `player`.
+4. Try the name. If the unique index refuses it, try `name2` to `name5`, then a random 4 to 6 digit suffix (`name483920`), up to 20 tries in all, and then give up with a defect. The random suffixes keep a crowded base such as `player` (the fallback for every short or non-Latin local part) from costing a long walk of round trips. The base is trimmed so that the suffixed name still fits 20 characters.
+
+The retry is also what settles two sign-ups racing for one name: both insert, the unique index lets one batch commit, and the loser's batch writes nothing and takes the next suffix. Both `Db` adapters tell a UNIQUE violation apart from other failures: `D1Failed.unique` holds the constraint as D1 and SQLite name it (`users.username`). Only `users.username` means "try the next name". A violation of another key, such as the `accounts` primary key when two callbacks race, stays an ordinary `D1Failed` and the sign-in retries it.
+
 ### Queries
 
 Every query the app runs is listed here, with the index it uses. A new query needs a row in this table and, if no index fits, a new migration.
@@ -174,9 +196,13 @@ Every query the app runs is listed here, with the index it uses. A new query nee
 | ------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
 | Find a session            | Every request and socket upgrade                      | `SELECT user_id, expires_at FROM sessions WHERE token_hash = ?`                                                                 | Primary key             |
 | Extend a session          | When fewer than 7 days are left                       | `UPDATE sessions SET expires_at = ? WHERE token_hash = ?`                                                                       | Primary key             |
-| Find an account           | Sign-in                                               | `SELECT user_id FROM accounts WHERE provider = ? AND provider_user_id = ?`                                                      | Primary key             |
-| Create a user and account | First sign-in                                         | Two `INSERT`s in one `batch`                                                                                                    |                         |
-| Create a dev user         | Dev sign-in, local only                               | `INSERT INTO users ...`, with no `accounts` row                                                                                 |                         |
+| Find an account           | Sign-in                                               | `SELECT a.user_id, u.username FROM accounts a JOIN users u ON u.id = a.user_id WHERE a.provider = ? AND a.provider_user_id = ?` | Primary key             |
+| Create a user and account | First sign-in                                         | Two `INSERT`s in one `batch`; the `users` row carries the generated `username`. A UNIQUE clash on it retries with the next name |                         |
+| Create a dev user         | Dev sign-in, local only                               | `INSERT INTO users ...` with a `username` and the session, in one `batch`, with no `accounts` row                               |                         |
+| Fill a username           | Sign-in of an account whose user has `username` NULL  | `UPDATE users SET username = ? WHERE id = ? AND username IS NULL`, retried with the next name on a UNIQUE clash                 | Primary key             |
+| Set a username            | `PATCH /api/me/username`                              | `UPDATE users SET username = ? WHERE id = ?`. A UNIQUE clash is `UsernameTaken`                                                 | Primary key             |
+| Search a user             | `GET /api/users/search`                               | `SELECT id, display_name, username, avatar_url FROM users WHERE username = ? AND id <> ?`                                       | `users_by_username`     |
+| Load me                   | `GET /api/me`                                         | `SELECT display_name, avatar_url, username FROM users WHERE id = ?`                                                             | Primary key             |
 | Create a session          | Sign-in                                               | `INSERT INTO sessions ...`                                                                                                      |                         |
 | Delete a session          | Sign-out                                              | `DELETE FROM sessions WHERE token_hash = ?`                                                                                     | Primary key             |
 | Delete expired sessions   | Once a day                                            | `DELETE FROM sessions WHERE expires_at < ?`                                                                                     | `sessions_by_expiry`    |
@@ -228,7 +254,7 @@ A deleted opponent's `match_players` row is gone (`ON DELETE CASCADE`), so the m
 
 ### Rules for writes
 
-- Writes that belong together go in one `Db.batch`, which runs D1's `batch` as one transaction. A failed batch writes nothing, so a retry is safe. Creating a user with its account, and saving a match with its players, are both batches.
+- Writes that belong together go in one `Db.batch`, which runs D1's `batch` as one transaction. A failed batch writes nothing, so a retry is safe. Creating a user with its account, and saving a match with its players, are both batches. A new user's batch also carries the `username`: a UNIQUE clash on it writes nothing, and the Worker runs the batch again with the next name.
 - The match save uses `INSERT OR IGNORE`, so a retry from the Room's outbox never adds a duplicate. Each `match_players` row is inserted only `WHERE EXISTS (SELECT 1 FROM users WHERE id = ?)`: a player who deleted their account before the save has no row, and the `matches` row and the other player's row still save. `OR IGNORE` does not cover a foreign-key error, so without the guard the batch would fail on every retry.
 - The Worker stores only the SHA-256 hash of a session token. A leaked database does not leak working sessions.
 - The provider's access token is never stored.
@@ -249,13 +275,14 @@ An extension moves `expires_at` to 30 days from now. `GET /api/me` also sends th
 
 ### Data kept about a user
 
-| Data             | Why it is kept                                                                                                                                                            | Where                      |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
-| Display name     | Shown to opponents and in history                                                                                                                                         | `users`                    |
-| Avatar URL       | Sent to the opponent's device. The client draws initials, never the picture, so nothing uses it today                                                                     | `users`                    |
-| Email            | Kept with the account. No code reads it: accounts link by provider id, never by email, and there is no recovery flow. It is only for checking who writes about their data | `accounts`                 |
-| Provider user id | To find the account at sign-in                                                                                                                                            | `accounts`                 |
-| Match results    | History                                                                                                                                                                   | `matches`, `match_players` |
+| Data             | Why it is kept                                                                                                                                                                                                                                                                   | Where                      |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------- |
+| Display name     | Shown to opponents and in history                                                                                                                                                                                                                                                | `users`                    |
+| Username         | The name friends search for by exact match, and the Settings field changes it. Made from the local part of the email at the first sign-in (or from the dev name), so it can echo the address. Another player who types it exactly sees the display name, username and avatar URL | `users`                    |
+| Avatar URL       | Sent to the opponent's device. The client draws initials, never the picture, so nothing uses it today                                                                                                                                                                            | `users`                    |
+| Email            | Kept with the account. No code reads it: accounts link by provider id, never by email, and there is no recovery flow. It is only for checking who writes about their data                                                                                                        | `accounts`                 |
+| Provider user id | To find the account at sign-in                                                                                                                                                                                                                                                   | `accounts`                 |
+| Match results    | History                                                                                                                                                                                                                                                                          | `matches`, `match_players` |
 
 Deleting a user deletes their accounts, sessions and `match_players` rows through `ON DELETE CASCADE`. Their opponents' history keeps the `matches` row and shows the deleted player as "Deleted player".
 

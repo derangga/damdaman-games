@@ -10,10 +10,14 @@ export const SOCKET_LIMIT = { limit: 60, period: 60 } as const
 /** "Rate limits": 5 `invite:send` messages for each user in `period` seconds. */
 export const INVITE_LIMIT = { limit: 5, period: 60 } as const
 
+/** "Rate limits": 20 username searches for each user in `period` seconds. Exact match still lets a script enumerate names, so this is the brake. */
+export const SEARCH_LIMIT = { limit: 20, period: 60 } as const
+
 /** The bindings' namespace ids. Each must be unique within the Cloudflare account. */
 export const SIGN_IN_NAMESPACE_ID = 1001
 export const SOCKET_NAMESPACE_ID = 1002
 export const INVITE_NAMESPACE_ID = 1003
+export const SEARCH_NAMESPACE_ID = 1004
 
 /** The key has used up its allowance for the current period. */
 export class RateLimited extends Schema.TaggedError<RateLimited>()("RateLimited", {}) {}
@@ -46,6 +50,12 @@ export class InviteLimiter extends Context.Service<
 	InviteLimiter,
 	{ readonly check: (key: string) => Effect.Effect<void, RateLimited> }
 >()("InviteLimiter") {}
+
+/** The same service for `GET /api/users/search`, keyed by user id. */
+export class SearchLimiter extends Context.Service<
+	SearchLimiter,
+	{ readonly check: (key: string) => Effect.Effect<void, RateLimited> }
+>()("SearchLimiter") {}
 
 /**
  * "Rate limits": a binding that fails is logged and lets the request through, because a broken limiter must not
@@ -88,3 +98,7 @@ export const limitOf =
 		// oxlint-disable-next-line typescript/no-unsafe-type-assertion
 		return counted as Effect.Effect<Effect.Success<typeof counted>, Effect.Error<typeof counted>>
 	}
+
+/** The user search limiter, keyed by user id. */
+export const layerSearchLimit = (limit: Limit) =>
+	Layer.succeed(SearchLimiter, { check: checkAgainst("SearchLimiter", limit) })

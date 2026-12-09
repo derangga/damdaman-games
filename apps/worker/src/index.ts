@@ -19,8 +19,11 @@ import type { Db } from "./services/db.ts"
 import { layerD1 } from "./services/db-d1.ts"
 import {
 	layerRateLimit,
+	layerSearchLimit,
 	layerSocketLimit,
 	limitOf,
+	SEARCH_LIMIT,
+	SEARCH_NAMESPACE_ID,
 	SIGN_IN_LIMIT,
 	SIGN_IN_NAMESPACE_ID,
 	SOCKET_LIMIT,
@@ -89,6 +92,10 @@ export default class Worker extends Cloudflare.Worker<Worker>()(
 			namespaceId: SOCKET_NAMESPACE_ID,
 			simple: SOCKET_LIMIT,
 		})
+		const searchLimit = yield* Cloudflare.Workers.RateLimit("SEARCH_LIMIT", {
+			namespaceId: SEARCH_NAMESPACE_ID,
+			simple: SEARCH_LIMIT,
+		})
 		// `raw` only reads the Worker env. Its RuntimeContext requirement is a type artifact, so the cast is safe.
 		// oxlint-disable-next-line typescript/no-unsafe-type-assertion
 		const dbLayer = layerD1(d1.raw as Effect.Effect<D1Database>)
@@ -106,6 +113,7 @@ export default class Worker extends Cloudflare.Worker<Worker>()(
 					Layer.succeed(OAuthConfig, oauth),
 					layerRateLimit(limitOf(signInLimit)),
 					layerSocketLimit(limitOf(socketLimit)),
+					layerSearchLimit(limitOf(searchLimit)),
 					FetchHttpClient.layer,
 					SecureRandom.layerWebCrypto,
 					Digest.layerWebCrypto,

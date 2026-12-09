@@ -1,15 +1,21 @@
 import { Database } from "bun:sqlite"
-import { readFileSync } from "node:fs"
+import { readdirSync, readFileSync } from "node:fs"
 import { Effect, Layer } from "effect"
-import { D1Failed, Db } from "../src/services/db.ts"
+import { Db, d1Failed } from "../src/services/db.ts"
 
-const migration = readFileSync(new URL("../migrations/0001_init.sql", import.meta.url), "utf8")
+const migrations = new URL("../migrations/", import.meta.url)
 
-/** `Db` on SQLite in memory with the real migration. The first `failFirst` queries or batches fail like D1 would. */
+/** Every migration in name order, so a new `000N_*.sql` is picked up without a change here. */
+const migrationFiles = readdirSync(migrations)
+	.filter((name) => name.endsWith(".sql"))
+	.sort()
+	.map((name) => readFileSync(new URL(name, migrations), "utf8"))
+
+/** `Db` on SQLite in memory with the real migrations. The first `failFirst` queries or batches fail like D1 would. */
 export const memoryDb = (options: { failFirst?: number } = {}) => {
 	const sqlite = new Database(":memory:")
 	sqlite.run("PRAGMA foreign_keys = ON")
-	sqlite.run(migration)
+	migrationFiles.forEach((migration) => sqlite.run(migration))
 	let failures = options.failFirst ?? 0
 	const attempt = <A>(run: () => A) =>
 		Effect.try({
@@ -19,7 +25,7 @@ export const memoryDb = (options: { failFirst?: number } = {}) => {
 				}
 				return run()
 			},
-			catch: (error) => new D1Failed({ message: String(error) }),
+			catch: (error) => d1Failed(String(error)),
 		})
 	const layer = Layer.succeed(Db, {
 		query: (sql, params = []) => attempt(() => sqlite.query(sql).all(...params)),

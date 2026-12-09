@@ -2,7 +2,7 @@ import { Context, Schema } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware } from "effect/http-api"
 import { OpenInvite } from "./client"
 import { HistoryCursor, HistoryFilter, HistoryPage } from "./history"
-import { RoomId, UserId } from "./ids"
+import { RoomId, UserId, Username } from "./ids"
 import type { SessionToken } from "./ids"
 import { InviteClosedReason } from "./setup"
 
@@ -41,6 +41,20 @@ export class InviteTaken extends Schema.TaggedError<InviteTaken>()(
 	"InviteTaken",
 	{},
 	{ httpApiStatus: 409 },
+) {}
+
+/** Another player has this username. */
+export class UsernameTaken extends Schema.TaggedError<UsernameTaken>()(
+	"UsernameTaken",
+	{},
+	{ httpApiStatus: 409 },
+) {}
+
+/** The key used up its allowance for the period. Only the user search says so over HTTP. */
+export class RateLimited extends Schema.TaggedError<RateLimited>()(
+	"RateLimited",
+	{},
+	{ httpApiStatus: 429 },
 ) {}
 
 /** The player is in a match, or about to start one, so the account cannot be deleted yet. */
@@ -85,13 +99,29 @@ export const Me = Schema.Struct({
 	avatarUrl: Schema.NullOr(Schema.String),
 	/** How the player signed in. Null for a dev user, who has no account. */
 	provider: Schema.NullOr(Schema.Literals(["google", "github"])),
+	/** Null only for a user who has not signed in since usernames began: the next sign-in fills it. */
+	username: Schema.NullOr(Username),
 })
 export type Me = typeof Me.Type
+
+/** What a search finds of another player. Slice 2 of the friends epic adds the relation. */
+export const UserCard = Schema.Struct({
+	userId: UserId,
+	name: Schema.String,
+	username: Username,
+	avatarUrl: Schema.NullOr(Schema.String),
+})
+export type UserCard = typeof UserCard.Type
 
 export const AuthGroup = HttpApiGroup.make("auth").add(
 	HttpApiEndpoint.get("me", "/api/me", { success: Me, error: D1Failed }).middleware(Session),
 	/** Always 204, so signing out twice is fine. */
 	HttpApiEndpoint.post("logout", "/auth/logout", { error: D1Failed }),
+	/** Sets the username. 204. A format that is not `Username` is 400 from the payload decode. */
+	HttpApiEndpoint.patch("setUsername", "/api/me/username", {
+		payload: Schema.Struct({ username: Username }),
+		error: [BadOrigin, UsernameTaken, D1Failed],
+	}).middleware(Session),
 	/** Deletes the signed-in player's account and ends every session. 204 with the cookie expired. */
 	HttpApiEndpoint.delete("deleteMe", "/api/me", {
 		error: [BadOrigin, InMatch, D1Failed, UserUnavailable],
@@ -120,7 +150,23 @@ export const InvitesGroup = HttpApiGroup.make("invites")
 	)
 	.middleware(Session)
 
-export const DamdamanApi = HttpApi.make("damdaman").add(AuthGroup, HistoryGroup, InvitesGroup)
+export const UsersGroup = HttpApiGroup.make("users")
+	.add(
+		/** Exact match, any case. Null for no match, the caller, a user with no username and a query that is not a `Username`. */
+		HttpApiEndpoint.get("search", "/api/users/search", {
+			query: { username: Schema.String },
+			success: Schema.NullOr(UserCard),
+			error: [RateLimited, D1Failed],
+		}),
+	)
+	.middleware(Session)
+
+export const DamdamanApi = HttpApi.make("damdaman").add(
+	AuthGroup,
+	HistoryGroup,
+	InvitesGroup,
+	UsersGroup,
+)
 
 export const DevSignIn = Schema.Struct({
 	name: Schema.Trim.check(Schema.isMinLength(1), Schema.isMaxLength(32)),

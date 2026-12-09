@@ -217,6 +217,10 @@ Failure handling:
                                                                              E: ParseError -> escape as OAuthFailed profile
   -> require a verified email                                                E: OAuthFailed email_not_verified -> escape
   -> find or create the user by provider id     R: Db                        E: D1Failed -> retry x2, then escape 503
+     new user: insert the users row with a username made from the email's local part, and the account, in one batch
+                                                                             E: D1Failed unique users.username -> retry the batch with the next name (`name2` to `name5`, then a random 4 to 6 digit suffix), up to 20 tries, then die
+     account found, users.username NULL: fill it the same way                E: D1Failed unique users.username -> next name, same limit
+     link branch (a signed-in user): adds the account only, never a username
   -> create the session, store the token hash   R: Db, Random, Clock         E: D1Failed -> retry x2, then escape 503
   -> copy the profile into the User object      R: Db, UserNs                E: D1Failed -> log, finish the sign-in
                                                                              E: RpcFailed -> retry x2, then log and finish the sign-in
@@ -229,6 +233,8 @@ Rate limits: `start` and `callback` share one allowance of 10 requests in 60 sec
 The code is good once, so a D1 failure retries the last two steps and never the code exchange. Those two steps are safe to run again: a repeat finds the account the first run made.
 
 After the session exists, the callback reads the user's name and avatar from D1 and sends them to the User object with `setProfile`. This copy is refreshed at each sign-in. It is a convenience and not a step the sign-in depends on: if the call fails, the callback logs it and sends the player on to `/lobby`, and the User object loads the profile from D1 the first time it needs one and has none.
+
+A new user gets a username in the same batch as the `users` row ([the generation rules](database-design.md#migration-0002_friendssql-the-username)). A user who signed in before usernames existed has none, and the first sign-in after the migration fills it, using the email of the account that signed in. Linking a provider to a signed-in user never generates one. A dev sign-in builds the username the same way from the dev name.
 
 The user is found by provider and provider user id, never by email alone. If the provider id is new and the request carries a valid session cookie, the callback links that provider to the signed-in user, adding an `accounts` row and no `users` row. Otherwise it creates a user and an account in one batch. The provider's access token is used to read the profile and is never stored.
 
@@ -902,6 +908,9 @@ The flows above each say how a step fails. This table collects the decisions in 
 | `StatusConflict`, `InviteClosed`         | User object  | Escape. The sender gets `error` or `invite:closed`. Opening a closed link answers 404.                                                                                                                                                                                       |
 | `InvalidTarget`, `InviteTaken`           | User object  | Escape. The opener's request fails: `InvalidTarget` answers 400 and `InviteTaken` answers 409.                                                                                                                                                                               |
 | `InMatch`                                | User object  | Escape. `DELETE /api/me` answers 409, and Settings says to finish or leave the match first.                                                                                                                                                                                  |
+| `UsernameTaken`                          | Worker       | Escape. `PATCH /api/me/username` answers 409, and the Settings field says the name is taken. Nothing changes.                                                                                                                                                                |
+| `RateLimited` on the user search         | Worker       | Escape. `GET /api/users/search` over 20 in 60 seconds for the user answers 429, and no search runs.                                                                                                                                                                          |
+| A username clash in generation           | Worker       | Retry with `name2` to `name5`, then a random 4 to 6 digit suffix. The 20th clash in a row dies, so the sign-in fails and is not retried.                                                                                                                                     |
 | `ParseError` on a client message         | Any socket   | Escape. The message is rejected, and the sender gets an `error` message with `tag: "ParseError"`. After 10 bad messages in one minute, the socket closes with code 1008.                                                                                                     |
 | `OAuthFailed`                            | Worker       | Escape to the landing page with a plain message                                                                                                                                                                                                                              |
 | `RateLimited`                            | Worker, User | Escape. `start` answers 429, and `callback` redirects to the landing page with `rate_limited`. A socket upgrade is accepted and closed with 4029. An `invite:send` over 5 in 60 seconds for the user gets an `error` message with `tag: "RateLimited"`, and nothing changes. |

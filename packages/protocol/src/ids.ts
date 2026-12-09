@@ -35,3 +35,10 @@ export type Seat = typeof Seat.Type
 /** Starts at 0 and goes up by 1 with each state change. */
 export const Seq = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
 export type Seq = typeof Seq.Type
+
+/**
+ * The name friends search for: 3 to 20 lowercase letters, digits or underscores. The one validator: the Worker's
+ * generator, `PATCH /api/me/username` and the Settings field all use it.
+ */
+export const Username = Schema.String.check(Schema.isPattern(/^[a-z0-9_]{3,20}$/))
+export type Username = typeof Username.Type

@@ -1,5 +1,5 @@
 import { UserId } from "@damdaman/protocol"
-import type { Api, RoomId } from "@damdaman/protocol"
+import type { Api, RoomId, Username } from "@damdaman/protocol"
 import { Effect, Schema } from "effect"
 import { runApi, runDevApi } from "../net/api"
 
@@ -71,6 +71,38 @@ export const deleteAccount = (): Promise<"deleted" | "in_match" | "failed"> =>
 				BadOrigin: () => Effect.succeed("failed" as const),
 				D1Failed: () => Effect.succeed("failed" as const),
 				UserUnavailable: () => Effect.succeed("failed" as const),
+				HttpClientError: () => Effect.succeed("failed" as const),
+				SchemaError: () => Effect.succeed("failed" as const),
+			}),
+		),
+	)
+
+/** Saves the username. `taken` is the server's `UsernameTaken`, which the field shows. Any other failure is `failed`. */
+export const setUsername = (username: Username): Promise<"saved" | "taken" | "failed"> =>
+	runApi((client) =>
+		client.auth.setUsername({ payload: { username } }).pipe(
+			Effect.as("saved" as const),
+			Effect.catchTags({
+				UsernameTaken: () => Effect.succeed("taken" as const),
+				NotSignedIn: () => Effect.succeed("failed" as const),
+				BadOrigin: () => Effect.succeed("failed" as const),
+				D1Failed: () => Effect.succeed("failed" as const),
+				HttpClientError: () => Effect.succeed("failed" as const),
+				SchemaError: () => Effect.succeed("failed" as const),
+			}),
+		),
+	)
+
+/** An exact username search. The card, or null for nobody; `rate_limited` or `failed` when the Worker could not answer. */
+export const searchUser = (
+	username: string,
+): Promise<Api.UserCard | null | "rate_limited" | "failed"> =>
+	runApi((client) =>
+		client.users.search({ query: { username } }).pipe(
+			Effect.catchTags({
+				RateLimited: () => Effect.succeed("rate_limited" as const),
+				NotSignedIn: () => Effect.succeed("failed" as const),
+				D1Failed: () => Effect.succeed("failed" as const),
 				HttpClientError: () => Effect.succeed("failed" as const),
 				SchemaError: () => Effect.succeed("failed" as const),
 			}),

@@ -15,7 +15,7 @@ import { sessionCookie } from "../src/http/auth.ts"
 import { layerRoutes } from "../src/http/routes.ts"
 import { memoryDb } from "./db-sqlite.ts"
 import { fakeRoomNs, roomId } from "./room-fakes.ts"
-import { fakeSocketLimiter } from "./rate-limit-fakes.ts"
+import { fakeSearchLimiter, fakeSocketLimiter } from "./rate-limit-fakes.ts"
 import { fakeUserNs } from "./user-fakes.ts"
 import { bodyOf } from "./wire.ts"
 
@@ -57,6 +57,7 @@ const setup = (secure = false, gap?: (db: ReturnType<typeof memoryDb>) => () => 
 				rooms.layer,
 				fakeUserNs().layer,
 				fakeSocketLimiter().layer,
+				fakeSearchLimiter().layer,
 				SecureRandom.layerWebCrypto,
 				Digest.layerWebCrypto,
 			),

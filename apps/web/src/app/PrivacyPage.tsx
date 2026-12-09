@@ -6,7 +6,7 @@ import "./privacy.css"
 export const CONTACT_EMAIL = "contact@rangga.site"
 
 /** When the text below last changed. Bump it with the text: the page shows it. */
-export const LAST_UPDATED = Date.UTC(2026, 11, 8)
+export const LAST_UPDATED = Date.UTC(2026, 11, 9)
 
 type Section = {
 	id: string
@@ -29,6 +29,7 @@ const SECTIONS: ReadonlyArray<Section> = [
 		items: [
 			m.privacy_collect_email,
 			m.privacy_collect_name,
+			m.privacy_collect_username,
 			m.privacy_collect_picture,
 			m.privacy_collect_session,
 			m.privacy_collect_history,

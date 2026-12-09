@@ -1,12 +1,18 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { Api } from "@damdaman/protocol"
 import type { RoomId, UserId } from "@damdaman/protocol"
-import { devSignIn, fetchMe, logout, startDevMatch } from "../src/auth/api"
+import { devSignIn, fetchMe, logout, searchUser, setUsername, startDevMatch } from "../src/auth/api"
 import { failure, stubFetch } from "./fake-fetch"
 
 const userId = `us_${"a".repeat(26)}` as UserId
 const roomId = `rm_${"b".repeat(26)}` as RoomId
-const me = { userId, name: "Sekar", avatarUrl: null, provider: "google" as const }
+const me = {
+	userId,
+	name: "Sekar",
+	avatarUrl: null,
+	provider: "google" as const,
+	username: "sekar",
+}
 
 let stub: ReturnType<typeof stubFetch>
 afterEach(() => stub.restore())
@@ -97,5 +103,56 @@ describe("logout", () => {
 	test("a network error is a failure, not a throw", async () => {
 		stub = stubFetch(() => new TypeError("offline"))
 		expect(await logout()).toBe(false)
+	})
+})
+
+describe("setUsername", () => {
+	test("a 204 is saved, sent as PATCH /api/me/username with the name", async () => {
+		stub = stubFetch(() => new Response(null, { status: 204 }))
+		expect(await setUsername("sekar_9")).toBe("saved")
+		expect(stub.asked[0]).toMatchObject({ method: "PATCH", body: '{"username":"sekar_9"}' })
+		expect(stub.asked[0]!.url.pathname).toBe("/api/me/username")
+	})
+
+	test("a 409 is taken", async () => {
+		stub = stubFetch(() => failure(Api.UsernameTaken, new Api.UsernameTaken(), 409))
+		expect(await setUsername("budi")).toBe("taken")
+	})
+
+	test.each([
+		["400", () => new Response(null, { status: 400 })],
+		["403", () => failure(Api.BadOrigin, new Api.BadOrigin(), 403)],
+		["503", () => failure(Api.D1Failed, new Api.D1Failed(), 503)],
+		["a network error", () => new TypeError("offline")],
+	])("%s is failed, not a throw", async (_, answer) => {
+		stub = stubFetch(answer)
+		expect(await setUsername("budi")).toBe("failed")
+	})
+})
+
+describe("searchUser", () => {
+	const card = { userId, name: "Budi", username: "budi", avatarUrl: null }
+
+	test("sends the name as the query and decodes the card", async () => {
+		stub = stubFetch(() => Response.json(card))
+		expect(await searchUser("budi")).toEqual(card)
+		expect(stub.asked[0]!.url.pathname).toBe("/api/users/search")
+		expect(stub.asked[0]!.url.searchParams.get("username")).toBe("budi")
+	})
+
+	test("nobody is null", async () => {
+		stub = stubFetch(() => Response.json(null))
+		expect(await searchUser("nobody")).toBeNull()
+	})
+
+	test("a 429 is rate_limited, and other failures are failed", async () => {
+		stub = stubFetch(() => failure(Api.RateLimited, new Api.RateLimited(), 429))
+		expect(await searchUser("budi")).toBe("rate_limited")
+		stub.restore()
+		stub = stubFetch(() => failure(Api.D1Failed, new Api.D1Failed(), 503))
+		expect(await searchUser("budi")).toBe("failed")
+		stub.restore()
+		stub = stubFetch(() => new TypeError("offline"))
+		expect(await searchUser("budi")).toBe("failed")
 	})
 })

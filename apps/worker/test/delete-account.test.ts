@@ -10,7 +10,7 @@ import { History, layerHistoryDb } from "../src/services/history.ts"
 import { RpcFailed } from "../src/services/room-ns.ts"
 import { UserNs } from "../src/services/user-ns.ts"
 import { memoryDb } from "./db-sqlite.ts"
-import { fakeSocketLimiter } from "./rate-limit-fakes.ts"
+import { fakeSearchLimiter, fakeSocketLimiter } from "./rate-limit-fakes.ts"
 import { fakeRoomNs, setup as klasik } from "./room-fakes.ts"
 import { bodyOf } from "./wire.ts"
 
@@ -79,6 +79,7 @@ const app = (steps: { check?: Step; close?: Step } = {}) => {
 				fakeRoomNs().layer,
 				users,
 				fakeSocketLimiter().layer,
+				fakeSearchLimiter().layer,
 				SecureRandom.layerWebCrypto,
 				Digest.layerWebCrypto,
 			),

@@ -137,19 +137,20 @@ Domain errors are expected. The user sees a message.
 | `Busy`           | User object              | `userId`                                                                                                                          |
 | `NotSignedIn`    | Worker                   |                                                                                                                                   |
 | `BadOrigin`      | Worker                   | `origin`                                                                                                                          |
-| `RateLimited`    | Worker, User object      |                                                                                                                                   |
+| `UsernameTaken`  | Worker                   | Another user holds the username. `PATCH /api/me/username` answers it as 409.                                                      |
+| `RateLimited`    | Worker, User object      | Sign-in, sockets and `GET /api/users/search` (429); the User object: `invite:send`.                                               |
 | `OAuthFailed`    | Worker                   | `step`: `state_mismatch`, `token_exchange`, `profile`, `email_not_verified`, `denied`                                             |
 | `ParseError`     | Any boundary             | The Schema issue                                                                                                                  |
 
 Platform errors are usually short-lived:
 
-| Error                 | Raised by                                                                                                                                                                                |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `RpcFailed`           | A call to another Durable Object. Fields: `target` (the room, user or Matchmaker key called), `message`. The Worker and the objects raise it when a Room, User or Matchmaker stub fails. |
-| `StorageFailed`       | Durable Object storage                                                                                                                                                                   |
-| `D1Failed`            | D1. In the Room's history write it does not stop the match: the summary stays in the outbox, and the alarm writes it again.                                                              |
-| `RateLimitError`      | The Cloudflare Rate Limit binding. Fields: `message`, `cause`. The Worker logs it and lets the request pass.                                                                             |
-| `ProviderUnavailable` | Google or GitHub                                                                                                                                                                         |
+| Error                 | Raised by                                                                                                                                                                                                                                                                                                                            |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `RpcFailed`           | A call to another Durable Object. Fields: `target` (the room, user or Matchmaker key called), `message`. The Worker and the objects raise it when a Room, User or Matchmaker stub fails.                                                                                                                                             |
+| `StorageFailed`       | Durable Object storage                                                                                                                                                                                                                                                                                                               |
+| `D1Failed`            | D1. Fields: `message`, and `unique` when a UNIQUE constraint refused the write, set to the constraint as D1 names it (`users.username`). Both `Db` adapters fill it, so domain code never reads the message. In the Room's history write it does not stop the match: the summary stays in the outbox, and the alarm writes it again. |
+| `RateLimitError`      | The Cloudflare Rate Limit binding. Fields: `message`, `cause`. The Worker logs it and lets the request pass.                                                                                                                                                                                                                         |
+| `ProviderUnavailable` | Google or GitHub                                                                                                                                                                                                                                                                                                                     |
 
 [Error policy](system-design.md#error-policy) gives the action for each error.
 
@@ -239,7 +240,7 @@ These laws hold for every input. Bend 2 proves them (see [Proofs with Bend 2](te
 
 ### HTTP API contract
 
-`DamdamanApi` in `packages/protocol/src/api.ts` declares the JSON routes with `effect/http-api`: `GET /api/me`, `DELETE /api/me`, `POST /auth/logout`, `GET /api/history` and `POST /api/invites/open`. `DevApi`, beside it, declares `POST /auth/dev` and `POST /api/dev/match`. The Worker implements both with `HttpApiBuilder`, and serves `DevApi` only under the local dev gate. The web client is derived from them with `HttpApiClient.make` (`apps/web/src/net/api.ts`), so it builds no URL and reads no status: it matches on the error's tag.
+`DamdamanApi` in `packages/protocol/src/api.ts` declares the JSON routes with `effect/http-api`: `GET /api/me`, `PATCH /api/me/username`, `DELETE /api/me`, `POST /auth/logout`, `GET /api/history`, `GET /api/users/search` and `POST /api/invites/open`. `DevApi`, beside it, declares `POST /auth/dev` and `POST /api/dev/match`. The Worker implements both with `HttpApiBuilder`, and serves `DevApi` only under the local dev gate. The web client is derived from them with `HttpApiClient.make` (`apps/web/src/net/api.ts`), so it builds no URL and reads no status: it matches on the error's tag.
 
 An error is its encoded tagged struct, with the status declared on its class: `{ "_tag": "NotSignedIn" }` is 401, and `{ "_tag": "InviteClosed", "reason": "expired" }` is 404. A request that does not decode is 400 with an empty body. The `Session` middleware reads the session cookie and gives the handler the user, or answers `NotSignedIn`. It has no `HttpApiSecurity` scheme, because the cookie's name depends on the stage.
 
@@ -251,11 +252,26 @@ An error is its encoded tagged struct, with the status declared on its class: `{
 | `InvalidTarget`   | 400    |
 | `InviteTaken`     | 409    |
 | `InMatch`         | 409    |
+| `UsernameTaken`   | 409    |
+| `RateLimited`     | 429    |
 | `D1Failed`        | 503    |
 | `UserUnavailable` | 503    |
 | `RoomUnavailable` | 502    |
 
 `/api/health`, the OAuth start and callback routes and the socket upgrades are not in the contract. Their errors keep the `{ "error": ... }` body.
+
+### HTTP routes for usernames
+
+`Me` (the answer of `GET /api/me`) is `{ userId, name, avatarUrl, provider, username }`. `username` is a `Username` or `null`: it is `null` only for a user who has not signed in since usernames began, and the next sign-in fills it. Every dev user and every new user has one from the start.
+
+`Username` is `Schema.String` checked with `^[a-z0-9_]{3,20}$`. It lives in `packages/protocol` and is the one validator for the generator, the route payload and the Settings field. The format is lowercase only, so the stored value is always lowercase.
+
+| Route                             | Body or query            | Answers                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| --------------------------------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PATCH /api/me/username`          | `{ username: Username }` | 204 and the name is stored. Saving the player's own name again is 204. No session is 401 `NotSignedIn`. An `Origin` that is not `APP_ORIGIN` is 403 `BadOrigin`. Another user holds the name: 409 `UsernameTaken`. A body that does not decode, a capital letter included, is 400 with an empty body. A D1 failure after one retry is 503 `D1Failed`. The Settings field lowercases what the player types, so it never sends a capital. |
+| `GET /api/users/search?username=` | `username: string`       | 200 with `{ userId, name, username, avatarUrl }`, or 200 with `null`. The query is lowercased, then matched exactly against `users.username`. It never finds the caller or a user whose username is `NULL`. A query that is not a `Username` is `null`, not 400, and costs no D1 read. No session is 401 `NotSignedIn`. Over the limit is 429 `RateLimited`. A D1 failure after one retry is 503.                                       |
+
+Rate limits: the search shares nothing with the other limits. The Worker counts each search against the user id with a Cloudflare Rate Limit binding (`SEARCH_LIMIT`, namespace `1004`): 20 searches in 60 seconds. The count comes after the session check and before the query, so a query that is not a username counts too. Exact match still lets a script walk through usernames, and this limit is the brake on that. If the binding itself fails, the Worker logs `RateLimitError` and lets the search through.
 
 ### HTTP route for account deletion
 
@@ -361,6 +377,8 @@ Outside data is decoded with `Schema` where it enters. Inside the system, the ty
 | OAuth callback query and state cookie | `CallbackQuery`, `StateCookie`                                                                                | `OAuthFailed` with step `state_mismatch`, back on the landing page. A query with `error` is step `denied`.                                |
 | Provider token and profile responses  | `TokenResponse`, `GoogleUser`, `GitHubUser`, `GitHubEmails`                                                   | `OAuthFailed` with step `profile`                                                                                                         |
 | HTTP query parameters                 | `RoomId`, `HistoryCursor`, `HistoryFilter` (`outcome`)                                                        | 400                                                                                                                                       |
+| Username search query                 | `Schema.String`, then the `Username` check after lowercasing                                                  | `null`, with no D1 read                                                                                                                   |
+| Username body                         | `Username` in `PATCH /api/me/username`                                                                        | 400                                                                                                                                       |
 | Open-invite request body              | `OpenInvite`                                                                                                  | 400                                                                                                                                       |
 | Dev sign-in body (local only)         | `DevSignInBody`                                                                                               | 400                                                                                                                                       |
 | Dev match body (local only)           | `DevMatchBody`                                                                                                | 400                                                                                                                                       |
@@ -428,6 +446,7 @@ The read side is `loadHistoryPage(userId, { cursor, outcome })` in `services/his
 | `RateLimiter`                                 | Worker (sign-in routes)                    | Cloudflare Rate Limit binding                | A fake `limit` that counts keys        |
 | `SocketLimiter`                               | Worker (socket routes)                     | Cloudflare Rate Limit binding                | A fake `limit` that counts keys        |
 | `InviteLimiter`                               | User object (`invite:send`)                | Cloudflare Rate Limit binding                | A fake `limit` that counts keys        |
+| `SearchLimiter`                               | Worker (`GET /api/users/search`)           | Cloudflare Rate Limit binding                | A fake `limit` that counts keys        |
 
 ## Client
 
@@ -509,7 +528,7 @@ The page says what the code does. `app/rules-content.ts` holds its data: the sto
 
 `/privacy` is a public page, `app/PrivacyPage.tsx`, in the same `ReadingFrame` as the rules page and rendered by the same branch of `App`, so it also works signed in or out and opens no socket. Its text is a list of sections in the file, each one a set of messages (`privacy_*`) that the page calls when it draws. Two constants are in the file: `CONTACT_EMAIL`, the address for data requests (a `mailto` link, not a message, so both languages show it as it is), and `LAST_UPDATED`, the date under the title, formatted with `Intl` in the language of the page. Change `LAST_UPDATED` in the same commit as any change to the text, and change the text in the same commit as any change to what the Worker or the browser stores. Links to the page: Landing (in the consent line under the sign-in buttons) and the About block in Settings (`ABOUT_LINKS`). The Google OAuth consent screen points at it ([production setup](../guides/production-setup.md)).
 
-The page says what the code stores today: the email, display name and avatar URL from the provider (`users`, `accounts`), the session (`sessions`, only a hash of the token), the match history (`matches`, `match_players`), the User object's copy of the profile and its invites, the Room's storage until 3 days after the room closes, and what the browser keeps (`damdaman:settings`, `PARAGLIDE_LOCALE`, `damdaman:pendingInvite`, the session and OAuth state cookies, the Service Worker cache). The client draws initials, never the avatar picture, so no avatar host sees a player's IP address. Deletion is the Delete account button in Settings. The page keeps `CONTACT_EMAIL` for a copy or a fix of data, and for a player who can no longer sign in, and it lists what a deletion does not reach: backups, logs and a closed Room's storage. `apps/web/test/privacy.test.ts` checks the link, the date and the deletion text. The page is not a claim that the game follows any law.
+The page says what the code stores today: the email, display name and avatar URL from the provider (`users`, `accounts`), the username made from the email's local part (`users`), the session (`sessions`, only a hash of the token), the match history (`matches`, `match_players`), the User object's copy of the profile and its invites, the Room's storage until 3 days after the room closes, and what the browser keeps (`damdaman:settings`, `PARAGLIDE_LOCALE`, `damdaman:pendingInvite`, the session and OAuth state cookies, the Service Worker cache). The client draws initials, never the avatar picture, so no avatar host sees a player's IP address. Deletion is the Delete account button in Settings. The page keeps `CONTACT_EMAIL` for a copy or a fix of data, and for a player who can no longer sign in, and it lists what a deletion does not reach: backups, logs and a closed Room's storage. `apps/web/test/privacy.test.ts` checks the link, the date and the deletion text. The page is not a claim that the game follows any law.
 
 ### Settings
 

@@ -30,9 +30,9 @@ describe("the privacy page", () => {
 	})
 
 	test("shows the last updated date in the language of the page", () => {
-		expect(new Date(LAST_UPDATED).toISOString()).toBe("2026-12-08T00:00:00.000Z")
-		expect(page("en")).toContain("Last updated 8 December 2026")
-		expect(page("id")).toContain("Terakhir diperbarui 8 Desember 2026")
+		expect(new Date(LAST_UPDATED).toISOString()).toBe("2026-12-09T00:00:00.000Z")
+		expect(page("en")).toContain("Last updated 9 December 2026")
+		expect(page("id")).toContain("Terakhir diperbarui 9 Desember 2026")
 	})
 
 	test("deletion is the Settings button, and the page says what it does and does not reach", () => {

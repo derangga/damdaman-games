@@ -1,6 +1,6 @@
 import type { D1Database } from "@cloudflare/workers-types"
 import { Effect, Layer } from "effect"
-import { Db, D1Failed } from "./db.ts"
+import { Db, d1Failed } from "./db.ts"
 
 /** `raw` is the D1 binding from `Cloudflare.D1.QueryDatabase`, already running in the Worker's context. */
 export const layerD1 = (raw: Effect.Effect<D1Database>) => {
@@ -9,7 +9,7 @@ export const layerD1 = (raw: Effect.Effect<D1Database>) => {
 			Effect.flatMap((d1) =>
 				Effect.tryPromise({
 					try: () => use(d1),
-					catch: (error) => new D1Failed({ message: String(error) }),
+					catch: (error) => d1Failed(String(error)),
 				}),
 			),
 		)

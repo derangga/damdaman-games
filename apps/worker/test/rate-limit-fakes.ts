@@ -1,6 +1,11 @@
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import { Effect } from "effect"
-import { layerInviteLimit, layerRateLimit, layerSocketLimit } from "../src/services/rate-limit.ts"
+import {
+	layerInviteLimit,
+	layerRateLimit,
+	layerSearchLimit,
+	layerSocketLimit,
+} from "../src/services/rate-limit.ts"
 import type { Limit } from "../src/services/rate-limit.ts"
 
 /**
@@ -37,4 +42,10 @@ export const fakeSocketLimiter = (options: { allow?: number; fail?: boolean } = 
 export const fakeInviteLimiter = (options: { allow?: number; fail?: boolean } = {}) => {
 	const { keys, limit } = fakeLimit(options)
 	return { keys, layer: layerInviteLimit(limit) }
+}
+
+/** The same fake for `GET /api/users/search`. */
+export const fakeSearchLimiter = (options: { allow?: number; fail?: boolean } = {}) => {
+	const { keys, limit } = fakeLimit(options)
+	return { keys, layer: layerSearchLimit(limit) }
 }

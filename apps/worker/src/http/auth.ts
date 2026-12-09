@@ -1,5 +1,5 @@
 import { Api, SessionToken } from "@damdaman/protocol"
-import type { UserId } from "@damdaman/protocol"
+import type { UserId, Username } from "@damdaman/protocol"
 import { Effect, Option, Schema } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
 import * as HttpEffect from "effect/http/HttpEffect"
@@ -13,8 +13,9 @@ import {
 	deleteUser,
 	deleteUserSessions,
 	findSession,
-	loadProfile,
+	loadMe,
 	loadProvider,
+	setUsername,
 } from "../domain/auth.ts"
 import { retryRpc } from "../services/rpc-retry.ts"
 import { UserNs } from "../services/user-ns.ts"
@@ -74,7 +75,7 @@ const me = (cookie: SessionCookie) =>
 	Effect.fn("http.me")(
 		function* () {
 			const { userId, token, extended } = yield* Api.CurrentSession
-			const profile = yield* loadProfile(userId)
+			const profile = yield* loadMe(userId)
 			const provider = yield* loadProvider(userId)
 			if (extended) {
 				yield* setSessionCookie(cookie, token)
@@ -86,6 +87,30 @@ const me = (cookie: SessionCookie) =>
 				Effect.retry({ times: 1, while: onlyD1 }),
 				Effect.catchTags({
 					NotSignedIn: () => Effect.fail(new Api.NotSignedIn()),
+					D1Failed: unavailableAs("D1Failed", Api.D1Failed),
+				}),
+			),
+	)
+
+/**
+ * PATCH /api/me/username: the player picks a username. The user comes from the session, and the Origin is checked like
+ * every write. A payload that is not a `Username` is 400 before this runs. 204, or `UsernameTaken` 409 when another
+ * user holds it. A D1 failure retries once, and `UsernameTaken` is a different tag, so it is never retried.
+ */
+const changeUsername = (appOrigin: string) =>
+	Effect.fn("http.setUsername")(
+		function* ({ username }: { readonly username: Username }) {
+			const { userId } = yield* Api.CurrentSession
+			const request = yield* HttpServerRequest.HttpServerRequest
+			yield* checkOrigin(appOrigin, request.headers.origin)
+			yield* setUsername(userId, username)
+		},
+		(effect) =>
+			effect.pipe(
+				Effect.retry({ times: 1, while: onlyD1 }),
+				Effect.catchTags({
+					BadOrigin: () => Effect.fail(new Api.BadOrigin()),
+					UsernameTaken: () => Effect.fail(new Api.UsernameTaken()),
 					D1Failed: unavailableAs("D1Failed", Api.D1Failed),
 				}),
 			),
@@ -168,5 +193,6 @@ export const authGroup = (cookie: SessionCookie, appOrigin: string) =>
 		handlers
 			.handle("me", me(cookie))
 			.handle("logout", logout(cookie))
+			.handle("setUsername", ({ payload }) => changeUsername(appOrigin)(payload))
 			.handle("deleteMe", deleteMe(cookie, appOrigin)),
 	)

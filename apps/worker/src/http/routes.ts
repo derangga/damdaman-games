@@ -13,6 +13,7 @@ import { historyGroup } from "./history.ts"
 import { invitesGroup } from "./invites.ts"
 import { callback, start } from "./oauth.ts"
 import { lobbySocket, roomSocket } from "./socket.ts"
+import { usersGroup } from "./users.ts"
 
 /**
  * Every route the Worker serves. The JSON routes are `Api.DamdamanApi`; the health check and the socket upgrades stay
@@ -38,6 +39,7 @@ export const layerRoutes = (options: {
 					authGroup(cookie, options.appOrigin),
 					historyGroup,
 					invitesGroup(options.appOrigin),
+					usersGroup,
 				).pipe(Layer.provide(session)),
 			),
 			platform,
