@@ -1,5 +1,4 @@
 import { Atom } from "effect/reactivity"
-import { useCallback } from "react"
 import type { Level } from "../match/bot"
 import { useNavigate } from "./router"
 
@@ -12,14 +11,11 @@ export const lastRoomAtom = Atom.keepAlive(Atom.make<string | null>(null))
  */
 export const useOpenMatch = () => {
 	const navigate = useNavigate()
-	return useCallback(
-		(roomId: string) =>
-			navigate("match", {
-				search: `?room=${roomId}`,
-				replace: ["/match", "/tutorial"].includes(window.location.pathname),
-			}),
-		[navigate],
-	)
+	return (roomId: string) =>
+		navigate("match", {
+			search: `?room=${roomId}`,
+			replace: ["/match", "/tutorial"].includes(window.location.pathname),
+		})
 }
 
 /**
@@ -28,9 +24,6 @@ export const useOpenMatch = () => {
  */
 export const useOpenComputer = () => {
 	const navigate = useNavigate()
-	return useCallback(
-		(level: Level, options?: { replace?: boolean }) =>
-			navigate("match", { search: `?vs=computer&level=${level}`, replace: options?.replace }),
-		[navigate],
-	)
+	return (level: Level, options?: { replace?: boolean }) =>
+		navigate("match", { search: `?vs=computer&level=${level}`, replace: options?.replace })
 }

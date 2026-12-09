@@ -1094,7 +1094,7 @@ These choices are hard to change later. A question that starts with "Decided:" i
 4. Decided: reconnect sends a snapshot only, with no replay of missed messages.
 5. Decided: players stay locked for the 15-second rematch window, so they cannot get invites or queue until it closes, unless one of them presses Back to lobby.
 6. Decided: a room that does not see both players connect within 30 seconds of `init` ends as aborted, and nobody wins or loses.
-7. Decided: React builds the screens, and the board and the renderers stay framework-free. [The UI framework choice](tech-stack.md#use-react-for-the-screens-and-keep-the-board-framework-free) compares React, no framework, Vue and Solid.
+7. Decided: Solid 2 builds the screens, and the board and the renderers stay framework-free. React built them until issue #97 replaced it for a smaller bundle and DOM updates without a virtual DOM. [The UI framework choice](tech-stack.md#use-solid-2-for-the-screens-and-keep-the-board-framework-free) compares React, no framework, Vue and Solid.
 8. Decided: the backend uses Effect everywhere except the rules engine, which stays plain TypeScript. [The engine choice](tech-stack.md#use-effect-for-the-backend-and-keep-the-engine-plain) explains why.
 9. Decided: `packages/engine` stays plain TypeScript, and `verification/` holds a Bend 2 model of the rules with the proofs. [The decision](../decisions/engine-and-proofs.md) has the measurements and reasons.
 10. Decided: a player deletes their own account from Settings, at once. Their `users` row cascades, and opponents keep the match as "Deleted player". [The decision](../decisions/account-deletion.md) has the options and reasons.

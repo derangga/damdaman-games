@@ -1,6 +1,6 @@
 import type { PointId } from "@damdaman/engine"
-import { RegistryContext, useAtomSet, useAtomValue } from "@effect/atom-react"
-import { useCallback, useContext, useEffect, useState } from "react"
+import { RegistryContext, useAtomSet, useAtomValue } from "@effect/atom-solid"
+import { createEffect, createSignal, For, onSettled, Show, useContext } from "solid-js"
 import { watchMatchSounds } from "../audio/match-sounds"
 import { ActionBar } from "../match/ActionBar"
 import { BoardView } from "../match/BoardView"
@@ -29,12 +29,12 @@ const tutorialSetting = settingAtom("tutorial")
 const TutorialHeader = () => {
 	const leave = useLeaveToLobby()
 	return (
-		<header className="tutorial-head">
-			<Link to="lobby" className="tutorial-leave" onGo={leave}>
+		<header class="tutorial-head">
+			<Link to="lobby" class="tutorial-leave" onGo={leave}>
 				‹ {m.match_leave_link()}
 			</Link>
-			<h1 className="tutorial-title">{m.title_tutorial()}</h1>
-			<span className="tutorial-sound">
+			<h1 class="tutorial-title">{m.title_tutorial()}</h1>
+			<span class="tutorial-sound">
 				<SoundToggle />
 			</span>
 		</header>
@@ -43,148 +43,175 @@ const TutorialHeader = () => {
 
 /** The tutorial: one lesson at a time on a real board, with no clock and no opponent but the script. */
 export const TutorialScreen = () => {
-	const [index, setIndex] = useState(0)
+	const [index, setIndex] = createSignal(0)
 	// A new lesson is a new screen: the connection, the board and the picks start over.
-	return <LessonScreen key={index} index={index} onNext={() => setIndex((n) => n + 1)} />
+	return (
+		<For each={[index()]}>
+			{(each) => <LessonScreen index={each} onNext={() => setIndex((n) => n + 1)} />}
+		</For>
+	)
 }
 
-const LessonScreen = ({ index, onNext }: { index: number; onNext: () => void }) => {
+const LessonScreen = (props: { index: number; onNext: () => void }) => {
 	const registry = useContext(RegistryContext)
 	const leave = useLeaveToLobby()
 	const navigate = useNavigate()
 	const openComputer = useOpenComputer()
-	const setTutorial = useAtomSet(tutorialSetting)
+	const setTutorial = useAtomSet(() => tutorialSetting)
 	// Skip is for the first run: a player who finished or skipped it before just leaves.
-	const firstRun = useAtomValue(tutorialSetting) === "unseen"
+	const firstRun = useAtomValue(
+		() => tutorialSetting,
+		(setting) => setting === "unseen",
+	)
 	// The connection and the lesson's latest progress. The source reports at once, so they arrive together.
-	const [live, setLive] = useState<{
+	const [live, setLive] = createSignal<{
 		actions: MatchActions
 		source: TutorialSource
 		progress: Progress
 	} | null>(null)
-	const [marked, setPicks] = useState<ReadonlyArray<PointId> | null>(null)
-	const view = useAtomValue(serverAtom)
-	const damLit = useAtomValue(damLitAtom)
-	const { path } = useAtomValue(localAtom)
-	const reduced = useReducedMotion()
-	const lesson = LESSONS[index]
-	const last = index === LESSONS.length - 1
-	// DAM picking ends when the claim is no longer on offer.
-	const picks = damLit ? marked : null
-
-	useEffect(() => {
-		if (!lesson) {
-			return
-		}
-		const source = tutorialSource(lesson)
-		const actions = connectMatch(registry, source, { bottom: "A" })
-		const stop = source.progress((next) => {
-			setLive({ actions, source, progress: next })
-			// The last lesson played to its end is the tutorial done.
-			if (last && next.step === null) {
-				setTutorial("done")
-			}
-		})
-		return () => {
-			stop()
-			actions.dispose()
-		}
-	}, [registry, lesson, last, setTutorial])
-
-	useEffect(
-		() => watchMatchSounds(registry, { reduced: () => reduced, bottom: () => "A" }),
-		[registry, reduced],
+	const [marked, setPicks] = createSignal<ReadonlyArray<PointId> | null>(null)
+	const view = useAtomValue(() => serverAtom)
+	const damLit = useAtomValue(() => damLitAtom)
+	const path = useAtomValue(
+		() => localAtom,
+		(local) => local.path,
 	)
+	const reduced = useReducedMotion()
+	const lesson = () => LESSONS[props.index]
+	// DAM picking ends when the claim is no longer on offer.
+	const picks = () => (damLit() ? marked() : null)
 
-	const step = live?.progress.step ?? null
-	const onTap = useCallback(
-		(point: PointId) => {
-			if (!live || !view) {
+	createEffect(
+		() => ({ lesson: lesson(), last: props.index === LESSONS.length - 1 }),
+		({ lesson: current, last }) => {
+			if (!current) {
 				return
 			}
-			const { actions, source } = live
-			// The store grows a path only to legal points, so the step the engine must refuse goes to the source itself.
-			if (
-				step?.kind === "refused" &&
-				path.length === 1 &&
-				path[0] === step.path[0] &&
-				point === step.path[1]
-			) {
-				return source.submitTurn(step.path)
+			const source = tutorialSource(current)
+			const actions = connectMatch(registry, source, { bottom: "A" })
+			const stop = source.progress((next) => {
+				setLive({ actions, source, progress: next })
+				// The last lesson played to its end is the tutorial done.
+				if (last && next.step === null) {
+					setTutorial("done")
+				}
+			})
+			return () => {
+				stop()
+				actions.dispose()
 			}
-			if (picks === null) {
-				return actions.tap(point)
-			}
-			const next = pickDam(picks, point, damCandidates(view.game), view.game.pendingDam?.count ?? 3)
-			if (!next.done) {
-				return setPicks(next.picked)
-			}
-			setPicks(null)
-			actions.claim(next.picked)
 		},
-		[live, view, step, path, picks],
 	)
 
-	if (!lesson) {
-		return null
+	onSettled(() => watchMatchSounds(registry, { reduced, bottom: () => "A" }))
+
+	const step = () => live()?.progress.step ?? null
+	const ready = () => {
+		const connected = live()
+		const current = view()
+		return connected && current ? { live: connected, view: current } : null
 	}
-	if (!live || !view) {
-		return (
-			<div className="tutorial" aria-busy="true">
-				<TutorialHeader />
-				<div className="board">
-					<div className="board-skeleton" />
-				</div>
-			</div>
+	const onTap = (point: PointId) => {
+		const connected = live()
+		const current = view()
+		if (!connected || !current) {
+			return
+		}
+		const { actions, source } = connected
+		const refused = step()
+		const steps = path()
+		// The store grows a path only to legal points, so the step the engine must refuse goes to the source itself.
+		if (
+			refused?.kind === "refused" &&
+			steps.length === 1 &&
+			steps[0] === refused.path[0] &&
+			point === refused.path[1]
+		) {
+			return source.submitTurn(refused.path)
+		}
+		const marks = picks()
+		if (marks === null) {
+			return actions.tap(point)
+		}
+		const next = pickDam(
+			marks,
+			point,
+			damCandidates(current.game),
+			current.game.pendingDam?.count ?? 3,
 		)
+		if (!next.done) {
+			return setPicks(next.picked)
+		}
+		setPicks(null)
+		actions.claim(next.picked)
 	}
+
 	return (
-		<div className="tutorial">
-			<TutorialHeader />
-			<LessonCard
-				lessons={LESSONS}
-				index={index}
-				progress={live.progress}
-				canSkip={firstRun}
-				onSkip={() => {
-					setTutorial("skipped")
-					leave()
-				}}
-			/>
-			<BoardView
-				view={view}
-				orientation="A"
-				actions={live.actions}
-				picks={picks}
-				onTap={onTap}
-				overlay={
-					<GuideLayer
-						guide={view.game.turn === "A" ? step?.guide : undefined}
-						mode={view.setup.rules.mode}
-					/>
+		<Show when={lesson()}>
+			<Show
+				when={ready()}
+				fallback={
+					<div class="tutorial" aria-busy="true">
+						<TutorialHeader />
+						<div class="board">
+							<div class="board-skeleton" />
+						</div>
+					</div>
 				}
-			/>
-			{/* Always one bar in this slot, the match's or the lesson's end, so the board never changes size. */}
-			<div className="tutorial-actions">
-				{step ? (
-					<ActionBar
-						view={view}
-						actions={live.actions}
-						picked={picks?.length ?? null}
-						onDam={() => setPicks([])}
-						onCancelDam={() => setPicks(null)}
-					/>
-				) : (
-					<LessonDone
-						index={index}
-						total={LESSONS.length}
-						onNext={onNext}
-						onQuickMatch={() => navigate("setup", { replace: true })}
-						onComputer={(level) => openComputer(level, { replace: true })}
-						onLobby={leave}
-					/>
+			>
+				{(r) => (
+					<div class="tutorial">
+						<TutorialHeader />
+						<LessonCard
+							lessons={LESSONS}
+							index={props.index}
+							progress={r().live.progress}
+							canSkip={firstRun()}
+							onSkip={() => {
+								setTutorial("skipped")
+								leave()
+							}}
+						/>
+						<BoardView
+							view={r().view}
+							orientation="A"
+							actions={r().live.actions}
+							picks={picks()}
+							onTap={onTap}
+							overlay={
+								<GuideLayer
+									guide={r().view.game.turn === "A" ? step()?.guide : undefined}
+									mode={r().view.setup.rules.mode}
+								/>
+							}
+						/>
+						{/* Always one bar in this slot, the match's or the lesson's end, so the board never changes size. */}
+						<div class="tutorial-actions">
+							<Show
+								when={step()}
+								fallback={
+									<LessonDone
+										index={props.index}
+										total={LESSONS.length}
+										onNext={() => props.onNext()}
+										onQuickMatch={() => navigate("setup", { replace: true })}
+										onComputer={(level) => openComputer(level, { replace: true })}
+										onLobby={leave}
+									/>
+								}
+							>
+								<ActionBar
+									view={r().view}
+									actions={r().live.actions}
+									picked={picks()?.length ?? null}
+									onDam={() => setPicks([])}
+									onCancelDam={() => setPicks(null)}
+								/>
+							</Show>
+						</div>
+					</div>
 				)}
-			</div>
-		</div>
+			</Show>
+		</Show>
 	)
 }

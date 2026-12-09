@@ -1,3 +1,4 @@
+import { For, Show } from "solid-js"
 import { dateLabel } from "../history/format"
 import { m } from "../paraglide/messages.js"
 import "./privacy.css"
@@ -99,41 +100,47 @@ const SECTIONS: ReadonlyArray<Section> = [
 
 /** What the game keeps about a player, in plain words. Public: it needs no session. */
 export const PrivacyPage = () => (
-	<article className="privacy">
+	<article class="privacy">
 		<h1>{m.title_privacy()}</h1>
-		<p className="privacy-updated">{m.privacy_updated({ date: dateLabel(LAST_UPDATED) })}</p>
+		<p class="privacy-updated">{m.privacy_updated({ date: dateLabel(LAST_UPDATED) })}</p>
 		<p>{m.privacy_intro()}</p>
-		{SECTIONS.map((section) => (
-			<section key={section.id} aria-labelledby={`privacy-${section.id}`}>
-				<h2 id={`privacy-${section.id}`}>{section.title()}</h2>
-				{section.intro && <p>{section.intro()}</p>}
-				{section.items && (
-					<ul>
-						{section.items.map((item, index) => (
-							<li key={index}>{item()}</li>
-						))}
-					</ul>
-				)}
-				{section.after?.map((paragraph, index) => (
-					<p key={index}>{paragraph()}</p>
-				))}
-				{section.links && (
-					<ul>
-						{section.links.map(({ href, label }) => (
-							<li key={href}>
-								<a href={href} target="_blank" rel="noreferrer">
-									{label()}
-								</a>
-							</li>
-						))}
-					</ul>
-				)}
-				{section.mail && (
-					<p>
-						{m.privacy_rights_mail()} <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
-					</p>
-				)}
-			</section>
-		))}
+		<For each={SECTIONS}>
+			{(section) => (
+				<section aria-labelledby={`privacy-${section.id}`}>
+					<h2 id={`privacy-${section.id}`}>{section.title()}</h2>
+					<Show when={section.intro}>
+						<p>{section.intro?.()}</p>
+					</Show>
+					<Show when={section.items}>
+						{(items) => (
+							<ul>
+								<For each={items()}>{(item) => <li>{item()}</li>}</For>
+							</ul>
+						)}
+					</Show>
+					<For each={section.after}>{(paragraph) => <p>{paragraph()}</p>}</For>
+					<Show when={section.links}>
+						{(links) => (
+							<ul>
+								<For each={links()}>
+									{(link) => (
+										<li>
+											<a href={link.href} target="_blank" rel="noreferrer">
+												{link.label()}
+											</a>
+										</li>
+									)}
+								</For>
+							</ul>
+						)}
+					</Show>
+					<Show when={section.mail}>
+						<p>
+							{m.privacy_rights_mail()} <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
+						</p>
+					</Show>
+				</section>
+			)}
+		</For>
 	</article>
 )

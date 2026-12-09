@@ -10,7 +10,7 @@ An online version of Dam-daman, the traditional Indonesian board game: two playe
 | `packages/protocol` | Message and shared type schemas (Effect Schema)                      |
 | `packages/renderer` | The board: Canvas 2D now, WebGL2 and WebGPU later                    |
 | `apps/worker`       | Worker, Durable Objects (User, Matchmaker, Room) and D1, in Effect 4 |
-| `apps/web`          | React client: screens, match store, sockets, sound                   |
+| `apps/web`          | Solid 2 client: screens, match store, sockets, sound                 |
 | `verification/`     | Bend 2 proofs of the rules and the rematch window                    |
 | `e2e/`              | Playwright matches through `alchemy dev`                             |
 | `alchemy.run.ts`    | The Cloudflare stack and local dev                                   |

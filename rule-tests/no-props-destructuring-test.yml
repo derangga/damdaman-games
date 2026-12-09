@@ -1,0 +1,30 @@
+id: no-props-destructuring
+valid:
+  - |
+    const Avatar = (props: { name: string }) => <div>{props.name}</div>
+  - |
+    function Avatar(props: { name: string }) {
+      return <div>{props.name}</div>
+    }
+  - |
+    const rows = list.map(({ id }) => id)
+  - |
+    const toCard = ({ name }: Player) => name
+  - |
+    const { state, actions } = useLobby()
+  - |
+    const Row = (props: Props) => <For each={props.items}>{({ id }) => <i>{id}</i>}</For>
+invalid:
+  - |
+    const Avatar = ({ name }: { name: string }) => <div>{name}</div>
+  - |
+    const Avatar = ({ name, seat = "A" }: { name: string; seat?: "A" | "B" }) => <div>{name}</div>
+  - |
+    export function Avatar({ name }: { name: string }) {
+      return <div>{name}</div>
+    }
+  - |
+    const Avatar = (props: { name: string }) => {
+      const { name } = props
+      return <div>{name}</div>
+    }

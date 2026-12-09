@@ -1,0 +1,3 @@
+[test]
+# Compiles the web app's Solid components before any test imports them.
+preload = ["./apps/web/test/solid-preload.ts"]

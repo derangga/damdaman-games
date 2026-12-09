@@ -23,6 +23,12 @@ export default defineConfig({
 		{ name: "anti-slop-effect", specifier: "./tools/oxlint/anti-slop/effect/index.ts" },
 	],
 	rules: {
+		// The web app is Solid. The preset's React rules read `class`, `for`, refs and Solid's effects as React mistakes.
+		...Object.fromEntries(
+			Object.keys(cloudflare.rules ?? {})
+				.filter((rule) => rule.startsWith("react/"))
+				.map((rule) => [rule, "off"]),
+		),
 		// The anti-slop rules the preset leaves out. The rest of anti-slop runs as `quality/*`.
 		"anti-slop/no-module-mocking": "error",
 		"anti-slop/no-runtime-typeof": "error",
@@ -44,14 +50,14 @@ export default defineConfig({
 	},
 	overrides: [
 		{
+			// The rule looks for `htmlFor`. Solid writes the attribute as `for`, so every labelled control would fail it.
+			files: ["apps/web/src/**/*.tsx"],
+			rules: { "jsx-a11y/label-has-associated-control": "off" },
+		},
+		{
 			// Vendored ZzFX, kept close to upstream so it can be diffed against a new release.
 			files: ["apps/web/src/audio/zzfx.ts"],
 			rules: { "no-nested-ternary": "off" },
-		},
-		{
-			// Only apps/web uses React. Elsewhere `use` is an Effect service method, not a hook.
-			files: ["apps/worker/**", "packages/**", "verification/**", "alchemy.run.ts"],
-			rules: { "react-hooks/rules-of-hooks": "off" },
 		},
 		{
 			// Tests build branded ids, storage rows and fakes from literals, and keep small helpers beside the case

@@ -1,10 +1,9 @@
 import { Schema } from "effect"
 import { Username } from "@damdaman/protocol"
-import { useAtom } from "@effect/atom-react"
+import { useAtom } from "@effect/atom-solid"
 import { THEME_IDS } from "@damdaman/renderer"
 import type { BoardTheme, StoneStyle } from "@damdaman/renderer"
-import { useEffect, useRef, useState } from "react"
-import type { FormEvent } from "react"
+import { createEffect, createSignal, For, onSettled, Show } from "solid-js"
 import { closeAudio } from "../audio/engine"
 import { deleteAccount, fetchMe, logout, markAccountDeleted, setUsername } from "../auth/api"
 import type { Me } from "../auth/api"
@@ -54,65 +53,56 @@ const Check = () => (
 		viewBox="0 0 24 24"
 		fill="none"
 		stroke="currentColor"
-		strokeWidth="3"
-		strokeLinecap="round"
-		strokeLinejoin="round"
+		stroke-width="3"
+		stroke-linecap="round"
+		stroke-linejoin="round"
 		aria-hidden="true"
 	>
 		<path d="M5 12.5 10 17.5 19 7" />
 	</svg>
 )
 
-const Switch = ({
-	label,
-	checked,
-	onChange,
-	disabled = false,
-}: {
+const Switch = (props: {
 	label: string
 	checked: boolean
 	onChange: (value: boolean) => void
 	disabled?: boolean
 }) => (
-	<label className="settings-switch">
-		{label}
+	<label class="settings-switch">
+		{props.label}
 		<input
 			type="checkbox"
 			role="switch"
-			aria-checked={checked}
-			checked={checked}
-			disabled={disabled}
-			onChange={(event) => onChange(event.target.checked)}
+			aria-checked={props.checked ? "true" : "false"}
+			checked={props.checked}
+			disabled={props.disabled ?? false}
+			onChange={(event) => props.onChange(event.currentTarget.checked)}
 		/>
-		<span className="settings-track" aria-hidden="true" />
+		<span class="settings-track" aria-hidden="true" />
 	</label>
 )
 
-const Slider = ({
-	label,
-	value,
-	onChange,
-}: {
+const Slider = (props: {
 	label: string
 	/** 0 to 1. */
 	value: number
 	onChange: (value: number) => void
 }) => {
-	const percent = Math.round(value * 100)
+	const percent = () => Math.round(props.value * 100)
 	return (
-		<label className="settings-slider">
-			<span className="settings-slider-head">
-				{label}
-				<span className="settings-percent">{percent}%</span>
+		<label class="settings-slider">
+			<span class="settings-slider-head">
+				{props.label}
+				<span class="settings-percent">{percent()}%</span>
 			</span>
 			<input
 				type="range"
 				min={0}
 				max={100}
 				step={1}
-				value={percent}
-				aria-valuetext={`${percent}%`}
-				onChange={(event) => onChange(Number(event.target.value) / 100)}
+				value={percent()}
+				aria-valuetext={`${percent()}%`}
+				onInput={(event) => props.onChange(Number(event.currentTarget.value) / 100)}
 			/>
 		</label>
 	)
@@ -122,45 +112,40 @@ const Slider = ({
  * Invite notifications. The switch is the player's choice on this device. The browser's permission decides the rest,
  * and a page can neither take it back nor ask again once it is denied. Hidden where the browser has no Notification API.
  */
-const Notifications = ({
-	enabled,
-	onChange,
-}: {
-	enabled: boolean
-	onChange: (value: boolean) => void
-}) => {
-	const [permission, setPermission] = useState(notificationPermission)
-	if (permission === null) {
-		return null
-	}
+const Notifications = (props: { enabled: boolean; onChange: (value: boolean) => void }) => {
+	const [permission, setPermission] = createSignal(notificationPermission())
 	return (
-		<section className="settings-block" aria-labelledby="settings-notify-heading">
-			<h2 id="settings-notify-heading" className="settings-heading">
-				{m.settings_notifications()}
-			</h2>
-			<div className="settings-card">
-				<Switch
-					label={m.settings_notify_invites()}
-					checked={enabled && permission !== "denied"}
-					disabled={permission === "denied"}
-					onChange={onChange}
-				/>
-				{permission === "default" && (
-					<Button.Slate
-						onClick={() => {
-							onChange(true)
-							// A refused or closed prompt leaves the permission as it was, and the button stays.
-							void Notification.requestPermission().then(() =>
-								setPermission(notificationPermission()),
-							)
-						}}
-					>
-						{m.settings_notify_allow()}
-					</Button.Slate>
-				)}
-				{permission === "denied" && <p className="settings-note">{m.settings_notify_denied()}</p>}
-			</div>
-		</section>
+		<Show when={permission() !== null}>
+			<section class="settings-block" aria-labelledby="settings-notify-heading">
+				<h2 id="settings-notify-heading" class="settings-heading">
+					{m.settings_notifications()}
+				</h2>
+				<div class="settings-card">
+					<Switch
+						label={m.settings_notify_invites()}
+						checked={props.enabled && permission() !== "denied"}
+						disabled={permission() === "denied"}
+						onChange={(value) => props.onChange(value)}
+					/>
+					<Show when={permission() === "default"}>
+						<Button.Slate
+							onClick={() => {
+								props.onChange(true)
+								// A refused or closed prompt leaves the permission as it was, and the button stays.
+								void Notification.requestPermission().then(() =>
+									setPermission(notificationPermission()),
+								)
+							}}
+						>
+							{m.settings_notify_allow()}
+						</Button.Slate>
+					</Show>
+					<Show when={permission() === "denied"}>
+						<p class="settings-note">{m.settings_notify_denied()}</p>
+					</Show>
+				</div>
+			</section>
+		</Show>
 	)
 }
 
@@ -188,74 +173,74 @@ const usernameNote = (formatError: boolean, state: UsernameState) => {
  * after the field loses focus or on Save, never while the player is still typing "ab" on the way to "abc", and it goes
  * as soon as the text is valid. A name the server refuses shows its own message.
  */
-const UsernameField = ({
-	username,
-	onSaved,
-}: {
+const UsernameField = (props: {
 	username: string | null
 	onSaved: (username: Username) => void
 }) => {
-	const [draft, setDraft] = useState(username ?? "")
-	const [shown, setShown] = useState(false)
-	const [state, setState] = useState<UsernameState>("idle")
-	const valid = isUsername(draft)
-	const changed = draft !== (username ?? "")
-	const formatError = shown && draft !== "" && !valid
-	const problem = formatError || state === "taken" || state === "failed"
-	const note = usernameNote(formatError, state)
+	const [draft, setDraft] = createSignal(() => props.username ?? "")
+	const [shown, setShown] = createSignal(false)
+	const [state, setState] = createSignal<UsernameState>("idle")
+	const valid = () => isUsername(draft())
+	const changed = () => draft() !== (props.username ?? "")
+	const formatError = () => shown() && draft() !== "" && !valid()
+	const problem = () => formatError() || state() === "taken" || state() === "failed"
 
-	const save = async (event?: FormEvent) => {
+	const save = async (event?: Event) => {
 		event?.preventDefault()
 		setShown(true)
-		if (!valid || !changed || state === "saving") {
+		const text = draft()
+		if (!isUsername(text) || !changed() || state() === "saving") {
 			return
 		}
 		setState("saving")
-		const result = await setUsername(draft)
+		const result = await setUsername(text)
 		if (result === "saved") {
-			onSaved(draft)
+			props.onSaved(text)
 		}
 		setState(result)
 	}
 
 	return (
-		<form className="settings-username" onSubmit={(event) => void save(event)}>
-			<label className="settings-username-label" htmlFor="settings-username">
+		<form class="settings-username" onSubmit={(event) => void save(event)}>
+			<label class="settings-username-label" for="settings-username">
 				{m.settings_username()}
 			</label>
-			<div className="settings-username-row">
+			<div class="settings-username-row">
 				<input
 					id="settings-username"
-					className="settings-username-input"
-					value={draft}
-					autoCapitalize="none"
-					autoComplete="off"
-					autoCorrect="off"
-					spellCheck={false}
-					aria-invalid={formatError || state === "taken"}
+					class="settings-username-input"
+					value={draft()}
+					autocapitalize="none"
+					autocomplete="off"
+					autocorrect="off"
+					spellcheck="false"
+					aria-invalid={formatError() || state() === "taken" ? "true" : "false"}
 					aria-describedby="settings-username-note"
-					onChange={(event) => {
-						setDraft(event.target.value.toLowerCase())
+					onInput={(event) => {
+						const next = event.currentTarget.value.toLowerCase()
+						// Write it back: a lowercase value equal to the signal would not touch the field.
+						event.currentTarget.value = next
+						setDraft(next)
 						setState("idle")
 					}}
 					onBlur={() => setShown(true)}
 				/>
 				<Button.Slate
-					disabled={!valid || !changed || state === "saving"}
+					disabled={!valid() || !changed() || state() === "saving"}
 					onClick={() => void save()}
 				>
-					{state === "saving" ? m.settings_username_saving() : m.settings_username_save()}
+					{state() === "saving" ? m.settings_username_saving() : m.settings_username_save()}
 				</Button.Slate>
 			</div>
 			{/* Live, so a screen reader hears the answer to Save and the format error. */}
 			<p
 				id="settings-username-note"
-				className={
-					problem ? "settings-username-note settings-username-problem" : "settings-username-note"
+				class={
+					problem() ? "settings-username-note settings-username-problem" : "settings-username-note"
 				}
 				aria-live="polite"
 			>
-				{note}
+				{usernameNote(formatError(), state())}
 			</p>
 		</form>
 	)
@@ -264,15 +249,15 @@ const UsernameField = ({
 /** Theme, stones and sound, saved on this device as they change, and sign out. Nothing here is sent to the opponent. */
 export const Settings = () => {
 	const navigate = useNavigate()
-	const [settings, setSettings] = useAtom(settingsAtom)
+	const [settings, setSettings] = useAtom(() => settingsAtom)
 	const change = (patch: Partial<SettingsValue>) =>
 		setSettings((previous) => ({ ...previous, ...patch }))
-	const [busy, setBusy] = useState(false)
-	const [failed, setFailed] = useState(false)
+	const [busy, setBusy] = createSignal(false)
+	const [failed, setFailed] = createSignal(false)
 
 	// The name beside Sign out. A failed fetch leaves just the button.
-	const [me, setMe] = useState<Me | null>(null)
-	useEffect(() => {
+	const [me, setMe] = createSignal<Me | null>(null)
+	onSettled(() => {
 		let live = true
 		void fetchMe()
 			.then((value) => {
@@ -288,25 +273,25 @@ export const Settings = () => {
 		return () => {
 			live = false
 		}
-	}, [])
+	})
 
 	// Sign out and Delete account ask first, so a stray tap does not end the session or the account.
-	const confirm = useRef<HTMLDialogElement>(null)
-	const confirmDelete = useRef<HTMLDialogElement>(null)
-	const [deleteProblem, setDeleteProblem] = useState<"in_match" | "failed" | null>(null)
+	let signOutDialog: HTMLDialogElement | undefined
+	let deleteDialog: HTMLDialogElement | undefined
+	const [deleteProblem, setDeleteProblem] = createSignal<"in_match" | "failed" | null>(null)
 
-	const alert = useRef<HTMLParagraphElement>(null)
-	const deleteAlert = useRef<HTMLParagraphElement>(null)
-	useEffect(() => {
-		if (failed) {
-			alert.current?.focus()
+	let alertText: HTMLParagraphElement | undefined
+	let deleteAlertText: HTMLParagraphElement | undefined
+	createEffect(failed, (isFailed) => {
+		if (isFailed) {
+			alertText?.focus()
 		}
-	}, [failed])
-	useEffect(() => {
-		if (deleteProblem !== null) {
-			deleteAlert.current?.focus()
+	})
+	createEffect(deleteProblem, (problem) => {
+		if (problem !== null) {
+			deleteAlertText?.focus()
 		}
-	}, [deleteProblem])
+	})
 
 	const signOut = async () => {
 		setBusy(true)
@@ -326,7 +311,7 @@ export const Settings = () => {
 	}
 
 	// The dialog stays open while the request runs, so the press is answered at once and Escape cannot hide it.
-	const [deleting, setDeleting] = useState(false)
+	const [deleting, setDeleting] = createSignal(false)
 	const removeAccount = async () => {
 		setBusy(true)
 		setDeleting(true)
@@ -334,7 +319,7 @@ export const Settings = () => {
 		const result = await deleteAccount()
 		setBusy(false)
 		setDeleting(false)
-		confirmDelete.current?.close()
+		deleteDialog?.close()
 		if (result === "deleted") {
 			// Like sign out: the session is gone, so close the lobby socket and the audio context.
 			disconnectLobby()
@@ -347,170 +332,184 @@ export const Settings = () => {
 	}
 
 	return (
-		<div className="settings">
+		<div class="settings">
 			<h1>{m.nav_settings()}</h1>
-			<BoardPreview theme={settings.theme} stoneStyle={settings.stoneStyle} />
-			<div className="settings-main">
-				<fieldset className="settings-group">
+			<BoardPreview theme={settings().theme} stoneStyle={settings().stoneStyle} />
+			<div class="settings-main">
+				<fieldset class="settings-group">
 					<legend>{m.settings_theme_legend()}</legend>
-					<div className="settings-themes">
-						{THEME_IDS.map((id) => (
-							<label key={id} className="settings-theme">
-								<input
-									type="radio"
-									name="theme"
-									checked={settings.theme === id}
-									onChange={() => change({ theme: id })}
-								/>
-								<span className="settings-thumb" aria-hidden="true">
-									<MiniBoard mode={16} theme={id} className="settings-thumb-board" />
-								</span>
-								<span className="settings-theme-label">{THEME_LABELS[id]()}</span>
-								<span className="settings-theme-check" aria-hidden="true">
-									<Check />
-								</span>
-							</label>
-						))}
+					<div class="settings-themes">
+						<For each={THEME_IDS}>
+							{(id) => (
+								<label class="settings-theme">
+									<input
+										type="radio"
+										name="theme"
+										checked={settings().theme === id}
+										onChange={() => change({ theme: id })}
+									/>
+									<span class="settings-thumb" aria-hidden="true">
+										<MiniBoard mode={16} theme={id} class="settings-thumb-board" />
+									</span>
+									<span class="settings-theme-label">{THEME_LABELS[id]()}</span>
+									<span class="settings-theme-check" aria-hidden="true">
+										<Check />
+									</span>
+								</label>
+							)}
+						</For>
 					</div>
 				</fieldset>
 				<Switch
 					label={m.settings_random_theme()}
-					checked={settings.randomTheme}
+					checked={settings().randomTheme}
 					onChange={(randomTheme) => change({ randomTheme })}
 				/>
-				<fieldset className="settings-group">
+				<fieldset class="settings-group">
 					<legend>{m.settings_stones()}</legend>
-					<div className="settings-styles">
-						{STONE_STYLES.map(({ style, label }) => (
-							<label key={style} className="settings-style">
-								<input
-									type="radio"
-									name="stone-style"
-									checked={settings.stoneStyle === style}
-									onChange={() => change({ stoneStyle: style })}
-								/>
-								<Check />
-								{label()}
-							</label>
-						))}
+					<div class="settings-styles">
+						<For each={STONE_STYLES}>
+							{(item) => (
+								<label class="settings-style">
+									<input
+										type="radio"
+										name="stone-style"
+										checked={settings().stoneStyle === item.style}
+										onChange={() => change({ stoneStyle: item.style })}
+									/>
+									<Check />
+									{item.label()}
+								</label>
+							)}
+						</For>
 					</div>
 				</fieldset>
-				<section className="settings-block" aria-labelledby="settings-sound-heading">
-					<h2 id="settings-sound-heading" className="settings-heading">
+				<section class="settings-block" aria-labelledby="settings-sound-heading">
+					<h2 id="settings-sound-heading" class="settings-heading">
 						{m.settings_sound()}
 					</h2>
-					<div className="settings-sound">
+					<div class="settings-sound">
 						<Slider
 							label={m.settings_sound_effects()}
-							value={settings.effectsVolume}
+							value={settings().effectsVolume}
 							onChange={(effectsVolume) => change({ effectsVolume })}
 						/>
 						<Slider
 							label={m.settings_music()}
-							value={settings.musicVolume}
+							value={settings().musicVolume}
 							onChange={(musicVolume) => change({ musicVolume })}
 						/>
 						<Switch
 							label={m.settings_mute()}
-							checked={settings.muted}
+							checked={settings().muted}
 							onChange={(muted) => change({ muted })}
 						/>
 					</div>
 				</section>
 				<Notifications
-					enabled={settings.inviteNotifications}
+					enabled={settings().inviteNotifications}
 					onChange={(inviteNotifications) => change({ inviteNotifications })}
 				/>
-				<section className="settings-block" aria-labelledby="settings-language-heading">
-					<h2 id="settings-language-heading" className="settings-heading">
+				<section class="settings-block" aria-labelledby="settings-language-heading">
+					<h2 id="settings-language-heading" class="settings-heading">
 						{m.language_label()}
 					</h2>
 					<LanguageSwitch />
 				</section>
-				<section className="settings-block" aria-labelledby="settings-about-heading">
-					<h2 id="settings-about-heading" className="settings-heading">
+				<section class="settings-block" aria-labelledby="settings-about-heading">
+					<h2 id="settings-about-heading" class="settings-heading">
 						{m.settings_about()}
 					</h2>
-					<ul className="settings-about">
-						{ABOUT_LINKS.map(({ to, label }) => (
-							<li key={to}>
-								<Link to={to}>{label()}</Link>
-							</li>
-						))}
+					<ul class="settings-about">
+						<For each={ABOUT_LINKS}>
+							{(item) => (
+								<li>
+									<Link to={item.to}>{item.label()}</Link>
+								</li>
+							)}
+						</For>
 					</ul>
 				</section>
-				<section className="settings-block" aria-labelledby="settings-account-heading">
-					<h2 id="settings-account-heading" className="settings-heading">
+				<section class="settings-block" aria-labelledby="settings-account-heading">
+					<h2 id="settings-account-heading" class="settings-heading">
 						{m.settings_account()}
 					</h2>
-					<div className="settings-account">
-						{me && (
-							<>
-								<Avatar name={me.name} />
-								<span className="settings-account-who">
-									<span className="settings-account-name">{me.name}</span>
-									{me.provider && (
-										<span className="settings-account-provider">
-											{m.settings_signed_in_with({ provider: PROVIDER_LABELS[me.provider] })}
-										</span>
-									)}
-								</span>
-							</>
-						)}
-						<Button.Slate disabled={busy} onClick={() => confirm.current?.showModal()}>
+					<div class="settings-account">
+						<Show when={me()}>
+							{(current) => (
+								<>
+									<Avatar name={current().name} />
+									<span class="settings-account-who">
+										<span class="settings-account-name">{current().name}</span>
+										<Show when={current().provider}>
+											{(provider) => (
+												<span class="settings-account-provider">
+													{m.settings_signed_in_with({ provider: PROVIDER_LABELS[provider()] })}
+												</span>
+											)}
+										</Show>
+									</span>
+								</>
+							)}
+						</Show>
+						<Button.Slate disabled={busy()} onClick={() => signOutDialog?.showModal()}>
 							{m.settings_sign_out()}
 						</Button.Slate>
 					</div>
-					{me && (
-						<UsernameField
-							username={me.username}
-							onSaved={(username) => setMe((previous) => previous && { ...previous, username })}
-						/>
-					)}
-					{failed && (
-						<p ref={alert} tabIndex={-1} role="alert">
+					<Show when={me()}>
+						{(current) => (
+							<UsernameField
+								username={current().username}
+								onSaved={(username) => setMe((previous) => previous && { ...previous, username })}
+							/>
+						)}
+					</Show>
+					<Show when={failed()}>
+						<p ref={(node) => (alertText = node)} tabindex={-1} role="alert">
 							{m.settings_sign_out_failed()}
 						</p>
-					)}
-					<div className="settings-delete">
-						<span className="settings-delete-text">
-							<span className="settings-delete-name">{m.settings_delete()}</span>
-							<span className="settings-delete-hint">{m.settings_delete_hint()}</span>
+					</Show>
+					<div class="settings-delete">
+						<span class="settings-delete-text">
+							<span class="settings-delete-name">{m.settings_delete()}</span>
+							<span class="settings-delete-hint">{m.settings_delete_hint()}</span>
 						</span>
 						<Button.Slate
-							disabled={busy}
+							disabled={busy()}
 							aria-label={m.settings_delete()}
-							onClick={() => confirmDelete.current?.showModal()}
+							onClick={() => deleteDialog?.showModal()}
 						>
 							{m.settings_delete_button()}
 						</Button.Slate>
 					</div>
-					{deleteProblem !== null && (
-						<p ref={deleteAlert} tabIndex={-1} role="alert">
-							{deleteProblem === "in_match"
-								? m.settings_delete_in_match()
-								: m.settings_delete_failed()}
-						</p>
-					)}
+					<Show when={deleteProblem()}>
+						{(problem) => (
+							<p ref={(node) => (deleteAlertText = node)} tabindex={-1} role="alert">
+								{problem() === "in_match"
+									? m.settings_delete_in_match()
+									: m.settings_delete_failed()}
+							</p>
+						)}
+					</Show>
 				</section>
 			</div>
 			{/* A modal: Escape closes it, Tab stays inside, and focus goes back to Sign out. */}
 			<dialog
-				ref={confirm}
-				className="settings-confirm"
+				ref={(node) => (signOutDialog = node)}
+				class="settings-confirm"
 				aria-labelledby="settings-confirm-title"
 				aria-describedby="settings-confirm-body"
 			>
 				<h2 id="settings-confirm-title">{m.settings_sign_out_title()}</h2>
 				<p id="settings-confirm-body">{m.settings_sign_out_body()}</p>
-				<div className="settings-confirm-buttons">
+				<div class="settings-confirm-buttons">
 					{/* Focus starts on the safe choice, so a stray Enter keeps the session. */}
-					<Button.Paper autoFocus onClick={() => confirm.current?.close()}>
+					<Button.Paper autofocus onClick={() => signOutDialog?.close()}>
 						{m.settings_stay_signed_in()}
 					</Button.Paper>
 					<Button.Slate
 						onClick={() => {
-							confirm.current?.close()
+							signOutDialog?.close()
 							void signOut()
 						}}
 					>
@@ -519,11 +518,11 @@ export const Settings = () => {
 				</div>
 			</dialog>
 			<dialog
-				ref={confirmDelete}
-				className="settings-confirm settings-confirm-long"
-				aria-busy={deleting}
+				ref={(node) => (deleteDialog = node)}
+				class="settings-confirm settings-confirm-long"
+				aria-busy={deleting() ? "true" : "false"}
 				onCancel={(event) => {
-					if (deleting) {
+					if (deleting()) {
 						event.preventDefault()
 					}
 				}}
@@ -538,19 +537,15 @@ export const Settings = () => {
 						<li>{m.settings_delete_opponents()}</li>
 						<li>{m.settings_delete_again()}</li>
 					</ul>
-					<p className="settings-confirm-warning">{m.settings_delete_undo()}</p>
+					<p class="settings-confirm-warning">{m.settings_delete_undo()}</p>
 				</div>
-				<div className="settings-confirm-buttons">
+				<div class="settings-confirm-buttons">
 					{/* Focus starts on the safe choice, so a stray Enter keeps the account. */}
-					<Button.Paper
-						autoFocus
-						disabled={deleting}
-						onClick={() => confirmDelete.current?.close()}
-					>
+					<Button.Paper autofocus disabled={deleting()} onClick={() => deleteDialog?.close()}>
 						{m.button_cancel()}
 					</Button.Paper>
-					<Button.Danger disabled={deleting} onClick={() => void removeAccount()}>
-						{deleting ? m.settings_deleting() : m.settings_delete_button()}
+					<Button.Danger disabled={deleting()} onClick={() => void removeAccount()}>
+						{deleting() ? m.settings_deleting() : m.settings_delete_button()}
 					</Button.Danger>
 				</div>
 			</dialog>

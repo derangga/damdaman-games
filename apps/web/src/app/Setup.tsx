@@ -1,9 +1,10 @@
 import { customRules, presetRules } from "@damdaman/engine"
 import { UserId } from "@damdaman/protocol"
 import type { MatchSetup, Mode } from "@damdaman/protocol"
-import { useAtom, useAtomValue } from "@effect/atom-react"
+import { useAtom, useAtomValue } from "@effect/atom-solid"
 import { Option, Schema } from "effect"
-import type { ReactNode } from "react"
+import { createMemo, For, Show } from "solid-js"
+import type { Element } from "solid-js"
 import { playSound } from "../audio/engine"
 import { useFriends } from "../friends/use-friends"
 import { useLobby } from "../lobby/store"
@@ -30,27 +31,19 @@ const drawOf = (text: string): number | null => {
 	return value >= 1 && value <= 999 ? value : null
 }
 
-const Icon = ({
-	children,
-	size = 22,
-	width = 2.2,
-}: {
-	children: ReactNode
-	size?: number
-	width?: number
-}) => (
+const Icon = (props: { children: Element; size?: number; width?: number }) => (
 	<svg
-		width={size}
-		height={size}
+		width={props.size ?? 22}
+		height={props.size ?? 22}
 		viewBox="0 0 24 24"
 		fill="none"
 		stroke="currentColor"
-		strokeWidth={width}
-		strokeLinecap="round"
-		strokeLinejoin="round"
+		stroke-width={props.width ?? 2.2}
+		stroke-linecap="round"
+		stroke-linejoin="round"
 		aria-hidden="true"
 	>
-		{children}
+		{props.children}
 	</svg>
 )
 
@@ -74,62 +67,53 @@ const FindIcon = () => (
 )
 
 /** One radio, drawn as a card. The native input stays in the page, so arrow keys and screen readers just work. `lead` replaces the round mark. */
-const Radio = ({
-	name,
-	label,
-	line,
-	checked,
-	onChange,
-	lead,
-	className = "choice",
-}: {
+const Radio = (props: {
 	name: string
 	label: string
 	line: string
 	checked: boolean
 	onChange: () => void
-	lead?: ReactNode
-	className?: string
+	lead?: Element
+	class?: string
 }) => (
-	<label className={className}>
-		<input type="radio" name={name} checked={checked} onChange={onChange} />
-		{lead ?? <span className="choice-mark" aria-hidden="true" />}
-		<span className="choice-text">
-			<span className="choice-label">{label}</span>
-			<span className="choice-line">{line}</span>
+	<label class={props.class ?? "choice"}>
+		<input
+			type="radio"
+			name={props.name}
+			checked={props.checked}
+			onChange={() => props.onChange()}
+		/>
+		{props.lead ?? <span class="choice-mark" aria-hidden="true" />}
+		<span class="choice-text">
+			<span class="choice-label">{props.label}</span>
+			<span class="choice-line">{props.line}</span>
 		</span>
 	</label>
 )
 
 /** A stone card: a picture of the board, the label under it and a yellow check on the chosen one. */
-const ModeCard = ({
-	mode,
-	label,
-	line,
-	checked,
-	onChange,
-}: {
+const ModeCard = (props: {
 	mode: Mode
 	label: string
 	line: string
 	checked: boolean
 	onChange: () => void
 }) => {
-	const { theme } = useAtomValue(settingsAtom)
+	const settings = useAtomValue(() => settingsAtom)
 	return (
 		<Radio
 			name="mode"
-			label={label}
-			line={line}
-			checked={checked}
-			onChange={onChange}
-			className={`choice choice-mode choice-mode-${mode}`}
+			label={props.label}
+			line={props.line}
+			checked={props.checked}
+			onChange={() => props.onChange()}
+			class={`choice choice-mode choice-mode-${props.mode}`}
 			lead={
 				<>
-					<span className="choice-picture">
-						<MiniBoard mode={mode} theme={theme} />
+					<span class="choice-picture">
+						<MiniBoard mode={props.mode} theme={settings().theme} />
 					</span>
-					<span className="choice-check" aria-hidden="true">
+					<span class="choice-check" aria-hidden="true">
 						<Icon size={18} width={3}>
 							<path d="M5 12.5 10 17.5 19 7" />
 						</Icon>
@@ -140,29 +124,19 @@ const ModeCard = ({
 	)
 }
 
-const Toggle = ({
-	label,
-	checked,
-	onChange,
-}: {
-	label: string
-	checked: boolean
-	onChange: (value: boolean) => void
-}) => (
-	<label className="option">
-		<input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} />
-		{label}
+const Toggle = (props: { label: string; checked: boolean; onChange: (value: boolean) => void }) => (
+	<label class="option">
+		<input
+			type="checkbox"
+			checked={props.checked}
+			onChange={(event) => props.onChange(event.currentTarget.checked)}
+		/>
+		{props.label}
 	</label>
 )
 
 /** Every option of the rules, for an invite. Rules the player leaves alone stay as the chosen preset set them. */
-export const CustomOptions = ({
-	mode,
-	rules,
-	draw,
-	onChange,
-	onDrawChange,
-}: {
+export const CustomOptions = (props: {
 	mode: Mode
 	rules: Rules
 	/** The text in the draw field, kept as typed so the player can clear it and type again. */
@@ -170,94 +144,82 @@ export const CustomOptions = ({
 	onChange: (rules: Rules) => void
 	onDrawChange: (text: string) => void
 }) => (
-	<fieldset className="custom">
+	<fieldset class="custom">
 		<legend>{m.setup_custom_legend()}</legend>
 		<Toggle
 			label={m.setup_opt_backward()}
-			checked={rules.backwardMove}
-			onChange={(backwardMove) => onChange({ ...rules, backwardMove })}
+			checked={props.rules.backwardMove}
+			onChange={(backwardMove) => props.onChange({ ...props.rules, backwardMove })}
 		/>
 		<Toggle
 			label={m.setup_opt_must_capture()}
-			checked={rules.mustCapture}
-			onChange={(mustCapture) => onChange({ ...rules, mustCapture })}
+			checked={props.rules.mustCapture}
+			onChange={(mustCapture) => props.onChange({ ...props.rules, mustCapture })}
 		/>
 		<Toggle
 			label={m.setup_opt_must_jump()}
-			checked={rules.mustContinueJump}
-			onChange={(mustContinueJump) => onChange({ ...rules, mustContinueJump })}
+			checked={props.rules.mustContinueJump}
+			onChange={(mustContinueJump) => props.onChange({ ...props.rules, mustContinueJump })}
 		/>
-		<label className="option">
+		<label class="option">
 			{m.setup_opt_dam_penalty()}
 			<select
-				value={rules.damPenalty}
+				value={props.rules.damPenalty}
 				onChange={(event) => {
-					const picked = DAM_PENALTIES.find((c) => String(c.value) === event.target.value)
+					const picked = DAM_PENALTIES.find((c) => String(c.value) === event.currentTarget.value)
 					if (picked) {
-						onChange({ ...rules, damPenalty: picked.value })
+						props.onChange({ ...props.rules, damPenalty: picked.value })
 					}
 				}}
 			>
-				{DAM_PENALTIES.map((c) => (
-					<option key={c.value} value={c.value}>
-						{c.label()}
-					</option>
-				))}
+				<For each={DAM_PENALTIES}>{(c) => <option value={c.value}>{c.label()}</option>}</For>
 			</select>
 		</label>
-		<label className="option">
+		<label class="option">
 			{m.setup_opt_king()}
 			<select
-				value={rules.king}
+				value={props.rules.king}
 				onChange={(event) => {
-					const picked = KINGS.find((c) => c.value === event.target.value)
+					const picked = KINGS.find((c) => c.value === event.currentTarget.value)
 					if (picked) {
-						onChange({ ...rules, king: picked.value })
+						props.onChange({ ...props.rules, king: picked.value })
 					}
 				}}
 			>
-				{KINGS.map((c) => (
-					<option key={c.value} value={c.value}>
-						{c.label()}
-					</option>
-				))}
+				<For each={KINGS}>{(c) => <option value={c.value}>{c.label()}</option>}</For>
 			</select>
 		</label>
-		<label className="option">
+		<label class="option">
 			{m.setup_opt_promotion()}
 			<select
-				value={mode === 10 ? "farRow" : rules.promotionTarget}
-				disabled={mode === 10}
+				value={props.mode === 10 ? "farRow" : props.rules.promotionTarget}
+				disabled={props.mode === 10}
 				onChange={(event) => {
-					const picked = PROMOTIONS.find((c) => c.value === event.target.value)
+					const picked = PROMOTIONS.find((c) => c.value === event.currentTarget.value)
 					if (picked) {
-						onChange({ ...rules, promotionTarget: picked.value })
+						props.onChange({ ...props.rules, promotionTarget: picked.value })
 					}
 				}}
 			>
-				{PROMOTIONS.map((c) => (
-					<option key={c.value} value={c.value}>
-						{c.label()}
-					</option>
-				))}
+				<For each={PROMOTIONS}>{(c) => <option value={c.value}>{c.label()}</option>}</For>
 			</select>
 		</label>
-		<label className="option">
+		<label class="option">
 			{m.setup_opt_draw_after()}
 			<input
 				type="text"
-				inputMode="numeric"
-				value={draw}
-				aria-invalid={drawOf(draw) === null}
-				aria-describedby={drawOf(draw) === null ? "draw-error" : undefined}
-				onChange={(event) => onDrawChange(event.target.value)}
+				inputmode="numeric"
+				value={props.draw}
+				aria-invalid={drawOf(props.draw) === null ? "true" : "false"}
+				aria-describedby={drawOf(props.draw) === null ? "draw-error" : undefined}
+				onInput={(event) => props.onDrawChange(event.currentTarget.value)}
 			/>
 		</label>
-		{drawOf(draw) === null && (
-			<p id="draw-error" className="option-error">
+		<Show when={drawOf(props.draw) === null}>
+			<p id="draw-error" class="option-error">
 				{m.setup_draw_error()}
 			</p>
-		)}
+		</Show>
 	</fieldset>
 )
 
@@ -268,36 +230,48 @@ const decodeUserId = Schema.decodeUnknownOption(UserId)
  * (or a list that does not load) shows a short problem and Setup works as usual, for the queue.
  */
 const useFriendMode = () => {
-	const { list, failed } = useFriends()
+	const friends = useFriends()
 	const raw = new URLSearchParams(window.location.search).get("to")
-	if (raw === null) {
-		return { kind: "none" } as const
-	}
-	const to = Option.getOrNull(decodeUserId(raw))
-	if (to === null) {
-		return { kind: "missing", failed: false } as const
-	}
-	const friend = list?.friends.find((one) => one.userId === to)
-	if (friend !== undefined) {
-		return { kind: "friend", friend } as const
-	}
-	if (list === null && !failed) {
-		return { kind: "loading" } as const
-	}
-	return { kind: "missing", failed: list === null } as const
+	const to = raw === null ? null : Option.getOrNull(decodeUserId(raw))
+	return createMemo(() => {
+		if (raw === null) {
+			return { kind: "none" } as const
+		}
+		if (to === null) {
+			return { kind: "missing", failed: false } as const
+		}
+		const list = friends.list()
+		const friend = list?.friends.find((one) => one.userId === to)
+		if (friend !== undefined) {
+			return { kind: "friend", friend } as const
+		}
+		if (list === null && !friends.failed()) {
+			return { kind: "loading" } as const
+		}
+		return { kind: "missing", failed: list === null } as const
+	})
 }
 
 export const Setup = () => {
-	const { state, actions } = useLobby()
+	const lobby = useLobby()
 	const navigate = useNavigate()
 	const friendMode = useFriendMode()
-	const withFriend = friendMode.kind === "friend" || friendMode.kind === "loading"
-	const [{ mode, choice, custom, draw }, setChoices] = useAtom(setupAtom)
+	const friend = createMemo(() => {
+		const mode = friendMode()
+		return mode.kind === "friend" ? mode.friend : null
+	})
+	const missing = createMemo(() => {
+		const mode = friendMode()
+		return mode.kind === "missing" ? mode : null
+	})
+	const withFriend = () => friendMode().kind === "friend" || friendMode().kind === "loading"
+	const [choices, setChoices] = useAtom(() => setupAtom)
 	const change = (patch: Partial<SetupChoices>) =>
 		setChoices((previous) => ({ ...previous, ...patch }))
 
 	// Custom starts from the preset the player had picked.
 	const pick = (next: Choice) => {
+		const { choice, mode } = choices()
 		if (next === "custom" && choice !== "custom") {
 			const start = presetRules(choice, mode)
 			change({ choice: next, custom: start, draw: String(start.drawAfterQuietMoves) })
@@ -306,111 +280,143 @@ export const Setup = () => {
 		}
 	}
 
-	const accepting = useAtomValue(acceptingAtom) !== null
-	const allowed = can(state.status, state.connection, accepting)
-	const problem = connectionMessage(state.connection)
-	const drawValue = drawOf(draw)
-	const rules =
-		choice === "custom"
+	const accepting = useAtomValue(() => acceptingAtom)
+	const allowed = createMemo(() =>
+		can(lobby.state().status, lobby.state().connection, accepting() !== null),
+	)
+	const problem = createMemo(() => connectionMessage(lobby.state().connection))
+	const drawValue = createMemo(() => drawOf(choices().draw))
+	const rules = createMemo(() => {
+		const { choice, custom, mode } = choices()
+		return choice === "custom"
 			? customRules({
 					...custom,
 					mode,
-					drawAfterQuietMoves: drawValue ?? custom.drawAfterQuietMoves,
+					drawAfterQuietMoves: drawValue() ?? custom.drawAfterQuietMoves,
 				})
 			: presetRules(choice, mode)
-	const customInvalid = choice === "custom" && drawValue === null
+	})
+	const customInvalid = () => choices().choice === "custom" && drawValue() === null
 
 	return (
-		<div className="setup">
-			<header className="setup-header">
-				<Link to="lobby" className="setup-back">
+		<div class="setup">
+			<header class="setup-header">
+				<Link to="lobby" class="setup-back">
 					<BackIcon />
 					{/* Link takes no aria-label, so the name is text. */}
-					<span className="sr-only">{m.common_back()}</span>
+					<span class="sr-only">{m.common_back()}</span>
 				</Link>
 				<h1>{m.title_setup()}</h1>
 			</header>
 
-			{friendMode.kind === "friend" && (
-				<p className="setup-with">{m.invite_playing_with({ name: friendMode.friend.name })}</p>
-			)}
-			{friendMode.kind === "missing" && (
-				<p className="lobby-connection" role="status">
-					{friendMode.failed ? m.friends_failed() : m.invite_not_a_friend()}
-				</p>
-			)}
+			<Show when={friend()}>
+				{(one) => <p class="setup-with">{m.invite_playing_with({ name: one().name })}</p>}
+			</Show>
+			<Show when={missing()}>
+				{(one) => (
+					<p class="lobby-connection" role="status">
+						{one().failed ? m.friends_failed() : m.invite_not_a_friend()}
+					</p>
+				)}
+			</Show>
 
-			<div className="setup-columns">
-				<fieldset className="setup-group">
+			<div class="setup-columns">
+				<fieldset class="setup-group">
 					<legend>{m.setup_stones_legend()}</legend>
-					<div className="setup-modes">
-						{MODES.map((item) => (
-							<ModeCard
-								key={item.mode}
-								mode={item.mode}
-								label={m.stones_count({ count: item.mode })}
-								line={item.line()}
-								checked={mode === item.mode}
-								onChange={() => change({ mode: item.mode })}
-							/>
-						))}
+					<div class="setup-modes">
+						<For each={MODES}>
+							{(item) => (
+								<ModeCard
+									mode={item.mode}
+									label={m.stones_count({ count: item.mode })}
+									line={item.line()}
+									checked={choices().mode === item.mode}
+									onChange={() => change({ mode: item.mode })}
+								/>
+							)}
+						</For>
 					</div>
 				</fieldset>
 
-				<div className="setup-side">
-					<fieldset className="setup-group">
+				<div class="setup-side">
+					<fieldset class="setup-group">
 						<legend>{m.setup_rules_legend()}</legend>
-						{PRESET_ORDER.map((preset) => (
-							<Radio
-								key={preset}
-								name="rules"
-								label={PRESET_LABELS[preset]()}
-								line={PRESET_LINES[preset]()}
-								checked={choice === preset}
-								onChange={() => pick(preset)}
-							/>
-						))}
+						<For each={PRESET_ORDER}>
+							{(preset) => (
+								<Radio
+									name="rules"
+									label={PRESET_LABELS[preset]()}
+									line={PRESET_LINES[preset]()}
+									checked={choices().choice === preset}
+									onChange={() => pick(preset)}
+								/>
+							)}
+						</For>
 						<Radio
 							name="rules"
 							label={PRESET_LABELS.custom()}
 							line={m.setup_custom_line()}
-							checked={choice === "custom"}
+							checked={choices().choice === "custom"}
 							onChange={() => pick("custom")}
 						/>
 					</fieldset>
 
-					<Link to="rules" className="setup-rules-link">
+					<Link to="rules" class="setup-rules-link">
 						{m.rules_link()}
 					</Link>
 
-					{choice === "custom" && (
+					<Show when={choices().choice === "custom"}>
 						<CustomOptions
-							mode={mode}
-							rules={custom}
-							draw={draw}
-							onChange={(rules) => change({ custom: rules })}
+							mode={choices().mode}
+							rules={choices().custom}
+							draw={choices().draw}
+							onChange={(next) => change({ custom: next })}
 							onDrawChange={(text) => change({ draw: text })}
 						/>
-					)}
+					</Show>
 
-					{problem !== null && (
-						<p className="lobby-connection" role="status">
-							{problem}
+					<Show when={problem()}>
+						{(text) => (
+							<p class="lobby-connection" role="status">
+								{text()}
+							</p>
+						)}
+					</Show>
+					<Show when={problem() === null && !allowed().queue && !allowed().invite}>
+						<p class="lobby-connection" role="status">
+							{lobby.state().status === "in_match" ? m.setup_in_match() : m.setup_busy()}
 						</p>
-					)}
-					{problem === null && !allowed.queue && !allowed.invite && (
-						<p className="lobby-connection" role="status">
-							{state.status === "in_match" ? m.setup_in_match() : m.setup_busy()}
-						</p>
-					)}
+					</Show>
 
-					<div className="setup-actions">
-						{withFriend ? (
+					<div class="setup-actions">
+						<Show
+							when={withFriend()}
+							fallback={
+								<SunButton
+									disabled={choices().choice === "custom" || !allowed().queue}
+									onClick={() => {
+										const { choice, mode } = choices()
+										if (choice !== "custom") {
+											playSound("click")
+											lobby.actions.joinQueue(mode, choice)
+											navigate("lobby")
+										}
+									}}
+								>
+									<FindIcon />
+									{m.setup_find()}
+								</SunButton>
+							}
+						>
 							<SunButton
-								disabled={friendMode.kind !== "friend" || !allowed.invite || customInvalid}
+								disabled={friend() === null || !allowed().invite || customInvalid()}
 								onClick={() => {
-									if (friendMode.kind === "friend") {
-										actions.sendInvite(friendMode.friend.userId, { rules, preset: choice })
+									const one = friend()
+									if (one !== null) {
+										lobby.actions.sendInvite(one.userId, {
+											rules: rules(),
+											preset: choices().choice,
+										})
 										navigate("lobby")
 									}
 								}}
@@ -418,21 +424,7 @@ export const Setup = () => {
 								<SendIcon />
 								{m.invite_send()}
 							</SunButton>
-						) : (
-							<SunButton
-								disabled={choice === "custom" || !allowed.queue}
-								onClick={() => {
-									if (choice !== "custom") {
-										playSound("click")
-										actions.joinQueue(mode, choice)
-										navigate("lobby")
-									}
-								}}
-							>
-								<FindIcon />
-								{m.setup_find()}
-							</SunButton>
-						)}
+						</Show>
 					</div>
 				</div>
 			</div>

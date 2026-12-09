@@ -1,23 +1,17 @@
-import type { MouseEvent, ReactNode } from "react"
+import type { Element } from "solid-js"
 import { screens, useNavigate } from "./router"
 import type { Route } from "./router"
 
-export const Link = ({
-	to,
-	className,
-	current = false,
-	onGo,
-	children,
-}: {
+export const Link = (props: {
 	to: Route
-	className?: string
+	class?: string
 	current?: boolean
 	/** Runs in place of the move to `to`, for a way out that is not a plain push. `href` stays the real address. */
 	onGo?: () => void
-	children: ReactNode
+	children: Element
 }) => {
 	const navigate = useNavigate()
-	const onClick = (event: MouseEvent<HTMLAnchorElement>) => {
+	const onClick = (event: MouseEvent) => {
 		// Let the browser handle new-tab clicks and other modified clicks.
 		if (event.defaultPrevented || event.button !== 0) {
 			return
@@ -26,20 +20,20 @@ export const Link = ({
 			return
 		}
 		event.preventDefault()
-		if (onGo) {
-			onGo()
+		if (props.onGo) {
+			props.onGo()
 		} else {
-			navigate(to)
+			navigate(props.to)
 		}
 	}
 	return (
 		<a
-			href={screens[to].path}
-			className={className}
-			aria-current={current ? "page" : undefined}
+			href={screens[props.to].path}
+			class={props.class}
+			aria-current={props.current ? "page" : undefined}
 			onClick={onClick}
 		>
-			{children}
+			{props.children}
 		</a>
 	)
 }

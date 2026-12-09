@@ -1,7 +1,7 @@
 import { board, pointId } from "@damdaman/engine"
 import { createRenderer } from "@damdaman/renderer"
 import type { Renderer, StoneInstance } from "@damdaman/renderer"
-import { useEffect, useRef, useState } from "react"
+import { createEffect, createSignal, onSettled, Show } from "solid-js"
 import { m } from "../paraglide/messages.js"
 import { useReducedMotion } from "../ui/useReducedMotion"
 import type { Settings } from "./settings"
@@ -20,22 +20,21 @@ const SAMPLE: ReadonlyArray<StoneInstance> = [
 ]
 
 /** The board in the player's theme and stones, as they change. Its own renderer: nothing here reaches a match. */
-export const BoardPreview = ({ theme, stoneStyle }: Pick<Settings, "theme" | "stoneStyle">) => {
-	const canvas = useRef<HTMLCanvasElement>(null)
-	const [renderer, setRenderer] = useState<Renderer | null>(null)
-	const [failed, setFailed] = useState(false)
+export const BoardPreview = (props: Pick<Settings, "theme" | "stoneStyle">) => {
+	let canvas: HTMLCanvasElement | undefined
+	const [renderer, setRenderer] = createSignal<Renderer | null>(null)
+	const [failed, setFailed] = createSignal(false)
 	const reduced = useReducedMotion()
-	// The first look is set before `init`, so the preview opens without a fade. The effect below keeps it current.
-	const first = useRef({ theme, stoneStyle })
 
-	useEffect(() => {
-		const target = canvas.current
-		if (!target) {
+	onSettled(() => {
+		if (!canvas) {
 			return
 		}
+		const target = canvas
 		const created = createRenderer()
-		created.setBoardTheme(first.current.theme)
-		created.setStoneStyle(first.current.stoneStyle)
+		// The first look is set before `init`, so the preview opens without a fade. The effects below keep it current.
+		created.setBoardTheme(props.theme)
+		created.setStoneStyle(props.stoneStyle)
 		let live = true
 		const start = async () => {
 			try {
@@ -56,18 +55,34 @@ export const BoardPreview = ({ theme, stoneStyle }: Pick<Settings, "theme" | "st
 		return () => {
 			live = false
 			created.dispose()
-			setRenderer(null)
 		}
-	}, [])
+	})
 
-	useEffect(() => renderer?.setReducedMotion(reduced), [renderer, reduced])
-	useEffect(() => renderer?.setBoardTheme(theme), [renderer, theme])
-	useEffect(() => renderer?.setStoneStyle(stoneStyle), [renderer, stoneStyle])
+	createEffect(
+		() => [renderer(), reduced()] as const,
+		([created, value]) => {
+			created?.setReducedMotion(value)
+		},
+	)
+	createEffect(
+		() => [renderer(), props.theme] as const,
+		([created, theme]) => {
+			created?.setBoardTheme(theme)
+		},
+	)
+	createEffect(
+		() => [renderer(), props.stoneStyle] as const,
+		([created, style]) => {
+			created?.setStoneStyle(style)
+		},
+	)
 
 	return (
-		<div className="settings-preview">
-			<canvas ref={canvas} role="img" aria-label={m.settings_preview_label()} />
-			{failed && <p className="settings-preview-note">{m.settings_preview_failed()}</p>}
+		<div class="settings-preview">
+			<canvas ref={(node) => (canvas = node)} role="img" aria-label={m.settings_preview_label()} />
+			<Show when={failed()}>
+				<p class="settings-preview-note">{m.settings_preview_failed()}</p>
+			</Show>
 		</div>
 	)
 }

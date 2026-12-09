@@ -1,24 +1,28 @@
 import type { RoomId } from "@damdaman/protocol"
 import { Option, Schema } from "effect"
-import { useCallback, useEffect, useRef, useState } from "react"
+import { createEffect, createMemo, createSignal } from "solid-js"
+import type { Accessor } from "solid-js"
 import { channelName, claimWaitMs, Message, receive, waited } from "./tab-claim"
 import type { Claim } from "./tab-claim"
 
-export type TabClaim = { readonly claim: Claim; readonly takeOver: () => void }
+const idle = () => undefined
+
+export type TabClaim = { readonly claim: Accessor<Claim>; readonly takeOver: () => void }
 
 /**
  * Whether this tab may play `room`. A local game (`null`) and a browser without `BroadcastChannel` always may.
  * `takeOver` makes this tab the player and turns the other tab into the message. The rules are in `tab-claim.ts`.
  */
-export const useTabClaim = (room: RoomId | null): TabClaim => {
-	const [stored, setStored] = useState<{ room: RoomId | null; claim: Claim }>({
-		room,
+export const useTabClaim = (room: () => RoomId | null): TabClaim => {
+	const [stored, setStored] = createSignal<{ room: RoomId | null; claim: Claim }>({
+		room: null,
 		claim: "checking",
 	})
-	const takeRef = useRef<() => void>(() => undefined)
-	const supported = room !== null && "BroadcastChannel" in globalThis
-	useEffect(() => {
-		if (!supported || room === null) {
+	let take: () => void = idle
+	const supported = () => room() !== null && "BroadcastChannel" in globalThis
+	const target = createMemo(() => (supported() ? room() : null))
+	createEffect(target, (room) => {
+		if (room === null) {
 			return
 		}
 		// Only breaks a tie between two tabs, so it need not be secure. `crypto.randomUUID` is missing on plain HTTP.
@@ -41,7 +45,7 @@ export const useTabClaim = (room: RoomId | null): TabClaim => {
 				send(next.reply)
 			}
 		}
-		takeRef.current = () => {
+		take = () => {
 			set("mine")
 			send("take")
 		}
@@ -50,12 +54,11 @@ export const useTabClaim = (room: RoomId | null): TabClaim => {
 		return () => {
 			clearTimeout(timer)
 			channel.close()
-			takeRef.current = () => undefined
+			take = idle
 		}
-	}, [supported, room])
-	const takeOver = useCallback(() => takeRef.current(), [])
+	})
 	// A claim belongs to one room: after a rematch moves the match, the new room is checked again.
-	return { claim: claimFor(supported, stored, room), takeOver }
+	return { claim: () => claimFor(supported(), stored(), room()), takeOver: () => take() }
 }
 
 const claimFor = (

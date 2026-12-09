@@ -17,8 +17,8 @@ This doc maps each part of [the system design](system-design.md) to a tool, a pa
 | Room storage access                      | A small `RoomStorage` service over the object's SQLite, through two calls: `exec` and `transaction`                                       | `@alchemy.run/cloudflare`                                       | Phase 2       |
 | Rules engine                             | Plain TypeScript, no dependencies                                                                                                         | `@damdaman/engine`                                              | Phase 1       |
 | Frontend build                           | Vite, served from the Worker's `assets` on a deployed stage                                                                               | `vite`                                                          | Phase 1       |
-| UI framework                             | React (see [the UI framework choice](#use-react-for-the-screens-and-keep-the-board-framework-free))                                       | `react`, `react-dom`                                            | Phase 1       |
-| Client state                             | Effect atoms                                                                                                                              | `@effect/atom-react`                                            | Phase 1       |
+| UI framework                             | Solid 2 (see [the UI framework choice](#use-solid-2-for-the-screens-and-keep-the-board-framework-free))                                   | `solid-js`, `@solidjs/web`                                      | Phase 1       |
+| Client state                             | Effect atoms                                                                                                                              | `@effect/atom-solid`                                            | Phase 1       |
 | Languages (English and Bahasa Indonesia) | Paraglide JS: it compiles `apps/web/messages/{en,id}.json` into typed functions. A saved choice, then the browser language, then English. | `@inlang/paraglide-js`                                          | Phase 9       |
 | Styles                                   | Plain CSS with custom properties from `tokens.css`                                                                                        |                                                                 | Phase 1       |
 | Font                                     | Fredoka, self-hosted                                                                                                                      | `@fontsource-variable/fredoka`                                  | Phase 1       |
@@ -27,7 +27,7 @@ This doc maps each part of [the system design](system-design.md) to a tool, a pa
 | Formal verification of the rules         | Bend 2 proofs                                                                                                                             | `bend`                                                          | Phase 1       |
 | Handler checks with service fakes        | Bun's built-in test runner                                                                                                                | `bun test`                                                      | Phase 2       |
 | End-to-end tests                         | Playwright on Bun, two browser contexts                                                                                                   | `@playwright/test`                                              | Phase 2       |
-| Lint                                     | oxlint with the Cloudflare preset, plus ast-grep rules for Effect patterns                                                                | `oxlint`, `@cloudflare/oxlint-config`, `tsrs`, `@ast-grep/cli`  | Phase 1       |
+| Lint                                     | oxlint with the Cloudflare preset, plus ast-grep rules for Effect and Solid patterns                                                      | `oxlint`, `@cloudflare/oxlint-config`, `tsrs`, `@ast-grep/cli`  | Phase 1       |
 | Format                                   | oxfmt                                                                                                                                     | `oxfmt`                                                         | Phase 1       |
 | CI deploy of production                  | GitHub Actions running `alchemy deploy --stage prod`, started by hand                                                                     |                                                                 | Phase 5       |
 
@@ -105,7 +105,7 @@ flowchart BT
   protocol["packages/protocol<br/>effect"]
   renderer["packages/renderer<br/>no dependencies"]
   worker["apps/worker<br/>effect, alchemy"]
-  web["apps/web<br/>react, effect"]
+  web["apps/web<br/>solid, effect"]
   protocol --> engine
   worker --> engine
   worker --> protocol
@@ -190,7 +190,7 @@ This choice is decided. Changing it later would change the shape every caller de
 
 The engine is plain TypeScript, and a Bend 2 model of the rules sits next to it in `verification/`. See [Proofs with Bend 2](#proofs-with-bend-2). The engine stays free of Effect, and the Room wraps it the same way.
 
-## Use React for the screens and keep the board framework-free
+## Use Solid 2 for the screens and keep the board framework-free
 
 The board does not need a UI framework. `packages/renderer` draws it on a canvas with its own code, and the renderer never imports a framework. Only the screens around the board need a framework question answered: the lobby, setup, result, history and settings screens, plus the player cards, timer ring, dialogs and toasts on the match screen.
 
@@ -201,9 +201,16 @@ These screens have real UI work: focus handling in dialogs, toasts, lists with e
 | React                                      | You use it every day. `@effect/atom-react` connects Effect atoms to it. Most accessible component and toast libraries target React first. | The largest runtime of the options, at about 55 KB gzipped for React and React DOM.                                                                                           |
 | No framework (web components or plain DOM) | Fits the goal of learning browser APIs. The smallest bundle.                                                                              | You write your own rendering, state updates and focus handling for seven screens. That is time away from the renderer and the backend, which are the parts you want to learn. |
 | Vue                                        | You know it from Nuxt. `@effect/atom-vue` exists.                                                                                         | Not your daily stack, and fewer libraries for the polish work.                                                                                                                |
-| Solid                                      | Small and fast. `@effect/atom-solid` exists.                                                                                              | A new framework to learn, which is not on this project's learning path.                                                                                                       |
+| Solid                                      | Small and fast: fine-grained updates with no virtual DOM. `@effect/atom-solid` exists.                                                    | A new framework to learn, and fewer component libraries than React.                                                                                                           |
 
-Decided: React. It costs the least time on the parts of the app that are not the learning goal. The board, the renderers, Web Audio and the other browser APIs stay plain code in any case, so React does not take away any of the browser API work.
+Decided: Solid 2. The app started on React because it cost the least time, and issue #97 replaced it once the screens were built. Solid updates the DOM in place with no virtual DOM, and its runtime is a fraction of React's. The board, the renderers, Web Audio and the other browser APIs stay plain code in any case, so the switch touched only the screens.
+
+| `bun run build:web`, `main-*.js` | Size      | Gzipped   |
+| -------------------------------- | --------- | --------- |
+| React 19 (master, 1205498)       | 713.40 kB | 229.10 kB |
+| Solid 2                          | 573.34 kB | 190.23 kB |
+
+Effect is most of what is left in the main chunk.
 
 The app does not need a full framework such as Next.js or Remix. It is a single-page app that the Worker serves as static files, and it has six routes. A small router on the History API in `apps/web/src/app/router.ts` is enough. Swap in TanStack Router if the routes grow.
 
@@ -291,7 +298,7 @@ Effect 4 keeps some modules under an unstable import path that may change in min
 | Worker HTTP routes           | The HTTP server modules                               |
 | D1 queries                   | The `Db` service: `query` and `batch`                 |
 | Room SQLite queries          | The `RoomStorage` service: `exec` and `transaction`   |
-| Client state                 | Atoms, with `@effect/atom-react`                      |
+| Client state                 | Atoms, with `@effect/atom-solid`                      |
 | Client sockets               | None: the browser `WebSocket`, with `Schema` decoding |
 | Handler checks               | `TestClock` and in-memory service layers              |
 

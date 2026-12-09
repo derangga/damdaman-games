@@ -1,0 +1,38 @@
+id: no-props-destructuring
+language: Tsx
+severity: error
+message: Read props as `props.name`. A Solid component runs once, so a destructured prop keeps its first value and never updates.
+note: See docs/guides/code-conventions.md, "Solid components in apps/web".
+utils:
+  component:
+    any:
+      - kind: arrow_function
+        inside:
+          kind: variable_declarator
+          has:
+            field: name
+            regex: ^[A-Z]
+      - kind: function_declaration
+        has:
+          field: name
+          regex: ^[A-Z]
+rule:
+  any:
+    - kind: object_pattern
+      inside:
+        any:
+          - kind: required_parameter
+          - kind: optional_parameter
+        inside:
+          kind: formal_parameters
+          inside:
+            matches: component
+    - kind: variable_declarator
+      all:
+        - has:
+            field: name
+            kind: object_pattern
+        - has:
+            field: value
+            kind: identifier
+            regex: ^props$

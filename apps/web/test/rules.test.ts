@@ -8,13 +8,13 @@ import {
 	presetRules,
 } from "@damdaman/engine"
 import type { GameState, Mode, PresetName, RulesConfig } from "@damdaman/engine"
-import { createElement } from "react"
-import { renderToStaticMarkup } from "react-dom/server"
+import { renderToString } from "@solidjs/web"
 import { FIGURES, optionRows, presetChanges } from "../src/app/rules-content"
 import type { Board } from "../src/app/rules-content"
 import { RulesPage } from "../src/app/RulesPage"
 import { m } from "../src/paraglide/messages.js"
 import { PRESET_LABELS, PRESET_LINES, PRESET_ORDER } from "../src/presets"
+import { h } from "./render"
 import { inLocale, LOCALES } from "./locale"
 
 const MODES: ReadonlyArray<Mode> = [16, 10]
@@ -35,7 +35,7 @@ const changedFields = (name: PresetName, mode: Mode): Array<keyof RulesConfig> =
 }
 
 const page = (locale: "en" | "id") =>
-	inLocale(locale, () => renderToStaticMarkup(createElement(RulesPage))).replaceAll("&#x27;", "'")
+	inLocale(locale, () => renderToString(h(RulesPage))).replaceAll("&#x27;", "'")
 
 describe("the presets on the rules page", () => {
 	test("the page lists every preset the engine has", () => {

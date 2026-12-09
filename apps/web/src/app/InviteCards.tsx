@@ -9,35 +9,38 @@ import "./lobby.css"
 
 /**
  * The invite this player sent, while the friend answers: the friend's card, the ring and Cancel. The ring counts from the
- * time left when the card appears, so it is keyed by the invite. Its label is not live, so a screen reader is not read to
- * every second.
+ * time left when the card appears, so mount it per invite (a keyed `<Show>`). Its label is not live, so a screen
+ * reader is not read to every second.
  */
-export const InviteWaitingCard = ({
-	invite,
-	canCancel,
-	onCancel,
-}: {
+export const InviteWaitingCard = (props: {
 	invite: InviteOut
 	canCancel: boolean
 	onCancel: (id: InviteId) => void
 }) => {
-	const clock = useCountdown(invite.expiresAt)
+	const clock = useCountdown(props.invite.expiresAt)
 	return (
-		<section className="invite-card invite-out" aria-label={m.invite_label_out()}>
-			<div className="invite-head">
-				<Avatar name={invite.to.name} seat="B" />
-				<div className="invite-who">
-					<div className="invite-title">{m.invite_waiting_for({ name: invite.to.name })}</div>
-					<div className="invite-sub">
+		<section class="invite-card invite-out" aria-label={m.invite_label_out()}>
+			<div class="invite-head">
+				<Avatar name={props.invite.to.name} seat="B" />
+				<div class="invite-who">
+					<div class="invite-title">{m.invite_waiting_for({ name: props.invite.to.name })}</div>
+					<div class="invite-sub">
 						{m.invite_time_to_answer({
-							setup: setupLabel(invite.setup),
-							time: formatLeft(clock.seconds),
+							setup: setupLabel(props.invite.setup),
+							time: formatLeft(clock().seconds),
 						})}
 					</div>
 				</div>
-				<TimerRing {...clock} />
+				<TimerRing
+					seconds={clock().seconds}
+					fraction={clock().fraction}
+					warning={clock().warning}
+				/>
 			</div>
-			<Button.Slate disabled={!canCancel} onClick={() => onCancel(invite.inviteId)}>
+			<Button.Slate
+				disabled={!props.canCancel}
+				onClick={() => props.onCancel(props.invite.inviteId)}
+			>
 				{m.invite_cancel()}
 			</Button.Slate>
 		</section>

@@ -1,10 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import { Api } from "@damdaman/protocol"
-import { RegistryContext } from "@effect/atom-react"
 import { AtomRegistry } from "effect/reactivity"
-import { createElement } from "react"
-import { renderToStaticMarkup } from "react-dom/server"
+import { renderToString } from "@solidjs/web"
 import { failure, stubFetch } from "./fake-fetch"
+import { h, within } from "./render"
 import { inLocale } from "./locale"
 import type { LOCALES } from "./locale"
 
@@ -48,7 +47,7 @@ describe("deleteAccount", () => {
 
 describe("the account-deleted notice", () => {
 	const landing = (locale: (typeof LOCALES)[number]) =>
-		inLocale(locale, () => renderToStaticMarkup(createElement(Landing)))
+		inLocale(locale, () => renderToString(h(Landing)))
 
 	test("shows once after markAccountDeleted, then not on the next mount", () => {
 		expect(landing("en")).not.toContain("Your account was deleted.")
@@ -73,15 +72,7 @@ describe("the account-deleted notice", () => {
 
 describe("the Delete account dialog", () => {
 	const settings = (locale: (typeof LOCALES)[number]) =>
-		inLocale(locale, () =>
-			renderToStaticMarkup(
-				createElement(
-					RegistryContext.Provider,
-					{ value: AtomRegistry.make() },
-					createElement(Settings),
-				),
-			),
-		)
+		inLocale(locale, () => renderToString(within(AtomRegistry.make(), h(Settings))))
 
 	test("Delete account sits below Sign out, and its dialog keeps the safe choice first", () => {
 		const html = settings("en")

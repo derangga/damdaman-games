@@ -10,17 +10,16 @@
 		"@damdaman/engine": "workspace:*",
 		"@damdaman/protocol": "workspace:*",
 		"@damdaman/renderer": "workspace:*",
-		"@effect/atom-react": "4.2.0",
+		"@effect/atom-solid": "4.2.1",
 		"@fontsource-variable/fredoka": "5.3.0",
-		"effect": "4.2.0",
-		"react": "19.3.1",
-		"react-dom": "19.3.1"
+		"@solidjs/web": "2.0.5",
+		"effect": "4.2.1",
+		"solid-js": "2.0.5"
 	},
 	"devDependencies": {
 		"@inlang/paraglide-js": "3.5.0",
-		"@types/react": "19.3.3",
-		"@types/react-dom": "19.3.0",
-		"@vitejs/plugin-react": "6.3.1",
+		"@solidjs/compiler": "2.0.4",
+		"@solidjs/vite-plugin": "3.0.1",
 		"vite": "8.4.1"
 	}
 }

@@ -1,4 +1,4 @@
-import { flushSync } from "react-dom"
+import { flush } from "solid-js"
 import type { Route } from "./router"
 
 /** How a screen change moves, from docs/game/motion-and-sound.md (Screen changes). CSS reads it from `<html data-nav>`. */
@@ -37,7 +37,7 @@ let playing: ViewTransition | undefined
 
 /**
  * Runs `update`, which changes the screen, inside a view transition, so the browser animates from the old picture to
- * the new one. `flushSync` makes React commit inside the callback, or the browser would capture the old screen twice.
+ * the new one. `flush` makes Solid write the DOM inside the callback, or the browser would capture the old screen twice.
  * A browser without view transitions changes the screen at once, and so does the way into the match: its board canvas
  * goes to a render worker as it mounts, and inside a view transition the worker drew its first board about 400 ms late,
  * so early taps on the board went nowhere. The match screen has its own entrance instead (match-screen.css).
@@ -54,7 +54,7 @@ export const changeScreen = (from: Route, to: Route, update: () => void) => {
 		return
 	}
 	document.documentElement.dataset.nav = motion
-	playing = document.startViewTransition(() => flushSync(update))
+	playing = document.startViewTransition(() => flush(update))
 	// A newer screen change skips this one and rejects `ready`. The screen still changes, and the newer one animates.
 	playing.ready.catch(() => undefined)
 }

@@ -1,6 +1,6 @@
 import type { UserStatus } from "@damdaman/protocol"
-import { useAtom, useAtomValue } from "@effect/atom-react"
-import { useEffect, useState } from "react"
+import { useAtom, useAtomValue } from "@effect/atom-solid"
+import { createMemo, createSignal, For, Match, onSettled, Show, Switch } from "solid-js"
 import { fetchMe } from "../auth/api"
 import type { Me } from "../auth/api"
 import { onlineForPanel } from "../friends/presence"
@@ -39,8 +39,8 @@ const LearnIcon = () => (
 			r="15"
 			fill="none"
 			stroke="currentColor"
-			strokeWidth="3"
-			strokeDasharray="5 4"
+			stroke-width="3"
+			stroke-dasharray="5 4"
 		/>
 		<circle
 			cx="24"
@@ -48,26 +48,26 @@ const LearnIcon = () => (
 			r="8"
 			fill="var(--stone-b)"
 			stroke="var(--stone-b-ring)"
-			strokeWidth="2.5"
+			stroke-width="2.5"
 		/>
 		<path
 			d="M24 14V4m-5 5 5-5 5 5"
 			fill="none"
 			stroke="currentColor"
-			strokeWidth="3"
-			strokeLinecap="round"
-			strokeLinejoin="round"
+			stroke-width="3"
+			stroke-linecap="round"
+			stroke-linejoin="round"
 		/>
 	</svg>
 )
 
 /** The card's title and the line under it. */
-const LearnText = ({ title }: { title: string }) => (
-	<div className="lobby-learn-text">
-		<div className="lobby-learn-title" id="lobby-learn-title">
-			{title}
+const LearnText = (props: { title: string }) => (
+	<div class="lobby-learn-text">
+		<div class="lobby-learn-title" id="lobby-learn-title">
+			{props.title}
 		</div>
-		<div className="lobby-learn-sub">{m.tutorial_offer_sub()}</div>
+		<div class="lobby-learn-sub">{m.tutorial_offer_sub()}</div>
 	</div>
 )
 
@@ -75,45 +75,38 @@ const LearnText = ({ title }: { title: string }) => (
  * The tutorial's place in the lobby. While it is unseen, the card offers it with Start and Skip; Start leaves the setting
  * alone, Skip hides the offer for good. After that the card is one row that replays it.
  */
-const LearnCard = ({
-	offer,
-	onStart,
-	onSkip,
-}: {
-	offer: boolean
-	onStart: () => void
-	onSkip: () => void
-}) => {
-	if (!offer) {
-		return (
-			<button type="button" className="lobby-learn lobby-learn-row" onClick={onStart}>
-				<span className="lobby-learn-icon">
+const LearnCard = (props: { offer: boolean; onStart: () => void; onSkip: () => void }) => (
+	// The two cards are two branches, so the swap from the offer to the row mounts the row with its entrance.
+	<Show
+		when={props.offer}
+		fallback={
+			<button type="button" class="lobby-learn lobby-learn-row" onClick={() => props.onStart()}>
+				<span class="lobby-learn-icon">
 					<LearnIcon />
 				</span>
 				<LearnText title={m.lobby_tutorial()} />
-				<svg className="lobby-learn-chevron" viewBox="0 0 24 24" aria-hidden="true">
+				<svg class="lobby-learn-chevron" viewBox="0 0 24 24" aria-hidden="true">
 					<path d="M9 5l7 7-7 7" />
 				</svg>
 			</button>
-		)
-	}
-	return (
-		<section className="lobby-learn lobby-learn-offer" aria-labelledby="lobby-learn-title">
-			<div className="lobby-learn-head">
-				<span className="lobby-learn-icon">
+		}
+	>
+		<section class="lobby-learn lobby-learn-offer" aria-labelledby="lobby-learn-title">
+			<div class="lobby-learn-head">
+				<span class="lobby-learn-icon">
 					<LearnIcon />
 				</span>
 				<LearnText title={m.tutorial_offer_title()} />
 			</div>
-			<div className="lobby-learn-actions">
-				<SunButton onClick={onStart}>{m.tutorial_offer_start()}</SunButton>
-				<button type="button" className="lobby-learn-skip" onClick={onSkip}>
+			<div class="lobby-learn-actions">
+				<SunButton onClick={() => props.onStart()}>{m.tutorial_offer_start()}</SunButton>
+				<button type="button" class="lobby-learn-skip" onClick={() => props.onSkip()}>
 					{m.tutorial_offer_skip()}
 				</button>
 			</div>
 		</section>
-	)
-}
+	</Show>
+)
 
 /** A small machine face: the computer opponent's mark. */
 const ComputerIcon = () => (
@@ -126,9 +119,9 @@ const ComputerIcon = () => (
 			rx="3"
 			fill="none"
 			stroke="currentColor"
-			strokeWidth="2"
+			stroke-width="2"
 		/>
-		<path d="M12 7V3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+		<path d="M12 7V3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
 		<circle cx="9" cy="13" r="1.6" fill="currentColor" />
 		<circle cx="15" cy="13" r="1.6" fill="currentColor" />
 	</svg>
@@ -138,51 +131,53 @@ const ComputerIcon = () => (
  * One row that starts a game against the computer, in the tutorial row's style. A tap opens it into a card with one
  * button per level, in the tutorial offer's style.
  */
-const ComputerRow = ({ onPlay }: { onPlay: (level: Level) => void }) => {
-	const [open, setOpen] = useState(false)
-	if (open) {
-		return (
-			<section className="lobby-learn" aria-label={m.lobby_play_computer()}>
-				<div className="lobby-learn-head">
-					<span className="lobby-learn-icon">
+const ComputerRow = (props: { onPlay: (level: Level) => void }) => {
+	const [open, setOpen] = createSignal(false)
+	return (
+		<Show
+			when={open()}
+			fallback={
+				<button type="button" class="lobby-learn lobby-learn-row" onClick={() => setOpen(true)}>
+					<span class="lobby-learn-icon">
 						<ComputerIcon />
 					</span>
-					<div className="lobby-learn-text">
-						<div className="lobby-learn-title">{m.lobby_play_computer()}</div>
-						<div className="lobby-learn-sub">{m.computer_choose_level()}</div>
+					<div class="lobby-learn-text">
+						<div class="lobby-learn-title">{m.lobby_play_computer()}</div>
+						<div class="lobby-learn-sub">{m.lobby_computer_sub()}</div>
+					</div>
+					<svg class="lobby-learn-chevron" viewBox="0 0 24 24" aria-hidden="true">
+						<path d="M9 5l7 7-7 7" />
+					</svg>
+				</button>
+			}
+		>
+			<section class="lobby-learn" aria-label={m.lobby_play_computer()}>
+				<div class="lobby-learn-head">
+					<span class="lobby-learn-icon">
+						<ComputerIcon />
+					</span>
+					<div class="lobby-learn-text">
+						<div class="lobby-learn-title">{m.lobby_play_computer()}</div>
+						<div class="lobby-learn-sub">{m.computer_choose_level()}</div>
 					</div>
 				</div>
-				<div className="lobby-learn-actions">
-					<LevelButtons onPick={onPlay} />
+				<div class="lobby-learn-actions">
+					<LevelButtons onPick={(level) => props.onPlay(level)} />
 				</div>
 			</section>
-		)
-	}
-	return (
-		<button type="button" className="lobby-learn lobby-learn-row" onClick={() => setOpen(true)}>
-			<span className="lobby-learn-icon">
-				<ComputerIcon />
-			</span>
-			<div className="lobby-learn-text">
-				<div className="lobby-learn-title">{m.lobby_play_computer()}</div>
-				<div className="lobby-learn-sub">{m.lobby_computer_sub()}</div>
-			</div>
-			<svg className="lobby-learn-chevron" viewBox="0 0 24 24" aria-hidden="true">
-				<path d="M9 5l7 7-7 7" />
-			</svg>
-		</button>
+		</Show>
 	)
 }
 
 /** The queue's waiting state. It lives in the lobby, where Setup sends the player after "Find a match". */
-const Waiting = ({ canLeave, onLeave }: { canLeave: boolean; onLeave: () => void }) => (
-	<section className="lobby-waiting" role="status" aria-label={m.lobby_waiting_label()}>
-		<div className="lobby-spinner" aria-hidden="true" />
+const Waiting = (props: { canLeave: boolean; onLeave: () => void }) => (
+	<section class="lobby-waiting" role="status" aria-label={m.lobby_waiting_label()}>
+		<div class="lobby-spinner" aria-hidden="true" />
 		<div>
-			<div className="invite-title">{m.lobby_waiting_title()}</div>
-			<div className="invite-sub">{m.lobby_waiting_sub()}</div>
+			<div class="invite-title">{m.lobby_waiting_title()}</div>
+			<div class="invite-sub">{m.lobby_waiting_sub()}</div>
 		</div>
-		<Button.Slate disabled={!canLeave} onClick={onLeave}>
+		<Button.Slate disabled={!props.canLeave} onClick={() => props.onLeave()}>
 			{m.lobby_leave_queue()}
 		</Button.Slate>
 	</section>
@@ -194,9 +189,9 @@ const PlayIcon = () => (
 		viewBox="0 0 24 24"
 		fill="none"
 		stroke="currentColor"
-		strokeWidth="2.2"
-		strokeLinecap="round"
-		strokeLinejoin="round"
+		stroke-width="2.2"
+		stroke-linecap="round"
+		stroke-linejoin="round"
 		aria-hidden="true"
 	>
 		<path d="M7 5l12 7-12 7z" fill="currentColor" />
@@ -208,43 +203,44 @@ const RECENT_COUNT = 3
 
 /** The last matches, each linking to History. Nothing shows while they load, when the request fails, or when there are none. Phones do not show it: CSS hides it below 900px. */
 const RecentMatches = () => {
-	const { entries } = useHistory()
+	const history = useHistory()
 	// Fixed at mount: "Today" and "Yesterday" do not need to tick while the lobby is open.
-	const [now] = useState(() => Date.now())
-	const recent = recentOf(entries, RECENT_COUNT)
-	if (recent.length === 0) {
-		return null
-	}
+	const now = Date.now()
+	const recent = createMemo(() => recentOf(history.entries(), RECENT_COUNT))
 	return (
-		<section className="lobby-recent" aria-labelledby="lobby-recent-title">
-			<h2 id="lobby-recent-title">{m.lobby_recent_title()}</h2>
-			<ul>
-				{recent.map((entry) => (
-					<li key={entry.roomId}>
-						<Link to="history" className="lobby-recent-row">
-							<OutcomeChip outcome={entry.outcome} />
-							<div className="lobby-recent-text">
-								<div className="lobby-recent-who">{opponentLabel(entry)}</div>
-								<div className="lobby-recent-detail">{detailLabel(entry, now)}</div>
-							</div>
-							<svg
-								width="20"
-								height="20"
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								strokeWidth="2.2"
-								strokeLinecap="round"
-								strokeLinejoin="round"
-								aria-hidden="true"
-							>
-								<path d="M9 5l7 7-7 7" />
-							</svg>
-						</Link>
-					</li>
-				))}
-			</ul>
-		</section>
+		<Show when={recent().length > 0}>
+			<section class="lobby-recent" aria-labelledby="lobby-recent-title">
+				<h2 id="lobby-recent-title">{m.lobby_recent_title()}</h2>
+				<ul>
+					<For each={recent()} keyed={(entry) => entry.roomId}>
+						{(entry) => (
+							<li>
+								<Link to="history" class="lobby-recent-row">
+									<OutcomeChip outcome={entry().outcome} />
+									<div class="lobby-recent-text">
+										<div class="lobby-recent-who">{opponentLabel(entry())}</div>
+										<div class="lobby-recent-detail">{detailLabel(entry(), now)}</div>
+									</div>
+									<svg
+										width="20"
+										height="20"
+										viewBox="0 0 24 24"
+										fill="none"
+										stroke="currentColor"
+										stroke-width="2.2"
+										stroke-linecap="round"
+										stroke-linejoin="round"
+										aria-hidden="true"
+									>
+										<path d="M9 5l7 7-7 7" />
+									</svg>
+								</Link>
+							</li>
+						)}
+					</For>
+				</ul>
+			</section>
+		</Show>
 	)
 }
 
@@ -254,162 +250,177 @@ const RecentMatches = () => {
  * heading, says so, and keeps the link. The list is fetched again every 20 seconds while the lobby is on screen.
  */
 const FriendsOnline = () => {
-	const { list } = useFriends()
+	const friends = useFriends()
 	const navigate = useNavigate()
-	if (list === null) {
-		return null
-	}
-	const online = onlineForPanel(list.friends)
 	return (
-		<section className="lobby-friends" aria-labelledby="lobby-friends-title">
-			<h2 id="lobby-friends-title">{m.friends_online_title()}</h2>
-			{online.length === 0 ? (
-				<p className="lobby-friends-empty">{m.friends_online_empty()}</p>
-			) : (
-				<ul>
-					{online.map((friend) => (
-						<li key={friend.userId} className="lobby-friends-row">
-							<Avatar name={friend.name} />
-							<div className="lobby-friends-text">
-								<div className="lobby-friends-name">{friend.name}</div>
-								<PresenceLabel presence={friend.presence} />
-							</div>
-							{friend.invitable ? (
-								<Button.Slate onClick={() => navigate("setup", { search: `?to=${friend.userId}` })}>
-									{m.invite_to_play()}
-								</Button.Slate>
-							) : (
-								<span className="pill">{m.friends_busy()}</span>
-							)}
-						</li>
-					))}
-				</ul>
-			)}
-			<Link to="friends" className="lobby-friends-link">
-				{m.friends_online_link()}
-			</Link>
-		</section>
+		<Show when={friends.list()}>
+			{(list) => {
+				const online = createMemo(() => onlineForPanel(list().friends))
+				return (
+					<section class="lobby-friends" aria-labelledby="lobby-friends-title">
+						<h2 id="lobby-friends-title">{m.friends_online_title()}</h2>
+						<Show
+							when={online().length > 0}
+							fallback={<p class="lobby-friends-empty">{m.friends_online_empty()}</p>}
+						>
+							<ul>
+								<For each={online()} keyed={(friend) => friend.userId}>
+									{(friend) => (
+										<li class="lobby-friends-row">
+											<Avatar name={friend().name} />
+											<div class="lobby-friends-text">
+												<div class="lobby-friends-name">{friend().name}</div>
+												<PresenceLabel presence={friend().presence} />
+											</div>
+											<Show
+												when={friend().invitable}
+												fallback={<span class="pill">{m.friends_busy()}</span>}
+											>
+												<Button.Slate
+													onClick={() => navigate("setup", { search: `?to=${friend().userId}` })}
+												>
+													{m.invite_to_play()}
+												</Button.Slate>
+											</Show>
+										</li>
+									)}
+								</For>
+							</ul>
+						</Show>
+						<Link to="friends" class="lobby-friends-link">
+							{m.friends_online_link()}
+						</Link>
+					</section>
+				)
+			}}
+		</Show>
 	)
 }
 
 /** What the player can do next: wait in the queue, return to a match, or start one. */
-const Action = ({
-	status,
-	room,
-	allowed,
-	onLeave,
-	onReturn,
-	onPlay,
-}: {
+const Action = (props: {
 	status: UserStatus
 	room: string | null
 	allowed: ReturnType<typeof can>
 	onLeave: () => void
 	onReturn: (roomId: string) => void
 	onPlay: () => void
-}) => {
-	if (status === "queued") {
-		return <Waiting canLeave={allowed.live} onLeave={onLeave} />
-	}
-	if (status === "in_match") {
-		return (
-			<div className="lobby-play">
-				{room === null ? (
-					<p className="lobby-connection">{m.lobby_in_match()}</p>
-				) : (
-					<SunButton onClick={() => onReturn(room)}>
-						<span className="lobby-play-title">{m.lobby_return()}</span>
-						<span className="lobby-play-sub">{m.lobby_return_sub()}</span>
-					</SunButton>
-				)}
+}) => (
+	<Switch
+		fallback={
+			<div class="lobby-play">
+				<SunButton
+					disabled={!props.allowed.queue && !props.allowed.invite}
+					onClick={() => props.onPlay()}
+				>
+					<span class="lobby-play-title">
+						<PlayIcon />
+						{m.nav_play()}
+					</span>
+					<span class="lobby-play-sub">{m.lobby_play_sub()}</span>
+				</SunButton>
 			</div>
-		)
-	}
-	return (
-		<div className="lobby-play">
-			<SunButton disabled={!allowed.queue && !allowed.invite} onClick={onPlay}>
-				<span className="lobby-play-title">
-					<PlayIcon />
-					{m.nav_play()}
-				</span>
-				<span className="lobby-play-sub">{m.lobby_play_sub()}</span>
-			</SunButton>
-		</div>
-	)
-}
+		}
+	>
+		<Match when={props.status === "queued"}>
+			<Waiting canLeave={props.allowed.live} onLeave={() => props.onLeave()} />
+		</Match>
+		<Match when={props.status === "in_match"}>
+			<div class="lobby-play">
+				<Show when={props.room} fallback={<p class="lobby-connection">{m.lobby_in_match()}</p>}>
+					{(room) => (
+						<SunButton onClick={() => props.onReturn(room())}>
+							<span class="lobby-play-title">{m.lobby_return()}</span>
+							<span class="lobby-play-sub">{m.lobby_return_sub()}</span>
+						</SunButton>
+					)}
+				</Show>
+			</div>
+		</Match>
+	</Switch>
+)
 
 export const Lobby = () => {
-	const { state, actions } = useLobby()
+	const lobby = useLobby()
 	useAskNotifications()
 	const navigate = useNavigate()
-	const [me, setMe] = useState<Me | null>(null)
-	useEffect(() => {
+	const [me, setMe] = createSignal<Me | null>(null)
+	onSettled(() => {
 		void fetchMe()
 			.then(setMe)
 			.catch(() => setMe(null))
-	}, [])
+	})
 
 	const openMatch = useOpenMatch()
 	const openComputer = useOpenComputer()
-	const room = useAtomValue(lastRoomAtom)
-	const accepting = useAtomValue(acceptingAtom)
-	const [tutorial, setTutorial] = useAtom(tutorialAtom)
-	const allowed = can(state.status, state.connection, accepting !== null)
-	const problem = connectionMessage(state.connection)
+	const room = useAtomValue(() => lastRoomAtom)
+	const accepting = useAtomValue(() => acceptingAtom)
+	const [tutorial, setTutorial] = useAtom(() => tutorialAtom)
+	const allowed = createMemo(() =>
+		can(lobby.state().status, lobby.state().connection, accepting() !== null),
+	)
+	const problem = createMemo(() => connectionMessage(lobby.state().connection))
+	// Another invite is another card, with its own ring. The same one delivered again keeps its card.
+	const inviteOut = createMemo(() => lobby.state().inviteOut, {
+		equals: (a, b) => a?.inviteId === b?.inviteId,
+	})
 
 	return (
-		<div className="lobby">
-			<header className="lobby-header">
-				{me && <Avatar name={me.name} />}
+		<div class="lobby">
+			<header class="lobby-header">
+				<Show when={me()}>{(user) => <Avatar name={user().name} />}</Show>
 				<div>
-					<div className="lobby-welcome">{m.lobby_welcome()}</div>
-					<h1 className="lobby-name">{me?.name ?? m.lobby_player()}</h1>
+					<div class="lobby-welcome">{m.lobby_welcome()}</div>
+					<h1 class="lobby-name">{me()?.name ?? m.lobby_player()}</h1>
 				</div>
 			</header>
 
-			{problem !== null && (
-				<p className="lobby-connection" role="status">
-					{problem}
-				</p>
-			)}
+			<Show when={problem()}>
+				{(text) => (
+					<p class="lobby-connection" role="status">
+						{text()}
+					</p>
+				)}
+			</Show>
 
-			{/* Keyed by the invite: each one starts its own ring. */}
-			{state.inviteOut !== null && (
-				<InviteWaitingCard
-					key={state.inviteOut.inviteId}
-					invite={state.inviteOut}
-					canCancel={allowed.live}
-					onCancel={actions.cancelInvite}
-				/>
-			)}
+			<Show when={inviteOut()} keyed>
+				{(invite) => (
+					<InviteWaitingCard
+						invite={invite}
+						canCancel={allowed().live}
+						onCancel={(id) => lobby.actions.cancelInvite(id)}
+					/>
+				)}
+			</Show>
 
 			{/* From 900px up this is the design's two columns: play on the left, learning on the right. */}
-			<div className="lobby-grid">
-				<div className="lobby-main">
+			<div class="lobby-grid">
+				<div class="lobby-main">
 					<Action
-						status={state.status}
-						room={room}
-						allowed={allowed}
-						onLeave={actions.leaveQueue}
-						onReturn={openMatch}
+						status={lobby.state().status}
+						room={room()}
+						allowed={allowed()}
+						onLeave={() => lobby.actions.leaveQueue()}
+						onReturn={(roomId) => openMatch(roomId)}
 						onPlay={() => navigate("setup")}
 					/>
 					<RecentMatches />
 				</div>
-				{/* Friends online fills the column the design gave it. Phones stack it under Play. A new key swaps the offer for the row with its entrance. */}
-				<aside className="lobby-side">
+				{/* Friends online fills the column the design gave it. Phones stack it under Play. */}
+				<aside class="lobby-side">
 					<FriendsOnline />
 					<LearnCard
-						key={tutorial === "unseen" ? "offer" : "row"}
-						offer={tutorial === "unseen"}
+						offer={tutorial() === "unseen"}
 						onStart={() => navigate("tutorial")}
 						onSkip={() => setTutorial("skipped")}
 					/>
-					<ComputerRow onPlay={openComputer} />
+					<ComputerRow onPlay={(level) => openComputer(level)} />
 				</aside>
 			</div>
 
-			{import.meta.env.DEV && <DevPanel />}
+			<Show when={import.meta.env.DEV}>
+				<DevPanel />
+			</Show>
 		</div>
 	)
 }

@@ -1,6 +1,6 @@
 import type { InviteId, InviteIn } from "@damdaman/protocol"
-import { useAtomValue } from "@effect/atom-react"
-import { useEffect } from "react"
+import { useAtomValue } from "@effect/atom-solid"
+import { createEffect, createMemo } from "solid-js"
 import { setupLabel } from "../app/lobby-messages"
 import { m } from "../paraglide/messages.js"
 import { settingsAtom } from "../settings/settings"
@@ -63,15 +63,18 @@ const show = async (invite: InviteIn) => {
 }
 
 /** Shows a notification for each new incoming invite while the tab is hidden and the player allowed them. */
-export const useInviteNotifications = (invitesIn: ReadonlyArray<InviteIn>) => {
-	const { inviteNotifications } = useAtomValue(settingsAtom)
-	useEffect(() => {
-		for (const invite of takeUnseen(seen, invitesIn)) {
-			if (shouldNotify(document.visibilityState, notificationPermission(), inviteNotifications)) {
-				void show(invite)
+export const useInviteNotifications = (invitesIn: () => ReadonlyArray<InviteIn>) => {
+	const settings = useAtomValue(() => settingsAtom)
+	createEffect(
+		() => ({ invites: invitesIn(), enabled: settings().inviteNotifications }),
+		({ invites, enabled }) => {
+			for (const invite of takeUnseen(seen, invites)) {
+				if (shouldNotify(document.visibilityState, notificationPermission(), enabled)) {
+					void show(invite)
+				}
 			}
-		}
-	}, [invitesIn, inviteNotifications])
+		},
+	)
 }
 
 /** Asked at most once per page load, so a player who closes the prompt is not asked on every visit to the lobby. */
@@ -82,8 +85,10 @@ let asked = false
  * that no user gesture started, so asking on mount would do nothing there. Settings can ask again.
  */
 export const useAskNotifications = () => {
-	const { inviteNotifications } = useAtomValue(settingsAtom)
-	useEffect(() => {
+	const settings = useAtomValue(() => settingsAtom)
+	// A memo, so the listeners are not taken off and put on again when another setting changes.
+	const inviteNotifications = createMemo(() => settings().inviteNotifications)
+	createEffect(inviteNotifications, (inviteNotifications) => {
 		if (asked || !inviteNotifications || notificationPermission() !== "default") {
 			return
 		}
@@ -99,5 +104,5 @@ export const useAskNotifications = () => {
 		window.addEventListener("click", ask)
 		window.addEventListener("keydown", ask)
 		return stop
-	}, [inviteNotifications])
+	})
 }

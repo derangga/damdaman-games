@@ -1,4 +1,5 @@
-import { useAtomValue } from "@effect/atom-react"
+import { useAtomValue } from "@effect/atom-solid"
+import { createMemo, Show } from "solid-js"
 import { m } from "../paraglide/messages.js"
 import { Button } from "../ui/Button"
 import { jumpCount } from "./path"
@@ -36,13 +37,7 @@ const statusOf = (s: {
 }
 
 /** Say what is going on, then the three buttons. Input is off while the board animates or a turn is pending. */
-export const ActionBar = ({
-	view,
-	actions,
-	picked,
-	onDam,
-	onCancelDam,
-}: {
+export const ActionBar = (props: {
 	view: MatchView
 	actions: MatchActions
 	/** How many stones are picked while calling DAM. Null when not calling. */
@@ -50,54 +45,58 @@ export const ActionBar = ({
 	onDam: () => void
 	onCancelDam: () => void
 }) => {
-	const { path, rejection } = useAtomValue(localAtom)
-	const canPlay = useAtomValue(canPlayAtom)
-	const canUndo = useAtomValue(canUndoAtom)
-	const damLit = useAtomValue(damLitAtom)
-	const blocked = useAtomValue(inputBlockedAtom)
-	const { game, seats } = view
-	const picking = picked !== null
-	const count = game.pendingDam?.count ?? 3
-	const status = statusOf({
-		rejection,
-		picked,
-		blocked,
-		damLit,
-		count,
-		against: seats[game.pendingDam?.against ?? game.turn].name,
-		mover: seats[game.turn].name,
-	})
+	const local = useAtomValue(() => localAtom)
+	const canPlay = useAtomValue(() => canPlayAtom)
+	const canUndo = useAtomValue(() => canUndoAtom)
+	const damLit = useAtomValue(() => damLitAtom)
+	const blocked = useAtomValue(() => inputBlockedAtom)
+	const picking = () => props.picked !== null
+	const count = () => props.view.game.pendingDam?.count ?? 3
+	const status = createMemo(() =>
+		statusOf({
+			rejection: local().rejection,
+			picked: props.picked,
+			blocked: blocked(),
+			damLit: damLit(),
+			count: count(),
+			against: props.view.seats[props.view.game.pendingDam?.against ?? props.view.game.turn].name,
+			mover: props.view.seats[props.view.game.turn].name,
+		}),
+	)
 
 	return (
-		<div className="actions">
-			<p className="status" role="status" data-tone={status.tone}>
-				<span className="status-dot" aria-hidden="true" />
-				{status.text}
+		<div class="actions">
+			<p class="status" role="status" data-tone={status().tone}>
+				<span class="status-dot" aria-hidden="true" />
+				{status().text}
 			</p>
-			<div className="buttons">
+			<div class="buttons">
 				<Button.Undo
 					aria-label={m.match_undo()}
-					disabled={!canUndo || picking}
-					onClick={actions.undo}
+					disabled={!canUndo() || picking()}
+					onClick={() => props.actions.undo()}
 				/>
-				{picking ? (
-					<Button.Cancel onClick={onCancelDam} />
-				) : (
-					<Button.DAM
-						badge={count}
-						disabled={!damLit}
-						aria-label={
-							damLit
-								? m.match_dam_call({ stones: m.stones_count({ count }) })
-								: m.match_dam_unavailable()
-						}
-						onClick={onDam}
-					/>
-				)}
+				<Show
+					when={picking()}
+					fallback={
+						<Button.DAM
+							badge={count()}
+							disabled={!damLit()}
+							aria-label={
+								damLit()
+									? m.match_dam_call({ stones: m.stones_count({ count: count() }) })
+									: m.match_dam_unavailable()
+							}
+							onClick={() => props.onDam()}
+						/>
+					}
+				>
+					<Button.Cancel onClick={() => props.onCancelDam()} />
+				</Show>
 				<Button.Play
-					badge={canPlay ? jumpCount(game, path) : 0}
-					disabled={!canPlay || picking}
-					onClick={actions.play}
+					badge={canPlay() ? jumpCount(props.view.game, local().path) : 0}
+					disabled={!canPlay() || picking()}
+					onClick={() => props.actions.play()}
 				/>
 			</div>
 		</div>

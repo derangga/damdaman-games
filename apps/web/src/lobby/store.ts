@@ -1,4 +1,4 @@
-import { RegistryContext, useAtomValue } from "@effect/atom-react"
+import { RegistryContext, useAtomValue } from "@effect/atom-solid"
 import { ClientMsg, ServerMsg } from "@damdaman/protocol"
 import type {
 	InviteClosedReason,
@@ -15,7 +15,8 @@ import type {
 } from "@damdaman/protocol"
 import { Atom } from "effect/reactivity"
 import type { AtomRegistry } from "effect/reactivity"
-import { useContext, useEffect } from "react"
+import { onSettled, useContext } from "solid-js"
+import type { Accessor } from "solid-js"
 import { mutedAtom, playInviteSound } from "../audio/sound"
 import { lobbySource } from "../net/lobby-socket"
 import type { LobbyConnection, LobbyEvent, LobbySource } from "../net/lobby-socket"
@@ -203,7 +204,7 @@ export const lobbyActions: LobbyActions = {
 	clearMatchFound: () => shared?.actions.clearMatchFound(),
 }
 
-export type Lobby = { readonly state: LobbyState; readonly actions: LobbyActions }
+export type Lobby = { readonly state: Accessor<LobbyState>; readonly actions: LobbyActions }
 
 /**
  * Opens the lobby socket when the first lobby screen mounts and returns the actions. There is no cleanup on
@@ -213,7 +214,6 @@ export type Lobby = { readonly state: LobbyState; readonly actions: LobbyActions
  */
 export const useLobby = (): Lobby => {
 	const registry = useContext(RegistryContext)
-	useEffect(() => openLobby(registry), [registry])
-	const state = useAtomValue(lobbyAtom)
-	return { state, actions: lobbyActions }
+	onSettled(() => openLobby(registry))
+	return { state: useAtomValue(() => lobbyAtom), actions: lobbyActions }
 }

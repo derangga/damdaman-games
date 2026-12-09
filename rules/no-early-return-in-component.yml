@@ -1,0 +1,44 @@
+id: no-early-return-in-component
+language: Tsx
+severity: error
+message: A component returns once, at its end. Put the condition in the JSX with `<Show>` or `<Switch>`. A Solid component runs once, so an early return would never be undone.
+note: See docs/guides/code-conventions.md, "Solid components in apps/web".
+utils:
+  component:
+    any:
+      - kind: arrow_function
+        inside:
+          kind: variable_declarator
+          has:
+            field: name
+            regex: ^[A-Z]
+      - kind: function_declaration
+        has:
+          field: name
+          regex: ^[A-Z]
+rule:
+  kind: return_statement
+  # The closest function around the return is the component itself, not a handler or callback inside it.
+  inside:
+    stopBy:
+      any:
+        - kind: arrow_function
+        - kind: function_declaration
+        - kind: function_expression
+        - kind: method_definition
+    matches: component
+  any:
+    # Inside an `if`, a loop or a `switch` of the component's body.
+    - not:
+        inside:
+          kind: statement_block
+          inside:
+            matches: component
+    # In the body itself, with a statement after it.
+    - precedes:
+        stopBy: end
+        any:
+          - kind: expression_statement
+          - kind: lexical_declaration
+          - kind: return_statement
+          - kind: if_statement
