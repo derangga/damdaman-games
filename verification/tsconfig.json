@@ -4,7 +4,13 @@
 		"composite": true,
 		"outDir": "dist",
 		"rootDir": "..",
+		"lib": ["ES2022", "DOM"],
 		"types": ["bun"]
 	},
-	"include": ["conformance.ts", "model.d.ts", "../packages/engine/src"]
+	"include": ["conformance.ts", "rematch-conformance.ts", "model.d.ts", "../packages/engine/src"],
+	"references": [
+		{ "path": "../packages/protocol" },
+		{ "path": "../apps/web" },
+		{ "path": "../apps/worker/test" }
+	]
 }

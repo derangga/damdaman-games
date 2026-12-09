@@ -174,7 +174,7 @@ Timer lengths come from `Config` in the Worker. The clock defaults are `CLOCK` i
 | `bun run dev`         | Starts `alchemy dev`: workerd with the Worker, objects and local D1, plus the Vite dev server                                                                 |
 | `bun run dev:lan`     | The same as `bun run dev`, with Vite listening on all network interfaces so a phone can connect                                                               |
 | `bun run dev:web`     | Starts only Vite, for the one-screen game in Phase 1. Needs no Worker.                                                                                        |
-| `bun run verify`      | Checks the Bend 2 proofs of the rules, then compares the compiled model with the engine                                                                       |
+| `bun run verify`      | Checks the Bend 2 proofs of the rules and the rematch window, then compares each compiled model with the code it describes                                    |
 | `bun run test`        | Runs the handler checks and engine examples with `bun test`                                                                                                   |
 | `bun run test:e2e`    | Starts `bun run dev` and runs the Playwright tests, which play matches in two browser contexts                                                                |
 | `bun run messages`    | Compiles `apps/web/messages` into `apps/web/src/paraglide`. `typecheck`, `lint` and `test` run it first, and the Vite plugin runs it on every build and save. |

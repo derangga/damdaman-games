@@ -91,7 +91,7 @@ damdaman-games/
 │   │   └── src/              ids.ts, setup.ts, errors.ts, client.ts, server.ts, index.ts
 │   └── renderer/             the board renderer, no framework
 │       └── src/              renderer.ts, shared/, canvas2d/, webgl2/, webgpu/
-├── verification/             Bend 2 model of the rules and the proofs of its laws
+├── verification/             Bend 2 models of the rules and the rematch window, and the proofs of their laws
 ├── e2e/                      Playwright tests that play full matches
 └── docs/
 ```
@@ -241,6 +241,8 @@ Bend 2 is a language with dependent types. A program states laws, and the checke
 The laws to prove are in [the system reference](system-reference.md#laws-to-prove). They include: stone counts never go up, every turn from `legalTurns` passes `applyTurn`, and a turn never changes its input state.
 
 The proofs connect to the engine through a model. `verification/` holds a Bend 2 model of the rules with the proofs, and `packages/engine` stays plain TypeScript, which the client, the Room and a later bot import directly. The model and the TypeScript can drift apart, so every rule change in the engine needs the same change in the model.
+
+`verification/rematch.bend` is a second, smaller model: the Room and the client in the 15 s rematch window, proven to show Rematch on to a client that has every message the Room sent. `verification/rematch-conformance.ts` ties it to the Room and the client code the same way.
 
 This is decided, after a spike that built the board and single-step moves in Bend 2, compiled them to JavaScript and timed them from Bun. The measurements and the reasons are in [the decision](../decisions/engine-and-proofs.md). The other option, the engine itself written in Bend 2 and compiled to JavaScript, stays on record there.
 

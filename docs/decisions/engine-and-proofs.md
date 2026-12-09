@@ -31,7 +31,7 @@ The checks do catch typos in the lines:
 
 ## What the proofs cover
 
-Issue #24 grew the spike into `verification/model.bend`, a model of the whole of `legalTurns`, `applyTurn` and `claimDam`: captures, multi-jumps, kings (`oddSteps` and `flying`), DAM, every rule option, both boards, and the reason for each refusal. `bun run verify` runs the proofs, builds the model, and runs `verification/conformance.ts`. How each law is checked:
+Issue #24 grew the spike into `verification/model.bend`, a model of the whole of `legalTurns`, `applyTurn` and `claimDam`: captures, multi-jumps, kings (`oddSteps` and `flying`), DAM, every rule option, both boards, and the reason for each refusal. `bun run verify` runs the proofs, builds the model, and runs `verification/conformance.ts`. Issue #89 later added the rematch window model to the same run (see `verification/README.md`). How each law is checked:
 
 | Law                                                         | Checked how                                                                                                                                                                                                                       |
 | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

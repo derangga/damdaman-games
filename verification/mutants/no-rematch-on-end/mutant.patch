@@ -1,0 +1,12 @@
+--- a/rematch.bend
++++ b/rematch.bend
+@@ -83,7 +83,8 @@
+   match status:
+     case Playing{}:
+       # endMatch: `room:ended`, then `room:rematch_state` with nobody ready and the deadline
+-      Out{Room{Finished{}, False{}, False{}}, [MEnded{}, MState{False{}, False{}, False{}}]}
++      # mutant: endMatch sends `room:ended` and no `room:rematch_state`
++      Out{Room{Finished{}, False{}, False{}}, [MEnded{}]}
+     case Finished{}:
+       Out{r, Nil{}}
+     case Closed{}:

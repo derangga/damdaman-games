@@ -199,14 +199,15 @@ type Outcome =
 
 These laws hold for every input. Bend 2 proves them (see [Proofs with Bend 2](tech-stack.md#proofs-with-bend-2)).
 
-| Law                                                                                      | Holds for                  |
-| ---------------------------------------------------------------------------------------- | -------------------------- |
-| The 16-stone board has 37 points, 76 neighbour pairs, and seven points with 8 neighbours | `board(16)`                |
-| The 10-stone board has 25 points and 56 neighbour pairs                                  | `board(10)`                |
-| Stone counts never go up                                                                 | Any turn and any DAM claim |
-| `applyTurn` accepts every turn from `legalTurns`                                         | Any reachable state        |
-| `applyTurn` does not change its input                                                    | Any state and turn         |
-| The same state and turn give the same result                                             | Any state and turn         |
+| Law                                                                                                              | Holds for                   |
+| ---------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| The 16-stone board has 37 points, 76 neighbour pairs, and seven points with 8 neighbours                         | `board(16)`                 |
+| The 10-stone board has 25 points and 56 neighbour pairs                                                          | `board(10)`                 |
+| Stone counts never go up                                                                                         | Any turn and any DAM claim  |
+| `applyTurn` accepts every turn from `legalTurns`                                                                 | Any reachable state         |
+| `applyTurn` does not change its input                                                                            | Any state and turn          |
+| The same state and turn give the same result                                                                     | Any state and turn          |
+| In an open rematch window, a client that has every message the Room sent holds the deadline and shows Rematch on | Any order of rematch events |
 
 ## Protocol
 

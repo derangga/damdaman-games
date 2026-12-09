@@ -1,6 +1,7 @@
 import Base
 import ./board.bend as B
 import ./model.bend as M
+import ./rematch.bend as R
 
 # The laws of docs/architecture/system-reference.md, "Laws to prove".
 # Each is an open claim here and is proven in PROOF.bend. The proofs are about the
@@ -92,3 +93,20 @@ law sameResult:
   for +s: M.State
   for +t: M.Turn
   {M.applyTurn(ls, s, t) == M.applyTurn(ls, s, t) : M.Applied}
+
+# ---- the rematch window ----
+# The Room and one client are step functions over a list of events (rematch.bend), newest event first. The list can hold
+# `ended`, a message arriving, a press by either seat, the socket dropping and coming back with a snapshot, the deadline
+# passing and the room moving. conformance (rematch-conformance.ts) ties the model to the Room and the client.
+#
+# After any list of events: if the window is open and the client has received every message the Room sent, the client
+# holds the deadline and Rematch is on.
+#
+# open: the room is `ended` and the seats have not both pressed (once both have, the move is on its way).
+# caught up: the socket is up and nothing the Room sent it is still on the way.
+# Rematch is on: the zone shows the countdown, as `open` (the button) or `waiting` (this seat pressed).
+
+law rematchOnWhenCaughtUp:
+  for +evs: List<&2, R.Ev>
+  for open: {Bool.and(R.windowOpen(R.run(evs)), R.caughtUp(R.run(evs))) == True{} : Bool}
+  {R.deadlineAndOn(R.run(evs)) == True{} : Bool}

@@ -47,12 +47,12 @@ From the repo root, inside `nix develop` (bend 2.0.40, pinned in `flake.nix`, an
 bun run verify
 ```
 
-It runs four stages and stops at the first failure. It takes about 20 s. A pass needs every line below:
+It runs the engine stages below and the rematch stages ([verify-rematch](../verify-rematch/SKILL.md)), and stops at the first failure. It takes about 30 s. A pass needs every line below:
 
 1. `bend verification/PROOF.bend --verdict` prints `ALL PROOFS CHECK`. This is the `--verdict` gate: the proof kernel with a Lean proof rechecks every proof. Say so in reports.
 2. `bend verification/model.bend -o verification/build/model.mjs` compiles the port.
 3. `bun verification/conformance.ts` ends with `the engine and the model agree`. Sample: 7 rule configs × both boards, 6 playouts each (seeds 101 to 606 in steps of 101, up to 150 plies) and 150 random positions each (seed `7 + mode`). That is about 6,400 states, 100,000 turns and 9,000 DAM claims. The run fails if any rule path, such as a promotion or a refusal reason, was never played. A conformance pass is a test, not a proof.
-4. `sh verification/mutants/run.sh` prints `scan: no shortcuts, 14 laws and 14 proofs` and `rejected as expected` for each mutant.
+4. `sh verification/mutants/run.sh` prints `scan: no shortcuts, 15 laws and 15 proofs` (14 engine laws and the rematch law) and `rejected as expected` for each mutant.
 
 If `bend` is missing, the shell is not `nix develop`. The check is blocked, not passed: report it as blocked, never as a result you did not see.
 
@@ -96,7 +96,7 @@ Each `verification/mutants/<id>/` holds `mutant.patch`, one bug applied to a tem
 - That `legalTurns` offers exactly the rules' legal turns. Law 4 proves only that a candidate is accepted. Conformance compares the candidate lists with the engine on its sample.
 - A turn or claim that removes too many or too few stones. Law 3 is an upper bound, so a missed capture passes the proof. Conformance compares the exact state after each turn on its sample.
 - `outcome`, `quietMoves`, `positions` (repeat counts) and `ply` are not ported. Conformance checks only that `applyTurn` leaves them unchanged in its input.
-- The Room, the client and the protocol. Nothing here reads `apps/` or `packages/protocol`.
+- The Room, the client and the protocol. The engine stages read none of `apps/` or `packages/protocol`. Only the rematch stages do, for the rematch window ([verify-rematch](../verify-rematch/SKILL.md)).
 
 ## After an intended change
 

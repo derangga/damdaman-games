@@ -2,6 +2,8 @@ import Base
 import ./LAWS.bend as Laws
 import ./LEMMAS.bend as L
 import ./model.bend as M
+import ./REMATCH-LEMMAS.bend as RL
+import ./rematch.bend as R
 
 # ---- laws 1 and 2: by evaluation ----
 
@@ -62,3 +64,10 @@ def Laws.inputUnchanged(ls, s, t):
 
 def Laws.sameResult(ls, s, t):
   {==}
+
+# ---- the rematch window: by induction on the events ----
+# RL.invRun: after any list of events the world is in the invariant (by induction, one step lemma for each event).
+# RL.lawRun: in the invariant, the premise implies the conclusion. The two meet here.
+
+def Laws.rematchOnWhenCaughtUp(evs, open):
+  RL.mpImp(Bool.and(R.windowOpen(R.run(evs)), R.caughtUp(R.run(evs))), R.deadlineAndOn(R.run(evs)), open, RL.lawRun(evs))

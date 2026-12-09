@@ -16,7 +16,7 @@
 		"deploy:prod": "bun run build:web && env -u DEV_AUTH -u SESSION_COOKIE_SECURE -u BANK_SECONDS -u INCREMENT_SECONDS -u AFK_CHECK_SECONDS -u AFK_ANSWER_SECONDS -u RECONNECT_SECONDS -u APP_ORIGIN ALCHEMY_STATE=cloudflare bun --no-env-file run alchemy deploy --stage prod --env-file .env.prod",
 		"test": "bun run messages && bun test",
 		"test:e2e": "bun run --cwd e2e test",
-		"verify": "bend verification/PROOF.bend --verdict && mkdir -p verification/build && bend verification/model.bend -o verification/build/model.mjs && bun verification/conformance.ts && sh verification/mutants/run.sh",
+		"verify": "bend verification/PROOF.bend --verdict && mkdir -p verification/build && bend verification/model.bend -o verification/build/model.mjs && bend verification/rematch.bend -o verification/build/rematch.mjs && bun verification/conformance.ts && bun verification/rematch-conformance.ts && sh verification/mutants/run.sh",
 		"messages": "bun run --cwd apps/web paraglide",
 		"typecheck": "bun run messages && tsc --build",
 		"lint": "bun run messages && oxlint && ast-grep scan && ast-grep test --skip-snapshot-tests",

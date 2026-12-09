@@ -11,7 +11,7 @@ An online version of Dam-daman, the traditional Indonesian board game: two playe
 | `packages/renderer` | The board: Canvas 2D now, WebGL2 and WebGPU later                    |
 | `apps/worker`       | Worker, Durable Objects (User, Matchmaker, Room) and D1, in Effect 4 |
 | `apps/web`          | React client: screens, match store, sockets, sound                   |
-| `verification/`     | Bend 2 proofs of the rules                                           |
+| `verification/`     | Bend 2 proofs of the rules and the rematch window                    |
 | `e2e/`              | Playwright matches through `alchemy dev`                             |
 | `alchemy.run.ts`    | The Cloudflare stack and local dev                                   |
 | `docs/`             | Design docs, the source of truth for behaviour                       |
@@ -22,7 +22,7 @@ Phase 1 creates the code folders. Until issue #12 lands, only `docs/` exists.
 
 - Open the dev shell with `nix develop`. Bun runs every install, script and test. The repo has no Node.js.
 - Work comes from GitHub issues. Start an issue only when its blockers are closed, read its "Read first" links, and finish when every "Done when" box is proven by a command or test. Close it with `Closes #N` in the commit.
-- Prove your change before you commit: `bun run typecheck`, `bun run lint`, `bun run format:check`, `bun run test`, and `bun run verify` for engine changes. Run `bun run test:e2e` when a change crosses the client and the Worker.
+- Prove your change before you commit: `bun run typecheck`, `bun run lint`, `bun run format:check`, `bun run test`, and `bun run verify` for engine changes, for changes to the Room's rematch code (`endMatch`, `rematch`, `closeRoom`, `startRematch`, `sendSnapshot`), and for changes to the client's rematch code (`room-socket`, `rematchAtom` in the match store, `match/rematch.ts`). Run `bun run test:e2e` when a change crosses the client and the Worker.
 - When a change alters behaviour a doc describes, update that doc in the same commit.
 - Ask me before a choice that is hard to change later: a new dependency, a D1 table or column, a message schema, or an open question in the system design.
 - Commit straight to `master`.
