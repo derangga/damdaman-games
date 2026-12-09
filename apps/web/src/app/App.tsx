@@ -83,7 +83,13 @@ const LobbyWatcher = () => {
 			setAccepting(null)
 		}
 	}, [accepting, invitesIn, setAccepting])
-	return notice && <Alert message={noticeMessage(notice)} onDismiss={dismissNotice} />
+	return (
+		<Alert
+			message={notice && noticeMessage(notice)}
+			tone={notice?.kind === "error" ? "error" : "info"}
+			onDismiss={dismissNotice}
+		/>
+	)
 }
 
 /** The page for a route. The match screen fills the page, and so does the tutorial: no tab bar, their own way out. */

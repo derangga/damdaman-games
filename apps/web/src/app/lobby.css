@@ -47,61 +47,123 @@
 	font-size: var(--text-sm);
 }
 
-/* Alert that takes focus, like the landing page's sign-in error. */
+/* The notice region. It is always in the page, and lets taps through where it has no notice. */
 /* Floats above the tab bar, so a notice never moves what the player is about to tap. */
-.lobby-alert {
+.lobby-toasts {
 	position: fixed;
 	z-index: 2;
 	/* The tab bar: 52px tabs, 6px padding each side, and its 12px gap from the edge. */
 	bottom: calc(52px + 2 * 6px + 2 * var(--space-3) + env(safe-area-inset-bottom));
 	left: var(--space-4);
 	right: var(--space-4);
-	box-sizing: border-box;
-	max-width: 608px;
+	max-width: 420px;
 	margin-inline: auto;
+	pointer-events: none;
+}
+/* Desktop has no tab bar: the notice sits under the header, on the right. */
+@media (min-width: 900px) {
+	.lobby-toasts {
+		top: calc(72px + var(--space-4));
+		bottom: auto;
+		left: auto;
+		right: var(--space-7);
+		width: 360px;
+	}
+}
+.lobby-toast {
+	--toast-from: translateY(8px);
+	pointer-events: auto;
 	display: flex;
-	flex-direction: column;
-	gap: var(--space-2);
-	padding: var(--space-3) var(--space-4);
+	align-items: center;
+	gap: var(--space-3);
+	min-height: 56px;
+	box-sizing: border-box;
+	padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+	border: 1px solid rgb(255 255 255 / 0.14);
 	border-radius: var(--radius-md);
-	border-left: 6px solid var(--color-kite);
-	background: var(--color-sky-card);
-	box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
+	background: var(--color-navy);
+	box-shadow: 0 6px 20px rgb(11 46 102 / 0.4);
 	transition:
 		opacity 200ms var(--ease-out),
 		transform 200ms var(--ease-out);
 	@starting-style {
 		opacity: 0;
-		transform: translateY(8px);
+		transform: var(--toast-from);
 	}
 }
+@media (min-width: 900px) {
+	.lobby-toast {
+		--toast-from: translateY(-8px);
+	}
+}
+.lobby-toast[data-leaving] {
+	opacity: 0;
+	transform: var(--toast-from);
+	transition-duration: 150ms;
+}
 @media (prefers-reduced-motion: reduce) {
-	.lobby-alert {
-		transition: opacity 200ms ease;
+	.lobby-toast,
+	.lobby-toast[data-leaving] {
+		transform: none;
+		transition-property: opacity;
 		@starting-style {
 			transform: none;
 		}
 	}
 }
-/* Desktop has no tab bar: the notice sits under the header, on the right. */
-@media (min-width: 900px) {
-	.lobby-alert {
-		top: calc(72px + var(--space-4));
-		bottom: auto;
-		left: auto;
-		right: var(--space-7);
-		width: 400px;
-		@starting-style {
-			transform: translateY(-8px);
-		}
+.lobby-toast-icon {
+	flex: none;
+	display: grid;
+	place-items: center;
+	width: 28px;
+	height: 28px;
+	border-radius: 50%;
+	background: var(--color-slate);
+	color: var(--color-text);
+}
+.lobby-toast[data-tone="error"] .lobby-toast-icon {
+	background: var(--color-kite);
+	color: var(--color-on-kite);
+}
+.lobby-toast p {
+	flex: 1;
+	margin: 0;
+	padding-block: var(--space-2);
+	font-size: var(--text-sm);
+	font-weight: 500;
+	line-height: 1.4;
+	color: var(--color-text);
+}
+/* A 44px target with a quiet look: closing is not the notice's main point. */
+.lobby-toast-close {
+	flex: none;
+	display: grid;
+	place-items: center;
+	width: 44px;
+	height: 44px;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: transparent;
+	color: var(--color-text-muted);
+	cursor: pointer;
+	touch-action: manipulation;
+	transition:
+		transform var(--dur-press) var(--ease-out),
+		background-color var(--dur-ui) ease;
+}
+@media (hover: hover) and (pointer: fine) {
+	.lobby-toast-close:hover {
+		background: rgb(255 255 255 / 0.1);
+		color: var(--color-text);
 	}
 }
-.lobby-alert p {
-	margin: 0;
+.lobby-toast-close:active {
+	transform: scale(0.92);
 }
-.lobby-alert:focus-visible {
+.lobby-toast-close:focus-visible {
 	outline: 3px solid var(--color-sun);
-	outline-offset: 3px;
+	outline-offset: 0;
 }
 
 /* The invite the player sent, and the pieces the invite dialog shares. */

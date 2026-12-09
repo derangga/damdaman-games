@@ -11,6 +11,7 @@ import { useFriends } from "../friends/use-friends"
 import type { FriendsProblem } from "../friends/use-friends"
 import { m } from "../paraglide/messages.js"
 import { Button } from "../ui/Button"
+import { CheckIcon, ClockIcon, CloseIcon, SearchIcon, UserPlusIcon } from "../ui/icons"
 import { Avatar } from "./Avatar"
 import { FriendSheet } from "./FriendSheet"
 import { PresenceLabel } from "./Presence"
@@ -49,6 +50,8 @@ const Person = ({
 type SearchState =
 	| { readonly kind: "idle" | "busy" | "none" | "invalid" | "rate_limited" | "failed" }
 	| { readonly kind: "hit"; readonly hit: Api.SearchHit }
+	/** The request went out, or the friend was accepted: the search is done, and the player is in a list below. */
+	| { readonly kind: "sent" | "accepted"; readonly name: string }
 
 const searchNote = (state: SearchState) => {
 	switch (state.kind) {
@@ -60,13 +63,55 @@ const searchNote = (state: SearchState) => {
 			return m.friends_search_rate()
 		case "failed":
 			return m.friends_search_failed()
+		case "sent":
+			return m.friends_sent_to({ name: state.name })
+		case "accepted":
+			return m.friends_now_friends({ name: state.name })
 		default:
 			return m.friends_search_hint()
 	}
 }
 
+/** A round button with only an icon. `label` names it for screen readers, and shows as a tooltip with a mouse. */
+const IconButton = ({
+	label,
+	tone,
+	disabled,
+	onClick,
+	children,
+}: {
+	label: string
+	tone: "accept" | "quiet"
+	disabled?: boolean
+	onClick: () => void
+	children: ReactNode
+}) => (
+	<button
+		type="button"
+		className={`friends-icon-button friends-icon-button-${tone}`}
+		aria-label={label}
+		title={label}
+		disabled={disabled}
+		onClick={onClick}
+	>
+		{children}
+	</button>
+)
+
+/** The note under the search: a problem in light red, a done request in full white, the hint muted. */
+const noteClass = (state: SearchState) => {
+	if (state.kind === "sent" || state.kind === "accepted") {
+		return "friends-note friends-done"
+	}
+	if (state.kind === "idle" || state.kind === "busy" || state.kind === "hit") {
+		return "friends-note"
+	}
+	return "friends-note friends-problem"
+}
+
 /**
- * The exact search. The query is lowercased as it is typed, as in Settings, and a query that is not a username is
+ * The exact search. A request that goes out clears the search, and the note says who it went to: the player now
+ * shows once, in the requests below, instead of twice. The query is lowercased as it is typed, as in Settings, and a query that is not a username is
  * refused here without asking the Worker, which would count it against the limit.
  */
 const Search = ({
@@ -102,7 +147,13 @@ const Search = ({
 		}
 	}
 
-	const problem = state.kind !== "idle" && state.kind !== "busy" && state.kind !== "hit"
+	const write = async (hit: Api.SearchHit, act: typeof onAdd, done: "sent" | "accepted") => {
+		if ((await act(hit.userId)) === "ok") {
+			setQuery("")
+			setState({ kind: done, name: hit.name })
+		}
+	}
+
 	return (
 		<section className="friends-block">
 			<form className="friends-search" onSubmit={(event) => void submit(event)}>
@@ -131,15 +182,12 @@ const Search = ({
 						disabled={query === "" || state.kind === "busy"}
 						onClick={() => void submit()}
 					>
+						<SearchIcon />
 						{state.kind === "busy" ? m.friends_searching() : m.friends_search_button()}
 					</Button.Slate>
 				</div>
 				{/* Live, so a screen reader hears "no player" and the format error. */}
-				<p
-					id="friends-search-note"
-					className={problem ? "friends-note friends-problem" : "friends-note"}
-					aria-live="polite"
-				>
+				<p id="friends-search-note" className={noteClass(state)} aria-live="polite">
 					{state.kind === "hit" ? "" : searchNote(state)}
 				</p>
 			</form>
@@ -149,8 +197,8 @@ const Search = ({
 						<Relation
 							relation={relationIn(list, state.hit.userId, state.hit.relation)}
 							busy={pending.has(state.hit.userId)}
-							onAdd={() => void onAdd(state.hit.userId)}
-							onAccept={() => void onAccept(state.hit.userId)}
+							onAdd={() => void write(state.hit, onAdd, "sent")}
+							onAccept={() => void write(state.hit, onAccept, "accepted")}
 						/>
 					</Person>
 				</div>
@@ -175,21 +223,35 @@ const Relation = ({
 		case "none":
 			return (
 				<Button.Paper disabled={busy} onClick={onAdd}>
+					<UserPlusIcon />
 					{m.friends_add()}
 				</Button.Paper>
 			)
 		case "incoming":
 			return (
 				<Button.Paper disabled={busy} onClick={onAccept}>
+					<CheckIcon />
 					{m.common_accept()}
 				</Button.Paper>
 			)
 		case "outgoing":
-			return <span className="pill">{m.friends_requested()}</span>
+			return <RequestedTag />
 		case "friends":
-			return <span className="pill">{m.friends_already()}</span>
+			return (
+				<span className="pill friends-tag">
+					<CheckIcon size={14} />
+					{m.friends_already()}
+				</span>
+			)
 	}
 }
+
+const RequestedTag = () => (
+	<span className="pill friends-tag">
+		<ClockIcon size={14} />
+		{m.friends_requested()}
+	</span>
+)
 
 const Requests = ({
 	list,
@@ -210,44 +272,65 @@ const Requests = ({
 			<h2 id="friends-requests-heading" className="friends-heading">
 				{m.friends_requests_heading()}
 			</h2>
-			<ul className="friends-list" aria-label={m.friends_incoming_label()}>
-				{list.incoming.map((card) => (
-					<li key={card.userId} className="friends-row">
-						<Person card={card}>
-							<span className="friends-actions">
-								<Button.Paper
-									disabled={pending.has(card.userId)}
-									onClick={() => void onAccept(card.userId)}
-								>
-									{m.common_accept()}
-								</Button.Paper>
-								<Button.Slate
-									disabled={pending.has(card.userId)}
-									onClick={() => void onDecline(card.userId)}
-								>
-									{m.common_decline()}
-								</Button.Slate>
-							</span>
-						</Person>
-					</li>
-				))}
-			</ul>
-			<ul className="friends-list" aria-label={m.friends_outgoing_label()}>
-				{list.outgoing.map((card) => (
-					<li key={card.userId} className="friends-row">
-						<Person card={card}>
-							<span className="friends-actions">
-								<Button.Slate
-									disabled={pending.has(card.userId)}
-									onClick={() => void onDecline(card.userId)}
-								>
-									{m.button_cancel()}
-								</Button.Slate>
-							</span>
-						</Person>
-					</li>
-				))}
-			</ul>
+			{list.incoming.length > 0 && (
+				<>
+					<h3 id="friends-incoming-heading" className="friends-subheading">
+						{m.friends_incoming_label()}
+					</h3>
+					<ul className="friends-list" aria-labelledby="friends-incoming-heading">
+						{list.incoming.map((card) => (
+							<li key={card.userId} className="friends-row">
+								<Person card={card}>
+									<span className="friends-actions">
+										<IconButton
+											tone="accept"
+											label={m.friends_accept_label({ name: card.name })}
+											disabled={pending.has(card.userId)}
+											onClick={() => void onAccept(card.userId)}
+										>
+											<CheckIcon size={20} />
+										</IconButton>
+										<IconButton
+											tone="quiet"
+											label={m.friends_decline_label({ name: card.name })}
+											disabled={pending.has(card.userId)}
+											onClick={() => void onDecline(card.userId)}
+										>
+											<CloseIcon size={20} />
+										</IconButton>
+									</span>
+								</Person>
+							</li>
+						))}
+					</ul>
+				</>
+			)}
+			{list.outgoing.length > 0 && (
+				<>
+					<h3 id="friends-outgoing-heading" className="friends-subheading">
+						{m.friends_outgoing_label()}
+					</h3>
+					<ul className="friends-list" aria-labelledby="friends-outgoing-heading">
+						{list.outgoing.map((card) => (
+							<li key={card.userId} className="friends-row">
+								<Person card={card}>
+									<span className="friends-actions">
+										<RequestedTag />
+										<IconButton
+											tone="quiet"
+											label={m.friends_cancel_label({ name: card.name })}
+											disabled={pending.has(card.userId)}
+											onClick={() => void onDecline(card.userId)}
+										>
+											<CloseIcon size={20} />
+										</IconButton>
+									</span>
+								</Person>
+							</li>
+						))}
+					</ul>
+				</>
+			)}
 		</section>
 	)
 }
@@ -314,7 +397,9 @@ const FriendList = ({
 export const Friends = () => {
 	const friends = useFriends()
 	const { list, failed, pending, problem } = friends
-	// `opens` counts the openings, so the sheet starts over each time, even for the same friend.
+	// `opens` counts the openings, so the sheet starts over each time, even for the same friend. A ref, because
+	// `selected` is null between openings and cannot carry the count.
+	const opens = useRef(0)
 	const [selected, setSelected] = useState<{
 		friend: Api.FriendWithPresence
 		opens: number
@@ -368,7 +453,10 @@ export const Friends = () => {
 					/>
 					<FriendList
 						friends={list.friends}
-						onOpen={(friend) => setSelected((last) => ({ friend, opens: (last?.opens ?? 0) + 1 }))}
+						onOpen={(friend) => {
+							opens.current += 1
+							setSelected({ friend, opens: opens.current })
+						}}
 					/>
 				</>
 			)}

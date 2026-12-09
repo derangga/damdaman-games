@@ -222,7 +222,12 @@ const screens: ReadonlyArray<readonly [string, () => ReactNode]> = [
 	],
 	["invite dialog, nothing held", () => within(lobbyWith({}), createElement(InviteDialog))],
 	["Landing", () => createElement(Landing)],
-	["Alert", () => createElement(Alert, { message: "x", onDismiss: noop })],
+	["Alert", () => createElement(Alert, { message: "x", tone: "info", onDismiss: noop })],
+	["Alert, error", () => createElement(Alert, { message: "x", tone: "error", onDismiss: noop })],
+	[
+		"Alert, no notice",
+		() => createElement(Alert, { message: null, tone: "info", onDismiss: noop }),
+	],
 	["Setup", () => createElement(Setup)],
 	[
 		"Rules page in the reading frame",

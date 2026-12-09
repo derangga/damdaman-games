@@ -94,6 +94,18 @@
 .friends-problem {
 	color: #ffb4a6;
 }
+/* A request that went out: full white, so it reads as an answer and not a hint. */
+.friends-done {
+	color: var(--color-text);
+	font-weight: 500;
+}
+/* "Requests from other players" and "Requests you sent": quiet labels over each list. */
+.friends-subheading {
+	margin: var(--space-1) 0 0;
+	font-size: var(--text-sm);
+	font-weight: 600;
+	color: var(--color-text-muted);
+}
 .friends-banner {
 	display: flex;
 	flex-direction: column;
@@ -125,6 +137,14 @@
 	padding: var(--space-3);
 	border-radius: var(--radius-xl);
 	background: var(--color-sky-card);
+	/* A row that arrives (a request just sent or accepted) settles in, so the eye finds where the player went. */
+	transition:
+		opacity 200ms var(--ease-out),
+		transform 200ms var(--ease-out);
+	@starting-style {
+		opacity: 0;
+		transform: translateY(6px);
+	}
 }
 .friends-who {
 	flex: 1 1 140px;
@@ -155,6 +175,57 @@
 }
 .friends-hit {
 	border: 2px solid var(--color-line);
+}
+.friends-tag {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding-inline: 10px 12px;
+}
+
+/* Accept and Decline on a request: round, flat and quiet next to the chunky game buttons. 44px for a thumb. */
+.friends-icon-button {
+	flex: none;
+	display: grid;
+	place-items: center;
+	width: 44px;
+	height: 44px;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	cursor: pointer;
+	touch-action: manipulation;
+	transition:
+		transform var(--dur-press) var(--ease-out),
+		background-color var(--dur-ui) ease,
+		opacity var(--dur-ui) ease;
+}
+.friends-icon-button-accept {
+	background: var(--color-sun);
+	color: var(--color-on-sun);
+}
+.friends-icon-button-quiet {
+	background: var(--color-slate);
+	color: var(--color-text);
+}
+@media (hover: hover) and (pointer: fine) {
+	.friends-icon-button-quiet:hover:not(:disabled) {
+		background: var(--color-sky-deep);
+	}
+	.friends-icon-button-accept:hover:not(:disabled) {
+		background: #ffe14d;
+	}
+}
+.friends-icon-button:active:not(:disabled) {
+	transform: scale(0.92);
+}
+.friends-icon-button:disabled {
+	cursor: default;
+	opacity: 0.5;
+}
+.friends-icon-button:focus-visible {
+	outline: 3px solid var(--color-sun);
+	outline-offset: 3px;
 }
 
 /* A friend opens the sheet: the whole row is the button. */
@@ -297,9 +368,10 @@
 	font-size: var(--text-xl);
 	overflow-wrap: anywhere;
 }
+/* Side by side: the two records are read together. */
 .friends-records {
-	display: flex;
-	flex-direction: column;
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
 	gap: var(--space-3);
 }
 .friends-record {
@@ -323,7 +395,7 @@
 	align-items: center;
 }
 .friends-record-count {
-	font-size: var(--text-2xl);
+	font-size: var(--text-xl);
 	font-weight: 700;
 	line-height: 1.1;
 	font-variant-numeric: tabular-nums;
@@ -349,8 +421,52 @@
 	flex-direction: column;
 	gap: var(--space-2);
 	padding: 14px;
-	border: 1px dashed var(--color-line);
+	border: 1px solid rgb(255 180 166 / 0.5);
 	border-radius: var(--radius-lg);
+	background: rgb(255 90 54 / 0.08);
+	transition:
+		opacity 160ms var(--ease-out),
+		transform 160ms var(--ease-out);
+	@starting-style {
+		opacity: 0;
+		transform: translateY(4px);
+	}
+}
+/* Remove friend: a quiet text button with an icon, not a game button. */
+.friends-sheet-remove {
+	display: flex;
+	justify-content: center;
+}
+.friends-remove {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-height: 44px;
+	padding: 0 var(--space-4);
+	border: 0;
+	border-radius: var(--radius-full);
+	background: transparent;
+	color: #ffb4a6;
+	font: inherit;
+	font-size: var(--text-sm);
+	font-weight: 600;
+	cursor: pointer;
+	touch-action: manipulation;
+	transition:
+		transform var(--dur-press) var(--ease-out),
+		background-color var(--dur-ui) ease;
+}
+@media (hover: hover) and (pointer: fine) {
+	.friends-remove:hover {
+		background: rgb(255 90 54 / 0.12);
+	}
+}
+.friends-remove:active {
+	transform: scale(0.97);
+}
+.friends-remove:focus-visible {
+	outline: 3px solid var(--color-sun);
+	outline-offset: 2px;
 }
 .friends-confirm h3 {
 	margin: 0;
@@ -370,6 +486,8 @@
 }
 .friends-confirm-buttons .gb {
 	flex: 1;
+	min-height: 48px;
+	font-size: 16px;
 }
 
 @media (min-width: 900px) {
@@ -411,12 +529,24 @@
 	}
 	.friends-open,
 	.friends-input,
-	.friends-sheet-close {
+	.friends-sheet-close,
+	.friends-icon-button,
+	.friends-remove {
 		transition: none;
 	}
 	.friends-open:active,
-	.friends-sheet-close:active {
+	.friends-sheet-close:active,
+	.friends-icon-button:active,
+	.friends-remove:active {
 		transform: none;
+	}
+	/* Rows and the confirmation still fade in, without the movement. */
+	.friends-row,
+	.friends-confirm {
+		transition: opacity 200ms ease;
+		@starting-style {
+			transform: none;
+		}
 	}
 }
 .friends-sheet-invite {

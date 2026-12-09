@@ -21,6 +21,9 @@ test("two players become friends through a search and a request, then one remove
 	await alice.page.getByRole("button", { name: "Search", exact: true }).click()
 	await expect(alice.page.getByText(`@${usernameOf(budi.name)}`)).toBeVisible()
 	await alice.page.getByRole("button", { name: "Add", exact: true }).click()
+	// The search clears and says where the request went, so Budi shows once, in the sent requests.
+	await expect(alice.page.getByText(`Request sent to ${budi.name}.`)).toBeVisible()
+	await expect(alice.page.getByLabel("Find a player")).toHaveValue("")
 	await expect(alice.page.getByText("Requested", { exact: true }).first()).toBeVisible()
 	await expect(
 		alice.page.getByRole("list", { name: "Requests you sent" }).getByText(budi.name),
@@ -59,6 +62,16 @@ test("two players become friends through a search and a request, then one remove
 	await expect(sheet.getByText(`Remove ${budi.name}?`)).toBeVisible()
 	await sheet.getByRole("button", { name: "Keep friend" }).click()
 	await expect(sheet.getByRole("button", { name: "Remove friend" })).toBeVisible()
+
+	// A sheet closed while it asks opens again without the question.
+	await sheet.getByRole("button", { name: "Remove friend" }).click()
+	await expect(sheet.getByText(`Remove ${budi.name}?`)).toBeVisible()
+	await alice.page.keyboard.press("Escape")
+	await expect(sheet).toBeHidden()
+	await friends(alice.page)
+		.getByRole("button", { name: `Open the profile of ${budi.name}` })
+		.click()
+	await expect(sheet.getByText(`Remove ${budi.name}?`)).toHaveCount(0)
 	await sheet.getByRole("button", { name: "Remove friend" }).click()
 	await sheet.getByRole("button", { name: "Remove", exact: true }).click()
 

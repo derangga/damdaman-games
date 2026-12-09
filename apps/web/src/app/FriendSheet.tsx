@@ -4,6 +4,7 @@ import { fetchStats } from "../friends/api"
 import type { WriteResult } from "../friends/api"
 import { m } from "../paraglide/messages.js"
 import { Button } from "../ui/Button"
+import { CloseIcon, PlayIcon, UserMinusIcon } from "../ui/icons"
 import { Avatar } from "./Avatar"
 import { PresenceLabel } from "./Presence"
 import { useNavigate } from "./router"
@@ -129,18 +130,7 @@ const Body = ({
 				aria-label={m.friends_close()}
 				onClick={onClose}
 			>
-				<svg
-					width="20"
-					height="20"
-					viewBox="0 0 24 24"
-					fill="none"
-					stroke="currentColor"
-					strokeWidth="2.6"
-					strokeLinecap="round"
-					aria-hidden="true"
-				>
-					<path d="M6 6l12 12M18 6 6 18" />
-				</svg>
+				<CloseIcon size={20} />
 			</button>
 			<div className="friends-sheet-who">
 				<div className="friends-sheet-avatar">
@@ -160,6 +150,7 @@ const Body = ({
 				{friend.invitable && (
 					<div className="friends-sheet-invite">
 						<SunButton onClick={() => navigate("setup", { search: `?to=${friend.userId}` })}>
+							<PlayIcon />
 							{m.invite_to_play()}
 						</SunButton>
 					</div>
@@ -208,7 +199,11 @@ const Body = ({
 				</div>
 			) : (
 				<div ref={removeButton} className="friends-sheet-remove">
-					<Button.Slate onClick={ask}>{m.friends_remove()}</Button.Slate>
+					{/* Quiet on purpose: the sheet is about playing together, and removing asks again first. */}
+					<button type="button" className="friends-remove" onClick={ask}>
+						<UserMinusIcon />
+						{m.friends_remove()}
+					</button>
 				</div>
 			)}
 		</>
