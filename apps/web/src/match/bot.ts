@@ -74,17 +74,26 @@ const material = (search: Search, state: GameState) => {
 	return score
 }
 
+const searchFor = (state: GameState): Search => ({
+	seat: state.turn,
+	top: Math.max(...board(state.rules.mode).points.map(yOf)),
+})
+
+/** The `count` stones of the side that missed that a pending DAM takes: its kings first, then the most advanced. */
+const bestDamStones = (search: Search, state: GameState, against: Seat, count: number) =>
+	[...state.board]
+		.filter(([, stone]) => stone.seat === against)
+		.sort(([a, x], [b, y]) => worth(search, b, y) - worth(search, a, x))
+		.slice(0, count)
+		.map(([point]) => point)
+
 /** A pending DAM is claimed on the spot: the claimer takes the best stones of the side that missed, so a missed capture costs them in the score. */
 const settle = (search: Search, state: GameState): GameState => {
 	const dam = state.pendingDam
 	if (!dam) {
 		return state
 	}
-	const points = [...state.board]
-		.filter(([, stone]) => stone.seat === dam.against)
-		.sort(([a, x], [b, y]) => worth(search, b, y) - worth(search, a, x))
-		.slice(0, dam.count)
-		.map(([point]) => point)
+	const points = bestDamStones(search, state, dam.against, dam.count)
 	const claimed = claimDam(state, state.turn, points)
 	return claimed.ok ? claimed.value : state
 }
@@ -131,7 +140,7 @@ const alphaBeta = (
  * player's, with kings worth more, after the DAM a missed capture hands out. Equal turns are chosen by `random`.
  */
 export const hardTurn = (state: GameState, random: Random): Turn | undefined => {
-	const search = { seat: state.turn, top: Math.max(...board(state.rules.mode).points.map(yOf)) }
+	const search = searchFor(state)
 	let best = -Infinity
 	let ties: Array<Turn> = []
 	for (const child of played(state).sort((a, b) => b.captured - a.captured)) {
@@ -157,11 +166,21 @@ const turnFor: Record<Level, (state: GameState, random: Random) => Turn | undefi
 export const chooseTurn = (level: Level, state: GameState, random: Random): Turn | undefined =>
 	turnFor[level](state, random)
 
-/** The stones to remove for a pending DAM: `count` of the opponent's, at random. Empty when none is pending. */
-export const chooseDam = (state: GameState, random: Random): ReadonlyArray<PointId> => {
+/**
+ * The stones to remove for a pending DAM: `count` of the opponent's. Hard takes the best ones, as its search assumes
+ * (`bestDamStones`). Easy and medium pick at random. Empty when none is pending.
+ */
+export const chooseDam = (
+	state: GameState,
+	random: Random,
+	level: Level,
+): ReadonlyArray<PointId> => {
 	const dam = state.pendingDam
 	if (!dam) {
 		return []
+	}
+	if (level === "hard") {
+		return bestDamStones(searchFor(state), state, dam.against, dam.count)
 	}
 	return [...state.board]
 		.flatMap(([point, stone]) => (stone.seat === dam.against ? [{ point, key: random() }] : []))

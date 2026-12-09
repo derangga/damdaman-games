@@ -46,7 +46,7 @@ export const botSource = (
 		acting = true
 		try {
 			if (game.pendingDam?.against === human) {
-				inner.claimDam(chooseDam(game, random))
+				inner.claimDam(chooseDam(game, random, level))
 			}
 			const turn = game && !stopped ? chooseTurn(level, game, random) : undefined
 			if (turn) {

@@ -219,7 +219,11 @@ describe("chooseTurn, hard", () => {
 		let missed = 0
 		for (let plies = 0; plies < 500; plies++) {
 			if (state.pendingDam) {
-				const claimed = claimDam(state, state.turn, chooseDam(state, random))
+				const claimed = claimDam(
+					state,
+					state.turn,
+					chooseDam(state, random, state.turn === hard ? "hard" : "easy"),
+				)
 				state = claimed.ok ? claimed.value : state
 			}
 			const end = outcome(state)
@@ -275,7 +279,7 @@ describe("chooseDam", () => {
 		if (!missed.ok) {
 			throw new Error("the step is legal")
 		}
-		const picked = chooseDam(missed.value.state, rng(1))
+		const picked = chooseDam(missed.value.state, rng(1), "easy")
 		expect(picked).toHaveLength(3)
 		expect(new Set(picked).size).toBe(3)
 		const theirs = stonesOf(missed.value.state, "B")
@@ -289,13 +293,41 @@ describe("chooseDam", () => {
 			throw new Error("the step is legal")
 		}
 		expect(missed.value.state.pendingDam?.count).toBe(2)
-		expect([...chooseDam(missed.value.state, rng(1))].sort()).toEqual(
+		expect([...chooseDam(missed.value.state, rng(1), "easy")].sort()).toEqual(
 			stonesOf(missed.value.state, "B").sort(),
 		)
 	})
 
-	test("is empty with no pending DAM", () => {
-		expect(chooseDam(initialState(defaultSetup.rules, "A"), rng(1))).toEqual([])
+	test.each(levels)("is empty with no pending DAM at the %s level", (level) => {
+		expect(chooseDam(initialState(defaultSetup.rules, "A"), rng(1), level)).toEqual([])
+	})
+
+	/** B steps away from a capture and A may take 3 of its 4 stones, one of them a king. */
+	const missedWithKing = () => {
+		const state = position({ A: ["2,3"], B: ["2,4", "0,6", "4,6", "1,6"] }, "B")
+		const king = { ...state, board: new Map(state.board).set(id("4,6"), { seat: "B", king: true }) }
+		const missed = applyTurn(king, { seat: "B", path: [id("0,6"), id("0,5")] })
+		if (!missed.ok) {
+			throw new Error("the step is legal")
+		}
+		return missed.value.state
+	}
+
+	test("hard takes the king first, then the most advanced stones, whatever random says", () => {
+		const state = missedWithKing()
+		const picked = chooseDam(state, rng(1), "hard")
+		expect(picked).toEqual([id("4,6"), id("2,4"), id("0,5")])
+		expect(chooseDam(state, rng(2), "hard")).toEqual(picked)
+		expect(claimDam(state, "A", picked).ok).toBe(true)
+	})
+
+	test.each(["easy", "medium"] as const)("%s still follows random", (level) => {
+		const state = missedWithKing()
+		const theirs = stonesOf(state, "B")
+		let up = 0
+		let down = 1
+		expect(chooseDam(state, () => (up += 0.01), level)).toEqual(theirs.slice(0, 3))
+		expect(chooseDam(state, () => (down -= 0.01), level)).toEqual(theirs.slice(1).reverse())
 	})
 })
 
@@ -333,7 +365,7 @@ describe("bot source", () => {
 			while (view?.status === "playing") {
 				expect(plies++).toBeLessThan(3000)
 				if (view.game.pendingDam) {
-					source.claimDam(chooseDam(view.game, random))
+					source.claimDam(chooseDam(view.game, random, level))
 				}
 				const turn = chooseTurn(level, view.game, random)
 				expect(turn).toBeDefined()
@@ -410,7 +442,7 @@ describe("bot source", () => {
 			for (let waits = 0; view?.status === "playing" && waits < 20_000; waits++) {
 				if (view.you === view.game.turn) {
 					if (view.game.pendingDam) {
-						source.claimDam(chooseDam(view.game, random))
+						source.claimDam(chooseDam(view.game, random, level))
 					}
 					source.submitTurn(chooseTurn("easy", views(events).at(-1)!.game, random)!.path)
 				}
