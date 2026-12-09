@@ -18,6 +18,7 @@ import {
 	StaleSeq,
 } from "@damdaman/protocol"
 import { Schema } from "effect"
+import { REMATCH_SECONDS } from "../src/domain/room.ts"
 import { alice, budi, messages, roomHarness, seats, setup } from "./room-fakes.ts"
 import type { FakeSocket } from "./room-fakes.ts"
 
@@ -143,14 +144,15 @@ describe("a full match through the handlers", () => {
 				expect(dams(t.a)).toHaveLength(0)
 			}
 
-			// room:ended reached both seats once, last, with the engine's verdict.
+			// room:ended reached both seats once, then the rematch window, last, with the engine's verdict.
 			for (const socket of [t.a, t.b]) {
 				const ended = messages(socket).filter(ServerMsg.guards["room:ended"])
 				expect(ended).toHaveLength(1)
-				expect(messages(socket).at(-1)).toEqual(ended[0])
+				expect(messages(socket).at(-2)).toEqual(ended[0])
+				expect(messages(socket).at(-1)?._tag).toBe("room:rematch_state")
 			}
 
-			const ended = messages(t.a).at(-1)!
+			const ended = messages(t.a).at(-2)!
 			if (!ServerMsg.guards["room:ended"](ended)) {
 				throw new Error("not ended")
 			}
@@ -447,7 +449,11 @@ describe("game:claim_dam", () => {
 		)
 		for (const seat of ["A", "B"] as const) {
 			const got = t.since(before, seat)
-			expect(got.map((m) => m._tag)).toEqual(["game:dam_claimed", "room:ended"])
+			expect(got.map((m) => m._tag)).toEqual([
+				"game:dam_claimed",
+				"room:ended",
+				"room:rematch_state",
+			])
 			expect(got[1]).toMatchObject({
 				seq: 2,
 				summary: { result: { kind: "win", winner: "B", reason: "no_stones" } },
@@ -504,11 +510,19 @@ describe("game:resign", () => {
 
 		for (const seat of ["A", "B"] as const) {
 			const got = t.since(before, seat)
-			expect(got).toHaveLength(1)
-			const [ended] = got
+			// The rematch window follows the verdict with the same seq, so Rematch is on without a reconnect.
+			expect(got.map((m) => m._tag)).toEqual(["room:ended", "room:rematch_state"])
+			const [ended, window] = got
 			if (!ended || !ServerMsg.guards["room:ended"](ended)) {
 				throw new Error("not ended")
 			}
+			expect(window).toEqual(
+				server["room:rematch_state"].make({
+					seq: ended.seq,
+					ready: [],
+					deadline: t.h.clock.now + REMATCH_SECONDS * 1000,
+				}),
+			)
 			expect(ended.seq).toBe(2)
 			expect(ended.summary).toEqual({
 				roomId: expect.anything(),
@@ -579,8 +593,7 @@ describe("draw offers", () => {
 		await t.room.send(t.b, client["game:answer_draw"].make({ seq: 1, accept: true }))
 		for (const seat of ["A", "B"] as const) {
 			const got = t.since(before, seat)
-			expect(got).toHaveLength(1)
-			expect(got.every(ServerMsg.guards["room:ended"])).toBe(true)
+			expect(got.map((m) => m._tag)).toEqual(["room:ended", "room:rematch_state"])
 			expect(got[0]).toMatchObject({
 				seq: 2,
 				summary: { result: { kind: "draw", reason: "agreed" } },

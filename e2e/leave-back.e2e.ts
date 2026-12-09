@@ -146,13 +146,10 @@ test("Back after a rematch moved the room does not reopen either room", async ({
 	const signedIn = await Promise.all([signIn(browser, "alice"), signIn(browser, "budi")])
 	const { players, state } = await startMatch(signedIn)
 	const [first, second] = players
-	// A match with a move in it, so the Room offers a rematch.
 	await playTurn(players, state)
 	const oldUrl = first.page.url()
 	await resign(first)
 	for (const { page } of players) {
-		// The Room sends the rematch window with a snapshot, which a reload fetches. Without it the button stays off.
-		await page.reload()
 		await page.getByRole("button", { name: "Rematch" }).click()
 	}
 	for (const { page } of players) {

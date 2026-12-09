@@ -408,8 +408,8 @@ const flushOutbox = Effect.fn("room.flushOutbox")(
 
 /**
  * Ends the match in one storage transaction, which drops the start, turn, afk and reconnect deadlines and saves the summary
- * with the outbox and rematch deadlines, then sets the alarm, tells both seats with `room:ended`, and tries the D1
- * write at once.
+ * with the outbox and rematch deadlines, then sets the alarm, tells both seats with `room:ended` and then
+ * `room:rematch_state` (no seat ready, the deadline), and tries the D1 write at once.
  */
 const endMatch = Effect.fn("room.endMatch")(function* (result: MatchSummary["result"]) {
 	const storage = yield* RoomStorage
@@ -428,12 +428,14 @@ const endMatch = Effect.fn("room.endMatch")(function* (result: MatchSummary["res
 		endedAt,
 	}
 	// The outbox deadline is one backoff step ahead, so the alarm only writes when the inline try below failed or died.
-	yield* storage.endMatch(seq, summary, {
-		rematchAt: endedAt + REMATCH_SECONDS * 1000,
-		outboxAt: endedAt + outboxBackoff(0),
-	})
+	const rematchAt = endedAt + REMATCH_SECONDS * 1000
+	yield* storage.endMatch(seq, summary, { rematchAt, outboxAt: endedAt + outboxBackoff(0) })
 	yield* rearm()
 	yield* broadcast(ServerMsg.cases["room:ended"].make({ seq, summary }))
+	// After `room:ended`, with the same `seq`, so a client on the result screen learns the deadline without a reconnect.
+	yield* broadcast(
+		ServerMsg.cases["room:rematch_state"].make({ seq, ready: [], deadline: rematchAt }),
+	)
 	yield* flushOutbox()
 })
 

@@ -77,13 +77,11 @@ describe("the new room's id", () => {
 describe("room:rematch", () => {
 	test("the first press tells both seats who is ready and when the window closes, and starts nothing", async () => {
 		const { h, room, a, b, endedAt } = await ended()
-		const [seq] = states(a)
-			.map((s) => s.seq)
-			.concat(0)
-		expect(seq).toBe(0)
 		await room.send(a, press)
 		for (const socket of [a, b]) {
+			// The match end sent the window with nobody ready, then the press says who is.
 			expect(states(socket)).toMatchObject([
+				{ ready: [], deadline: endedAt + REMATCH_SECONDS * SECOND },
 				{ ready: ["A"], deadline: endedAt + REMATCH_SECONDS * SECOND },
 			])
 		}
@@ -128,7 +126,7 @@ describe("room:rematch", () => {
 		for (let i = 0; i < 3; i++) {
 			await room.send(a, press)
 		}
-		expect(states(b).map((s) => s.ready)).toEqual([["A"], ["A"], ["A"]])
+		expect(states(b).map((s) => s.ready)).toEqual([[], ["A"], ["A"], ["A"]])
 		expect(h.rooms.inits).toEqual([])
 		expect(h.users.calls).toEqual([])
 		expect(status(h)).toBe("ended")

@@ -823,6 +823,8 @@ sequenceDiagram
   R->>R: status ended, save summary to the outbox
   R-->>A: room:ended
   R-->>B: room:ended
+  R-->>A: room:rematch_state(ready empty, deadline)
+  R-->>B: room:rematch_state(ready empty, deadline)
   R->>D: write the summary
   A->>R: room:rematch
   B->>R: room:rematch
@@ -839,6 +841,7 @@ Failure handling:
   -> in one storage transaction                 R: RoomStorage   E: StorageFailed -> die
     -> status ended, seq + 1, no turn deadline or draw offer, summary, outbox row, rematch deadline = now + 15 s
   -> send room:ended to both seats
+  -> send room:rematch_state to both seats, with the same seq, ready empty and deadline = the rematch deadline
   -> write the summary to D1                    R: History       E: D1Failed -> escape, the outbox retries from the alarm
 
 -> room:rematch                                 (Room)
@@ -856,7 +859,7 @@ Failure handling:
   -> set the cleanup deadline to now + 3 days
 ```
 
-`room:rematch_state` carries `ready`, the seats that pressed Rematch, and `deadline`, when the window closes. It does not move `seq`, because the ready seats are not match state and no game action follows the end: the message carries the `seq` the match ended with, so a client that missed `room:ended` finds the gap, and a message with an older `seq` is ignored. The snapshot has no rematch state, so a socket that gets a snapshot of an `ended` room is sent a `room:rematch_state` right after it. The same message ends the window early: a Back to lobby (or the rematch deadline) closes the room and sends it to both seats with `deadline` set to now, and a client reads a deadline that is not in the future as "the window is over" and turns Rematch off. No close code and no new message are needed. A seat that is not connected misses these messages and learns the room is `closed` from its snapshot.
+`room:rematch_state` carries `ready`, the seats that pressed Rematch, and `deadline`, when the window closes. It does not move `seq`, because the ready seats are not match state and no game action follows the end: the message carries the `seq` the match ended with, so a client that missed `room:ended` finds the gap, and a message with an older `seq` is ignored. `endMatch` sends it right after `room:ended`, with `ready` empty and the rematch deadline, so a player on the result screen has Rematch on at once and needs no reconnect to learn the deadline; the order matters, because a message with a `seq` ahead of the client's makes it resync. The snapshot has no rematch state, so a socket that gets a snapshot of an `ended` room is sent a `room:rematch_state` right after it. The same message ends the window early: a Back to lobby (or the rematch deadline) closes the room and sends it to both seats with `deadline` set to now, and a client reads a deadline that is not in the future as "the window is over" and turns Rematch off. No close code and no new message are needed. A seat that is not connected misses these messages and learns the room is `closed` from its snapshot.
 
 The new room's id is not drawn: it is the first 16 bytes of SHA-256 of `rematch:` and the old id, in the same base32 as any room id. Every run of the move (the second press, the alarm, a run that stopped half way) therefore names the same room, `Room.init` of it does nothing the second time, and the Room keeps no extra state for it. Both seats ready is the saved mark that the move is under way: the alarm's rematch case runs the move again instead of closing the room. A new room that cannot be set up after the retries closes this one and releases both users. A `User.moveRoom` that fails leaves the room `ended`, moves the rematch deadline 10 s on, and `room:moved` waits until both users have moved, so a user is never left `in_match` in a room that has closed. Only the run that closes the room sends `room:moved`. A `room:leave` once both seats are ready does nothing, because the other player has moved or is moving, so the result screen turns Back to lobby off while the move is starting. Closing the room empties `rematch_ready` and sends `room:rematch_state` with `ready` empty and `deadline` now, so a new room that failed to start never reads as "both ready". That makes "closed, with both seats in `rematch_ready`" mean "closed by a move" (a close that is not a move cannot leave both there): a socket that opens in such a room gets `room:moved` with the id `rematchRoomId` gives, right after its snapshot, so a player whose socket dropped as `room:moved` went out still follows the match. A player who is not connected when the move finishes is in the new room already, and its start deadline ends the match as aborted after 30 s if they never come.
 

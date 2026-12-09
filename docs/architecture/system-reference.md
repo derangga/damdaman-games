@@ -274,23 +274,23 @@ The player who opens an invite link calls this route after signing in. The Worke
 
 ### Server to client
 
-| Socket | Message              | Fields                                                                              |
-| ------ | -------------------- | ----------------------------------------------------------------------------------- |
-| Lobby  | `lobby:status`       | `status`, `invitesIn`, `inviteOut: InviteOut \| null`                               |
-| Lobby  | `match:found`        | `roomId`, `opponent: PlayerCard`                                                    |
-| Lobby  | `invite:received`    | `inviteId`, `from: PlayerCard`, `setup`, `expiresAt`                                |
-| Lobby  | `invite:closed`      | `inviteId`, `reason`                                                                |
-| Lobby  | `error`              | `tag`, `message`                                                                    |
-| Room   | `room:snapshot`      | `view: MatchView`                                                                   |
-| Room   | `game:turn_played`   | `seq`, `seat`, `path`, `captured`, `promoted`, `pendingDam`, `turnDeadline`, `bank` |
-| Room   | `game:dam_claimed`   | `seq`, `seat`, `points`                                                             |
-| Room   | `game:draw_offered`  | `seq`, `by`                                                                         |
-| Room   | `game:presence`      | `seq` (bumped), `seat`, `connected`, `reconnectDeadline` (null when back)           |
-| Room   | `game:afk`           | `seq` (bumped), `seat`, `deadline` (null once answered)                             |
-| Room   | `room:ended`         | `seq`, `summary: MatchSummary`                                                      |
-| Room   | `room:rematch_state` | `seq` (not bumped), `ready: Seat[]`, `deadline`                                     |
-| Room   | `room:moved`         | `newRoomId`                                                                         |
-| Room   | `game:rejected`      | `seq`, `error`: `IllegalTurn`, `IllegalDam`, `StaleSeq` or `NotPlaying`             |
+| Socket | Message              | Fields                                                                                                             |
+| ------ | -------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Lobby  | `lobby:status`       | `status`, `invitesIn`, `inviteOut: InviteOut \| null`                                                              |
+| Lobby  | `match:found`        | `roomId`, `opponent: PlayerCard`                                                                                   |
+| Lobby  | `invite:received`    | `inviteId`, `from: PlayerCard`, `setup`, `expiresAt`                                                               |
+| Lobby  | `invite:closed`      | `inviteId`, `reason`                                                                                               |
+| Lobby  | `error`              | `tag`, `message`                                                                                                   |
+| Room   | `room:snapshot`      | `view: MatchView`                                                                                                  |
+| Room   | `game:turn_played`   | `seq`, `seat`, `path`, `captured`, `promoted`, `pendingDam`, `turnDeadline`, `bank`                                |
+| Room   | `game:dam_claimed`   | `seq`, `seat`, `points`                                                                                            |
+| Room   | `game:draw_offered`  | `seq`, `by`                                                                                                        |
+| Room   | `game:presence`      | `seq` (bumped), `seat`, `connected`, `reconnectDeadline` (null when back)                                          |
+| Room   | `game:afk`           | `seq` (bumped), `seat`, `deadline` (null once answered)                                                            |
+| Room   | `room:ended`         | `seq`, `summary: MatchSummary`                                                                                     |
+| Room   | `room:rematch_state` | `seq` (not bumped), `ready: Seat[]`, `deadline`. A match end sends it right after `room:ended`, with `ready` empty |
+| Room   | `room:moved`         | `newRoomId`                                                                                                        |
+| Room   | `game:rejected`      | `seq`, `error`: `IllegalTurn`, `IllegalDam`, `StaleSeq` or `NotPlaying`                                            |
 
 ### Socket close codes
 
@@ -494,7 +494,7 @@ A turn by the seat that did not offer a draw drops the offer, as the Room does. 
 
 ### Result screen
 
-An online match that has ended shows `app/Result.tsx` in place of the board, on the same `/match?room=` route and the same socket, so the rematch buttons can talk to the Room. There is no `/result` route: a bare `/result` has no room, so it goes where any unknown path goes: the landing screen, which sends a signed-in player on to the lobby. The screen shows the headline (a crowned stone with sparks when the player won, still under reduced motion), stones captured, kings made and DAM calls for each player, and the setup, the move count and the match length. The Room counts kings and DAM calls in `tallies` and sends them as `MatchView.stats`, and the client's fold adds one for each `game:turn_played` with `promoted` and each `game:dam_claimed`. The length is `serverNow - startedAt`. A finished match sets `serverNow` to the Room's `endedAt` (`room:ended`), so a client that was there at the end shows the real length. When the engine ended the match, the fold emits that as an `updated` view after the last `played`. A client that connects after the end reads `serverNow` as its connection time, up to the 15 s rematch window late. `startedAt` is the room's creation, up to 30 s before the match starts, like `summary.startedAt`. The rematch zone follows `rematchStatus` (`match/rematch.ts`): `open` with a 15 s ring counted down from the Room's `deadline` on this client's clock, `waiting` after this player pressed, `starting` once both did, `closed` when the deadline passes, the Room says so, or the room is `closed`, and `pending` until the Room has said anything. Rematch is on only in `open` with a live socket. Back to lobby sends `room:leave` and goes to the lobby. `room:moved` replaces the URL with the new room and opens its socket in the same screen. The local game keeps its banner and its own Play again.
+An online match that has ended shows `app/Result.tsx` in place of the board, on the same `/match?room=` route and the same socket, so the rematch buttons can talk to the Room. There is no `/result` route: a bare `/result` has no room, so it goes where any unknown path goes: the landing screen, which sends a signed-in player on to the lobby. The screen shows the headline (a crowned stone with sparks when the player won, still under reduced motion), stones captured, kings made and DAM calls for each player, and the setup, the move count and the match length. The Room counts kings and DAM calls in `tallies` and sends them as `MatchView.stats`, and the client's fold adds one for each `game:turn_played` with `promoted` and each `game:dam_claimed`. The length is `serverNow - startedAt`. A finished match sets `serverNow` to the Room's `endedAt` (`room:ended`), so a client that was there at the end shows the real length. When the engine ended the match, the fold emits that as an `updated` view after the last `played`. A client that connects after the end reads `serverNow` as its connection time, up to the 15 s rematch window late. `startedAt` is the room's creation, up to 30 s before the match starts, like `summary.startedAt`. The rematch zone follows `rematchStatus` (`match/rematch.ts`): `open` with a 15 s ring counted down from the Room's `deadline` on this client's clock, `waiting` after this player pressed, `starting` once both did, `closed` when the deadline passes, the Room says so, or the room is `closed`, and `pending` until the Room has said anything, which it does right after `room:ended`. Rematch is on only in `open` with a live socket. Back to lobby sends `room:leave` and goes to the lobby. `room:moved` replaces the URL with the new room and opens its socket in the same screen. The local game keeps its banner and its own Play again.
 
 ### Rules page
 
