@@ -12,7 +12,7 @@ export const relationIn = (
 	if (list === null) {
 		return fallback
 	}
-	const has = (cards: Api.FriendsList["friends"]) => cards.some((card) => card.userId === userId)
+	const has = (cards: ReadonlyArray<Api.FriendCard>) => cards.some((card) => card.userId === userId)
 	if (has(list.friends)) {
 		return "friends"
 	}

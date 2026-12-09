@@ -4,6 +4,7 @@ import { useNavigate } from "../app/router"
 import { useLobby } from "../lobby/store"
 import { acceptRequest, deleteRequest, fetchFriends, removeFriend, sendRequest } from "./api"
 import type { WriteResult } from "./api"
+import { startPoll } from "./presence"
 
 /** What a write that did not work tells the player. `gone` and `already` need nothing: the fetch after the write shows how things stand. */
 export type FriendsProblem = "limit" | "rate_limited" | "failed"
@@ -15,7 +16,8 @@ const problemOf = (result: WriteResult): FriendsProblem | null =>
  * The player's friends and requests. The lists load on mount and again when the lobby socket says they changed
  * (`friendsVersion`), so the screen follows the other side without a reload. A write fetches the lists once it is
  * done: the Worker only tells the other player. `list` is null until the first answer, and stays on the last one
- * after a failed fetch.
+ * after a failed fetch. Presence is pulled: the lists load again every `POLL_MS` while the screen is on, and when the
+ * window gets focus. The Friends screen and the lobby panel never show together, so one poll runs at a time.
  */
 export const useFriends = () => {
 	const navigate = useNavigate()
@@ -52,6 +54,8 @@ export const useFriends = () => {
 		load()
 		return dropAnswers
 	}, [load, dropAnswers, state.friendsVersion])
+
+	useEffect(() => startPoll(load), [load])
 
 	/** Runs a write for `userId`: its buttons are disabled meanwhile, the lists are fetched after it, and a refusal shows. */
 	const act = useCallback(

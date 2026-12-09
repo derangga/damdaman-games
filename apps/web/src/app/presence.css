@@ -1,0 +1,34 @@
+/* A friend's presence: a dot and its label. The dot is never the only cue. */
+.presence {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	font-size: var(--text-sm);
+	color: var(--color-text-muted);
+}
+.presence-dot {
+	flex: none;
+	box-sizing: border-box;
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+	border: 2px solid var(--color-line);
+	background: transparent;
+	/* The row does not move when presence changes, so only the dot eases between states. */
+	transition:
+		background-color var(--dur-ui) ease,
+		border-color var(--dur-ui) ease;
+}
+.presence-online {
+	border-color: var(--color-sun);
+	background: var(--color-sun);
+}
+.presence-in_match {
+	border-color: var(--color-paper);
+	background: var(--color-paper);
+}
+@media (prefers-reduced-motion: reduce) {
+	.presence-dot {
+		transition: none;
+	}
+}

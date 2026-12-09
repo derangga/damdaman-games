@@ -153,9 +153,21 @@ export type FriendCard = typeof FriendCard.Type
 export const SearchHit = Schema.Struct({ ...UserCard.fields, relation: Relation })
 export type SearchHit = typeof SearchHit.Type
 
-/** The caller's friends, the requests the caller got, and the requests the caller sent. Presence joins the friends in a later slice. */
+/** Whether a player has a lobby tab open, and whether it is in a match. */
+export const Presence = Schema.Literals(["online", "in_match", "offline"])
+export type Presence = typeof Presence.Type
+
+/** What the User object tells about itself. `invitable` is true only for an online player who is not busy (`idle` or `invited`). */
+export const PresenceInfo = Schema.Struct({ presence: Presence, invitable: Schema.Boolean })
+export type PresenceInfo = typeof PresenceInfo.Type
+
+/** A friend with presence. Only the friends carry it, not the requests. */
+export const FriendWithPresence = Schema.Struct({ ...FriendCard.fields, ...PresenceInfo.fields })
+export type FriendWithPresence = typeof FriendWithPresence.Type
+
+/** The caller's friends (with presence), the requests the caller got, and the requests the caller sent. */
 export const FriendsList = Schema.Struct({
-	friends: Schema.Array(FriendCard),
+	friends: Schema.Array(FriendWithPresence),
 	incoming: Schema.Array(FriendCard),
 	outgoing: Schema.Array(FriendCard),
 })

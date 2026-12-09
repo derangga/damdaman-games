@@ -66,6 +66,7 @@ const app = (steps: { check?: Step; close?: Step } = {}) => {
 		openInvite: () => never,
 		checkClosable: (userId) => call("checkClosable", steps.check, userId),
 		friendsChanged: () => never,
+		presence: () => never,
 		closeAccount: (userId) => call("closeAccount", steps.close, userId),
 	})
 	const routes = layerRoutes({

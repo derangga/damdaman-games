@@ -125,6 +125,7 @@ export const inviteWorld = () => {
 			),
 		checkClosable: () => never,
 		friendsChanged: () => never,
+		presence: () => never,
 		closeAccount: () => never,
 	})
 

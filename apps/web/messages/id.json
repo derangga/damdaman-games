@@ -495,5 +495,12 @@
 	"friends_remove_keep": "Tetap berteman",
 	"friends_remove_confirm": "Hapus",
 	"friends_removing": "Menghapus",
-	"friends_remove_failed": "Kami tidak bisa menghapus teman ini. Periksa koneksi kamu, lalu coba lagi."
+	"friends_remove_failed": "Kami tidak bisa menghapus teman ini. Periksa koneksi kamu, lalu coba lagi.",
+	"friends_presence_online": "Sedang online",
+	"friends_presence_in_match": "Sedang bertanding",
+	"friends_presence_offline": "Tidak online",
+	"friends_busy": "Sibuk",
+	"friends_online_title": "Teman yang online",
+	"friends_online_empty": "Belum ada teman yang online.",
+	"friends_online_link": "Lihat semua teman"
 }

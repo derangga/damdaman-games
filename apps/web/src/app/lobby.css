@@ -440,6 +440,46 @@
 	font-variant-numeric: tabular-nums;
 }
 
+/* Friends online: a plain heading on a phone, a card in the side column from 900px up. */
+.lobby-friends h2 {
+	margin: 0;
+	font-size: var(--text-md);
+	font-weight: 600;
+	color: var(--color-text-muted);
+	letter-spacing: 0.02em;
+}
+.lobby-friends ul {
+	margin: var(--space-2) 0 0;
+	padding: 0;
+	list-style: none;
+}
+.lobby-friends-row {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	padding: var(--space-2) var(--space-1);
+}
+.lobby-friends-text {
+	flex: 1;
+	min-width: 0;
+}
+.lobby-friends-name {
+	font-size: var(--text-md);
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+.lobby-friends-empty {
+	margin: var(--space-2) 0 0;
+	color: var(--color-text-muted);
+}
+.lobby-friends-link {
+	display: inline-block;
+	margin-top: var(--space-2);
+	padding-block: var(--space-2);
+	color: inherit;
+	font-weight: 600;
+}
+
 @media (min-width: 900px) {
 	.setup {
 		padding-top: var(--space-6);
@@ -505,6 +545,14 @@
 	}
 	.lobby-learn-offer .lobby-learn-actions {
 		margin-top: var(--space-5);
+	}
+	.lobby-friends {
+		padding: 20px;
+		border-radius: var(--radius-xl);
+		background: var(--color-sky-card);
+	}
+	.lobby-friends h2 {
+		font-size: var(--text-lg);
 	}
 	.lobby-recent {
 		display: block;

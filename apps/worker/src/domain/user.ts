@@ -48,7 +48,7 @@ import {
 	rearm,
 } from "./user-lobby.ts"
 import type { UserMemory } from "./user-lobby.ts"
-import { InMatch, StatusConflict, transition } from "./user-status.ts"
+import { InMatch, presenceOf, StatusConflict, transition } from "./user-status.ts"
 
 /**
  * The lobby socket's upgrade, forwarded by the Worker. Any number of tabs can connect. Each one is told the status
@@ -117,6 +117,18 @@ const setProfile = Effect.fn("user.setProfile")(
 const friendsChanged = Effect.fn("user.friendsChanged")(function* () {
 	yield* broadcast(ServerMsg.cases["friends:changed"].make({}))
 })
+
+/**
+ * `presence()`: "Friends and presence". Reads the stored status and the open sockets, and writes nothing: a stale claim
+ * that has not expired yet still shows as `in_match`, and the alarm clears it.
+ */
+const presence = Effect.fn("user.presence")(
+	function* () {
+		const { status } = yield* (yield* UserStorage).status
+		return presenceOf(status, (yield* (yield* Sockets).all).length > 0)
+	},
+	(effect) => effect.pipe(Effect.catchTag("StorageFailed", Effect.die)),
+)
 
 /**
  * `claim(roomId)`: `queued` to `in_match`, and every tab gets `lobby:status`. The answer is the user's own card, which
@@ -513,6 +525,7 @@ const make = Effect.fn("user.make")(function* (options: { readonly userId: UserI
 		closeInvite: (inviteId: InviteId, reason: InviteClosedReason) =>
 			closeInvite(inviteId, reason).pipe(Effect.provideContext(services)),
 		friendsChanged: () => friendsChanged().pipe(Effect.provideContext(services)),
+		presence: () => presence().pipe(Effect.provideContext(services)),
 		checkClosable: () => checkClosable().pipe(Effect.provideContext(services)),
 		closeAccount: () => closeAccount(memory).pipe(Effect.provideContext(services)),
 		/** The Durable Object's alarm: the invite deadlines and the stale claim. */

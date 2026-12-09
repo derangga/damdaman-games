@@ -59,12 +59,48 @@ const write = <E, R>(
 		}
 	})
 
+/** How many friends' User objects are asked for their presence at once. */
+const PRESENCE_CONCURRENCY = 10
+
+/** How long one friend's `presence()` may take. A call that hangs must not hold up the whole list. */
+const PRESENCE_TIMEOUT = "2 seconds"
+
 /**
- * GET /api/friends: "List friends". The friends and both kinds of request, as cards. A D1 failure retries once.
+ * "Friends and presence": one try, no retry, to keep the list fast. A friend whose object fails, dies or takes longer
+ * than `PRESENCE_TIMEOUT` shows as offline and not invitable, and the list still succeeds.
+ */
+const presenceOfFriend = Effect.fn("http.friendPresence")(
+	function* (friend: Api.FriendCard) {
+		const info = yield* UserNs.use((users) => users.presence(friend.userId)).pipe(
+			Effect.timeout(PRESENCE_TIMEOUT),
+		)
+		return { ...friend, ...info }
+	},
+	(effect, friend) =>
+		effect.pipe(
+			Effect.catchCause((cause) =>
+				Effect.logWarning("presence failed", { userId: friend.userId, cause }).pipe(
+					Effect.as({
+						...friend,
+						presence: "offline",
+						invitable: false,
+					} satisfies Api.FriendWithPresence),
+				),
+			),
+		),
+)
+
+/**
+ * GET /api/friends: "List friends". The friends (with presence, asked in parallel) and both kinds of request, as
+ * cards. A D1 failure retries once.
  */
 const list = Effect.fn("http.listFriends")(
 	function* () {
-		return yield* listFriends((yield* Api.CurrentSession).userId)
+		const lists = yield* listFriends((yield* Api.CurrentSession).userId)
+		const friends = yield* Effect.forEach(lists.friends, presenceOfFriend, {
+			concurrency: PRESENCE_CONCURRENCY,
+		})
+		return { ...lists, friends }
 	},
 	(effect) =>
 		effect.pipe(Effect.retry({ times: 1, while: onlyD1 }), Effect.catchTag("D1Failed", d1Failed)),

@@ -499,5 +499,12 @@
 	"friends_remove_keep": "Keep friend",
 	"friends_remove_confirm": "Remove",
 	"friends_removing": "Removing",
-	"friends_remove_failed": "We could not remove this friend. Check your connection, then try again."
+	"friends_remove_failed": "We could not remove this friend. Check your connection, then try again.",
+	"friends_presence_online": "Online",
+	"friends_presence_in_match": "In a match",
+	"friends_presence_offline": "Offline",
+	"friends_busy": "Busy",
+	"friends_online_title": "Friends online",
+	"friends_online_empty": "No friends are online right now.",
+	"friends_online_link": "See all friends"
 }

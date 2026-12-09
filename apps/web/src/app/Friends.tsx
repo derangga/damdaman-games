@@ -1,10 +1,11 @@
 import { Username } from "@damdaman/protocol"
 import type { Api, UserId } from "@damdaman/protocol"
 import { Schema } from "effect"
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import type { FormEvent, ReactNode } from "react"
 import { searchUser } from "../auth/api"
 import type { WriteResult } from "../friends/api"
+import { sortByPresence } from "../friends/presence"
 import { relationIn } from "../friends/relation"
 import { useFriends } from "../friends/use-friends"
 import type { FriendsProblem } from "../friends/use-friends"
@@ -12,6 +13,7 @@ import { m } from "../paraglide/messages.js"
 import { Button } from "../ui/Button"
 import { Avatar } from "./Avatar"
 import { FriendSheet } from "./FriendSheet"
+import { PresenceLabel } from "./Presence"
 import "./friends.css"
 
 const isUsername = Schema.is(Username)
@@ -23,12 +25,22 @@ const PROBLEMS: Record<FriendsProblem, () => string> = {
 }
 
 /** A player in a list: the avatar, the name and the username, then whatever the row does. */
-const Person = ({ card, children }: { card: Api.UserCard; children?: ReactNode }) => (
+const Person = ({
+	card,
+	presence,
+	children,
+}: {
+	card: Api.UserCard
+	/** A friend's presence, as a third line. Requests and search hits have none. */
+	presence?: ReactNode
+	children?: ReactNode
+}) => (
 	<>
 		<Avatar name={card.name} />
 		<span className="friends-who">
 			<span className="friends-name">{card.name}</span>
 			<span className="friends-username">@{card.username}</span>
+			{presence}
 		</span>
 		{children}
 	</>
@@ -261,8 +273,8 @@ const FriendList = ({
 	friends,
 	onOpen,
 }: {
-	friends: ReadonlyArray<Api.FriendCard>
-	onOpen: (card: Api.FriendCard) => void
+	friends: ReadonlyArray<Api.FriendWithPresence>
+	onOpen: (card: Api.FriendWithPresence) => void
 }) => (
 	<section className="friends-block" aria-labelledby="friends-list-heading">
 		<h2 id="friends-list-heading" className="friends-heading" tabIndex={-1}>
@@ -272,15 +284,22 @@ const FriendList = ({
 			<p className="friends-empty">{m.friends_empty()}</p>
 		) : (
 			<ul className="friends-list">
-				{friends.map((card) => (
+				{/* Online first. A friend who changes presence moves with no animation, so nothing shifts under a finger. */}
+				{sortByPresence(friends).map((card) => (
 					<li key={card.userId}>
 						<button
 							type="button"
 							className="friends-row friends-open"
 							aria-label={m.friends_open({ name: card.name })}
+							aria-describedby={`friends-presence-${card.userId}`}
 							onClick={() => onOpen(card)}
 						>
-							<Person card={card}>
+							<Person
+								card={card}
+								presence={
+									<PresenceLabel presence={card.presence} id={`friends-presence-${card.userId}`} />
+								}
+							>
 								<Chevron />
 							</Person>
 						</button>
@@ -296,11 +315,16 @@ export const Friends = () => {
 	const friends = useFriends()
 	const { list, failed, pending, problem } = friends
 	// `opens` counts the openings, so the sheet starts over each time, even for the same friend.
-	const [selected, setSelected] = useState<{ friend: Api.FriendCard; opens: number } | null>(null)
-	// The friend removed you from their side: the sheet has nothing left to show.
-	const open = list?.friends.some((card) => card.userId === selected?.friend.userId)
-		? selected
-		: null
+	const [selected, setSelected] = useState<{
+		friend: Api.FriendWithPresence
+		opens: number
+	} | null>(null)
+	// The sheet shows the friend as the latest list has them, so presence follows the poll. A friend who removed you
+	// from their side is gone from the list: the sheet has nothing left to show.
+	const open = useMemo(() => {
+		const fresh = list?.friends.find((card) => card.userId === selected?.friend.userId)
+		return selected && fresh ? { friend: fresh, opens: selected.opens } : null
+	}, [list, selected])
 	// After Remove the sheet closes on a row that is about to go. Focus goes to the list heading once the lists show it gone.
 	const focusAfterRemove = useRef(false)
 	useEffect(() => {

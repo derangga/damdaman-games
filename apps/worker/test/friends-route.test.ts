@@ -28,7 +28,9 @@ const defaultHeaders = (method: string): Record<string, string> =>
 const setup = (options: { allow?: number; notifyFails?: number } = {}) => {
 	const db = memoryDb()
 	const limiter = fakeSearchLimiter({ allow: options.allow })
-	const users = fakeUserNs({ failFirst: options.notifyFails })
+	/** What `presence` answers for each user, set by a test after the sign-ins. */
+	const presence: Record<string, Api.PresenceInfo | "fail" | "die" | "hang"> = {}
+	const users = fakeUserNs({ failFirst: options.notifyFails, presence })
 	const routes = layerRoutes({
 		devAuth: true,
 		localDev: true,
@@ -92,9 +94,10 @@ const setup = (options: { allow?: number; notifyFails?: number } = {}) => {
 	const stats = (who: Player | null, other: UserId) =>
 		call(who, "GET", `/api/friends/${other}/stats`)
 	type Card = { userId: string; name: string; username: string; avatarUrl: string | null }
+	type Friend = Card & { presence: string; invitable: boolean }
 	const list = async (who: Player) =>
 		(await (await call(who, "GET", "/api/friends")).json()) as {
-			friends: Array<Card>
+			friends: Array<Friend>
 			incoming: Array<Card>
 			outgoing: Array<Card>
 		}
@@ -155,6 +158,7 @@ const setup = (options: { allow?: number; notifyFails?: number } = {}) => {
 		db,
 		limiter,
 		users,
+		presence,
 		signIn,
 		call,
 		send,
@@ -467,6 +471,79 @@ describe("GET /api/friends", () => {
 		expect(app.ids(lists.friends)).toEqual([amy.userId, zed.userId])
 		expect(app.ids(lists.incoming)).toEqual([incoming.userId])
 		expect(app.ids(lists.outgoing)).toEqual([outgoing.userId])
+	})
+
+	test("each friend carries the presence their User object answers, and the requests carry none", async () => {
+		const app = setup()
+		const me = await app.signIn("me")
+		const amy = await app.signIn("amy")
+		const zed = await app.signIn("zed")
+		const incoming = await app.signIn("inc")
+		await app.befriend(me, amy)
+		await app.befriend(me, zed)
+		await app.send(incoming, me.userId)
+		app.presence[amy.userId] = { presence: "online", invitable: true }
+		app.presence[zed.userId] = { presence: "in_match", invitable: false }
+		const lists = await app.list(me)
+		expect(lists.friends).toMatchObject([
+			{ userId: amy.userId, presence: "online", invitable: true },
+			{ userId: zed.userId, presence: "in_match", invitable: false },
+		])
+		expect(lists.incoming[0]).not.toHaveProperty("presence")
+		const asked = app.users.calls.filter((one) => one.method === "presence")
+		expect(asked.map((one) => one.userId).sort()).toEqual([amy.userId, zed.userId].sort())
+	})
+
+	test("a failing presence call shows that friend offline, and the others keep theirs", async () => {
+		const app = setup()
+		const me = await app.signIn("me")
+		const amy = await app.signIn("amy")
+		const bo = await app.signIn("bo")
+		const zed = await app.signIn("zed")
+		for (const friend of [amy, bo, zed]) {
+			await app.befriend(me, friend)
+		}
+		app.presence[amy.userId] = { presence: "online", invitable: true }
+		app.presence[bo.userId] = "fail"
+		app.presence[zed.userId] = { presence: "in_match", invitable: false }
+		const response = await app.call(me, "GET", "/api/friends")
+		expect(response.status).toBe(200)
+		expect(((await response.json()) as Awaited<ReturnType<typeof app.list>>).friends).toMatchObject(
+			[
+				{ userId: amy.userId, presence: "online", invitable: true },
+				{ userId: bo.userId, presence: "offline", invitable: false },
+				{ userId: zed.userId, presence: "in_match", invitable: false },
+			],
+		)
+	})
+
+	test("a presence call that dies, or hangs past the timeout, shows that friend offline and the list still answers", async () => {
+		const app = setup()
+		const me = await app.signIn("me")
+		const amy = await app.signIn("amy")
+		const bo = await app.signIn("bo")
+		const cy = await app.signIn("cy")
+		const zed = await app.signIn("zed")
+		for (const friend of [amy, bo, cy, zed]) {
+			await app.befriend(me, friend)
+		}
+		app.presence[amy.userId] = { presence: "online", invitable: true }
+		app.presence[bo.userId] = "die"
+		app.presence[cy.userId] = "hang"
+		app.presence[zed.userId] = { presence: "in_match", invitable: false }
+		const started = Date.now()
+		const response = await app.call(me, "GET", "/api/friends")
+		expect(response.status).toBe(200)
+		// The hung call waits for the 2 s timeout, and the others do not wait for it.
+		expect(Date.now() - started).toBeLessThan(4000)
+		expect(((await response.json()) as Awaited<ReturnType<typeof app.list>>).friends).toMatchObject(
+			[
+				{ userId: amy.userId, presence: "online", invitable: true },
+				{ userId: bo.userId, presence: "offline", invitable: false },
+				{ userId: cy.userId, presence: "offline", invitable: false },
+				{ userId: zed.userId, presence: "in_match", invitable: false },
+			],
+		)
 	})
 
 	test("leaves out a user who has no username", async () => {

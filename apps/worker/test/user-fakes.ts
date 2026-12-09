@@ -1,5 +1,6 @@
 import { ClientMsg } from "@damdaman/protocol"
 import type {
+	Api,
 	InviteClosedReason,
 	InviteId,
 	InviteIn,
@@ -124,6 +125,7 @@ export const userHarness = (
 			closeInvite: (inviteId: InviteId, reason: InviteClosedReason) =>
 				run(user.closeInvite(inviteId, reason)),
 			friendsChanged: () => run(user.friendsChanged()),
+			presence: () => run(user.presence()),
 			checkClosableExit: () => runExit(user.checkClosable()),
 			closeAccountExit: () => runExit(user.closeAccount()),
 			/** The Durable Object's alarm, fired by hand. */
@@ -185,7 +187,14 @@ export const fakeMatchmakerNs = (options: { failFirst?: number } = {}) => {
  * `RpcFailed`, and then the first `dieFirst` calls die with a defect. A failed call is recorded too, like a request
  * that reached the object and lost the answer.
  */
-export const fakeUserNs = (options: { failFirst?: number; dieFirst?: number } = {}) => {
+export const fakeUserNs = (
+	options: {
+		failFirst?: number
+		dieFirst?: number
+		/** What `presence` answers for a user: `"fail"` is an `RpcFailed`, `"die"` a defect, `"hang"` never answers. Other users are offline. */
+		presence?: Readonly<Record<string, Api.PresenceInfo | "fail" | "die" | "hang">>
+	} = {},
+) => {
 	let failures = options.failFirst ?? 0
 	let defects = options.dieFirst ?? 0
 	const calls: Array<{ method: string; userId: string; args: ReadonlyArray<unknown> }> = []
@@ -223,6 +232,18 @@ export const fakeUserNs = (options: { failFirst?: number; dieFirst?: number } = 
 		closeInvite: (userId, inviteId, reason) => attempt("closeInvite", userId, [inviteId, reason]),
 		checkClosable: (userId) => attempt("checkClosable", userId),
 		friendsChanged: (userId) => attempt("friendsChanged", userId),
+		presence: (userId) =>
+			Effect.suspend(() => {
+				calls.push({ method: "presence", userId, args: [] })
+				const answer = options.presence?.[userId] ?? { presence: "offline", invitable: false }
+				if (answer === "fail") {
+					return Effect.fail(new RpcFailed({ target: userId, message: "the User did not answer" }))
+				}
+				if (answer === "die") {
+					return Effect.die("the User threw")
+				}
+				return answer === "hang" ? Effect.never : Effect.succeed(answer)
+			}),
 		closeAccount: (userId) => attempt("closeAccount", userId),
 	})
 	return { calls, headers, layer }

@@ -1,6 +1,12 @@
 import { describe, expect, test } from "bun:test"
 import { Result } from "effect"
-import { ARROWS, clientStatus, StatusConflict, transition } from "../src/domain/user-status.ts"
+import {
+	ARROWS,
+	clientStatus,
+	presenceOf,
+	StatusConflict,
+	transition,
+} from "../src/domain/user-status.ts"
 import type { InternalStatus, StatusEvent } from "../src/domain/user-status.ts"
 
 const statuses: ReadonlyArray<InternalStatus> = [
@@ -68,4 +74,25 @@ describe("the status a client sees", () => {
 			expect(clientStatus(status)).toBe(status)
 		}
 	})
+})
+
+describe("presence", () => {
+	const online: ReadonlyArray<readonly [InternalStatus, "online" | "in_match", boolean]> = [
+		["idle", "online", true],
+		["queued", "online", false],
+		["invited", "online", true],
+		["inviting", "online", false],
+		["accepting", "online", false],
+		["in_match", "in_match", false],
+	]
+	for (const [status, presence, invitable] of online) {
+		test(`${status} with a socket is ${presence}, invitable ${invitable}`, () => {
+			expect(presenceOf(status, true)).toEqual({ presence, invitable })
+		})
+	}
+	for (const status of statuses) {
+		test(`${status} with no socket is offline and not invitable`, () => {
+			expect(presenceOf(status, false)).toEqual({ presence: "offline", invitable: false })
+		})
+	}
 })

@@ -39,6 +39,7 @@ const setup = (open: (opened: Opened, attempt: number) => OpenResult) => {
 		closeInvite: () => never,
 		checkClosable: () => never,
 		friendsChanged: () => never,
+		presence: () => never,
 		closeAccount: () => never,
 		openInvite: (userId, id, opener) =>
 			Effect.suspend(() => {

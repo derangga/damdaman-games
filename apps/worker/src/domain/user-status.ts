@@ -1,4 +1,5 @@
 import { UserStatus } from "@damdaman/protocol"
+import type { Api } from "@damdaman/protocol"
 import { Result, Schema } from "effect"
 
 /** The status the User object stores. `accepting` is internal: the client sees it as `invited`. */
@@ -58,3 +59,18 @@ export const transition = (
 /** What `lobby:status` shows. */
 export const clientStatus = (status: InternalStatus): UserStatus =>
 	status === "accepting" ? "invited" : status
+
+/**
+ * "Friends and presence": `offline` with no open socket, `in_match` for that status, `online` otherwise. Only an online
+ * `idle` or `invited` player can take an invite now: `queued`, `inviting` and `accepting` show as online but busy, and
+ * an `idle` player with no socket cannot answer.
+ */
+export const presenceOf = (status: InternalStatus, hasSockets: boolean): Api.PresenceInfo => {
+	if (!hasSockets) {
+		return { presence: "offline", invitable: false }
+	}
+	return {
+		presence: status === "in_match" ? "in_match" : "online",
+		invitable: status === "idle" || status === "invited",
+	}
+}

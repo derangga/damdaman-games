@@ -3,6 +3,8 @@ import { useAtom, useAtomValue } from "@effect/atom-react"
 import { useEffect, useState } from "react"
 import { fetchMe } from "../auth/api"
 import type { Me } from "../auth/api"
+import { onlineForPanel } from "../friends/presence"
+import { useFriends } from "../friends/use-friends"
 import { detailLabel, opponentLabel } from "../history/format"
 import { OutcomeChip } from "../history/OutcomeChip"
 import { recentOf } from "../history/recent"
@@ -22,6 +24,7 @@ import { Avatar } from "./Avatar"
 import { InviteCard, InviteLinkCard } from "./InviteCards"
 import { LevelButtons } from "./LevelButtons"
 import { Link } from "./Link"
+import { PresenceLabel } from "./Presence"
 import { can, connectionMessage, openMessage } from "./lobby-messages"
 import { lastRoomAtom, useOpenComputer, useOpenMatch } from "./room"
 import { useNavigate } from "./router"
@@ -248,6 +251,42 @@ const RecentMatches = () => {
 	)
 }
 
+/**
+ * "Friends online": up to `PANEL_LIMIT` friends who are online or in a match, online first, and a link to the Friends
+ * tab. It shows nothing until the first list arrives, so it never flashes empty. With nobody online it keeps the
+ * heading, says so, and keeps the link. The list is fetched again every 20 seconds while the lobby is on screen.
+ */
+const FriendsOnline = () => {
+	const { list } = useFriends()
+	if (list === null) {
+		return null
+	}
+	const online = onlineForPanel(list.friends)
+	return (
+		<section className="lobby-friends" aria-labelledby="lobby-friends-title">
+			<h2 id="lobby-friends-title">{m.friends_online_title()}</h2>
+			{online.length === 0 ? (
+				<p className="lobby-friends-empty">{m.friends_online_empty()}</p>
+			) : (
+				<ul>
+					{online.map((friend) => (
+						<li key={friend.userId} className="lobby-friends-row">
+							<Avatar name={friend.name} />
+							<div className="lobby-friends-text">
+								<div className="lobby-friends-name">{friend.name}</div>
+								<PresenceLabel presence={friend.presence} />
+							</div>
+						</li>
+					))}
+				</ul>
+			)}
+			<Link to="friends" className="lobby-friends-link">
+				{m.friends_online_link()}
+			</Link>
+		</section>
+	)
+}
+
 /** What the player can do next: wait in the queue, return to a match, or start one. */
 const Action = ({
 	status,
@@ -381,8 +420,9 @@ export const Lobby = () => {
 					/>
 					<RecentMatches />
 				</div>
-				{/* The column Friends online left empty. Phones stack it under Play. A new key swaps the offer for the row with its entrance. */}
+				{/* Friends online fills the column the design gave it. Phones stack it under Play. A new key swaps the offer for the row with its entrance. */}
 				<aside className="lobby-side">
+					<FriendsOnline />
 					<LearnCard
 						key={tutorial === "unseen" ? "offer" : "row"}
 						offer={tutorial === "unseen"}

@@ -1,7 +1,14 @@
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import type { D1Database } from "@cloudflare/workers-types"
 import { UserId } from "@damdaman/protocol"
-import type { InviteClosedReason, InviteId, InviteIn, PlayerCard, RoomId } from "@damdaman/protocol"
+import type {
+	Api,
+	InviteClosedReason,
+	InviteId,
+	InviteIn,
+	PlayerCard,
+	RoomId,
+} from "@damdaman/protocol"
 import { Effect, Layer, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { Database } from "../database.ts"
@@ -54,6 +61,7 @@ export interface UserRpc {
 	) => Effect.Effect<void>
 	readonly closeInvite: (inviteId: InviteId, reason: InviteClosedReason) => Effect.Effect<void>
 	readonly friendsChanged: () => Effect.Effect<void>
+	readonly presence: () => Effect.Effect<Api.PresenceInfo>
 	readonly checkClosable: () => Effect.Effect<void, InMatch>
 	readonly closeAccount: () => Effect.Effect<void, InMatch | RpcFailed>
 }

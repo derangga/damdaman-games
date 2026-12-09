@@ -19,7 +19,11 @@ const card = (letter: string) => ({
 	username: `player_${letter}`,
 	avatarUrl: null,
 })
-const list = { friends: [card("f")], incoming: [card("i")], outgoing: [card("o")] }
+const list = {
+	friends: [{ ...card("f"), presence: "online" as const, invitable: true }],
+	incoming: [card("i")],
+	outgoing: [card("o")],
+}
 
 let stub: ReturnType<typeof stubFetch> | undefined
 afterEach(() => stub?.restore())

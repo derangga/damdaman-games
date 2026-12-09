@@ -5,6 +5,7 @@ import type { WriteResult } from "../friends/api"
 import { m } from "../paraglide/messages.js"
 import { Button } from "../ui/Button"
 import { Avatar } from "./Avatar"
+import { PresenceLabel } from "./Presence"
 import "./friends.css"
 
 type Stats = Api.FriendStats
@@ -58,7 +59,7 @@ const Body = ({
 	onRemove,
 	onClose,
 }: {
-	friend: Api.FriendCard
+	friend: Api.FriendWithPresence
 	onRemove: (userId: UserId) => Promise<WriteResult>
 	onClose: () => void
 }) => {
@@ -146,6 +147,13 @@ const Body = ({
 					{friend.name}
 				</h2>
 				<p className="friends-username">@{friend.username}</p>
+				<p className="friends-sheet-presence">
+					<PresenceLabel presence={friend.presence} />
+					{/* An offline friend cannot take an invite either, and Offline says so already. */}
+					{friend.presence !== "offline" && !friend.invitable && (
+						<span className="pill">{m.friends_busy()}</span>
+					)}
+				</p>
 			</div>
 			{state.kind === "failed" ? (
 				<div className="friends-note" role="alert">
@@ -209,7 +217,7 @@ export const FriendSheet = ({
 	onRemove,
 	onClose,
 }: {
-	target: { readonly friend: Api.FriendCard; readonly opens: number } | null
+	target: { readonly friend: Api.FriendWithPresence; readonly opens: number } | null
 	onRemove: (userId: UserId) => Promise<WriteResult>
 	onClose: () => void
 }) => {

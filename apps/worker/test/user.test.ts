@@ -582,3 +582,32 @@ describe("friendsChanged", () => {
 		expect(kinds(socket)).toEqual(["lobby:status", "friends:changed", "friends:changed"])
 	})
 })
+
+describe("presence", () => {
+	test("reads the stored status and the open sockets", async () => {
+		const idle = await started()
+		expect(await idle.user.presence()).toEqual({ presence: "offline", invitable: false })
+		const socket = await idle.user.connect()
+		expect(await idle.user.presence()).toEqual({ presence: "online", invitable: true })
+		const busy = await started([status("queued", { queue })])
+		await busy.user.connect()
+		expect(await busy.user.presence()).toEqual({ presence: "online", invitable: false })
+		const playing = await started([status("in_match", { roomId, opponent: budiCard })])
+		await playing.user.connect()
+		expect(await playing.user.presence()).toEqual({ presence: "in_match", invitable: false })
+		// A closed socket is not listed, so the last tab closing makes the user offline.
+		socket.ws.closed = { code: 1000, reason: "bye" }
+		expect(await idle.user.presence()).toEqual({ presence: "offline", invitable: false })
+	})
+
+	test("writes nothing, sends nothing, and a repeat answers the same", async () => {
+		const { h, user } = await started([status("invited")])
+		const socket = await user.connect()
+		const before = structuredClone(Object.fromEntries(h.kv.map))
+		const first = await user.presence()
+		expect(await user.presence()).toEqual(first)
+		expect(first).toEqual({ presence: "online", invitable: true })
+		expect(Object.fromEntries(h.kv.map)).toEqual(before)
+		expect(kinds(socket)).toEqual(["lobby:status"])
+	})
+})
