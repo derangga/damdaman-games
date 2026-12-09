@@ -9,6 +9,7 @@ import { providers } from "../oauth/providers.ts"
 import { layerSession } from "./api.ts"
 import { authGroup, sessionCookie } from "./auth.ts"
 import { devGroup } from "./dev-match.ts"
+import { friendsGroup } from "./friends.ts"
 import { historyGroup } from "./history.ts"
 import { invitesGroup } from "./invites.ts"
 import { callback, start } from "./oauth.ts"
@@ -40,6 +41,7 @@ export const layerRoutes = (options: {
 					historyGroup,
 					invitesGroup(options.appOrigin),
 					usersGroup,
+					friendsGroup(options.appOrigin),
 				).pipe(Layer.provide(session)),
 			),
 			platform,

@@ -127,6 +127,7 @@ const serverWire: Record<string, Record<string, unknown>> = {
 	"match:found": { roomId: room, opponent: card },
 	"invite:received": inviteFields,
 	"invite:closed": { inviteId: invite, reason: "accepted_elsewhere" },
+	"friends:changed": {},
 	error: { tag: "BadOrigin", message: "Bad origin" },
 	"room:snapshot": { view },
 	"game:turn_played": {
@@ -157,21 +158,23 @@ const withTag = (
 const suites = [
 	{
 		name: "ClientMsg",
+		count: 15,
 		schema: ClientMsg,
 		tags: Object.keys(clientWire),
 		messages: withTag(clientWire),
 	},
 	{
 		name: "ServerMsg",
+		count: 16,
 		schema: ServerMsg,
 		tags: Object.keys(serverWire),
 		messages: withTag(serverWire),
 	},
 ] as const
 
-describe.each(suites)("$name", ({ schema, tags, messages }) => {
-	test("has exactly the 15 messages of the protocol table", () => {
-		expect(tags).toHaveLength(15)
+describe.each(suites)("$name", ({ schema, tags, messages, count }) => {
+	test("has exactly the messages of the protocol table", () => {
+		expect(tags).toHaveLength(count)
 		expect(Object.keys(schema.cases).sort()).toEqual([...tags].sort())
 	})
 

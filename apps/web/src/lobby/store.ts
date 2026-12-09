@@ -36,6 +36,8 @@ export type LobbyState = {
 	readonly inviteOut: InviteOut | null
 	readonly notice: LobbyNotice | null
 	readonly matchFound: { readonly roomId: RoomId; readonly opponent: PlayerCard } | null
+	/** Counts the reasons to fetch the friend list again: `friends:changed`, and a socket that came back. The Friends screen watches it. */
+	readonly friendsVersion: number
 }
 
 export type LobbyActions = {
@@ -57,6 +59,7 @@ const initial: LobbyState = {
 	inviteOut: null,
 	notice: null,
 	matchFound: null,
+	friendsVersion: 0,
 }
 
 export const lobbyAtom = Atom.keepAlive(Atom.make<LobbyState>(initial))
@@ -109,6 +112,7 @@ export const connectLobby = (registry: AtomRegistry.AtomRegistry, source: LobbyS
 					}),
 				"match:found": ({ roomId, opponent }) =>
 					update((s) => ({ ...s, matchFound: { roomId, opponent } })),
+				"friends:changed": () => update((s) => ({ ...s, friendsVersion: s.friendsVersion + 1 })),
 				error: ({ tag, message }) =>
 					update((s) => ({ ...s, notice: { kind: "error", tag, message } })),
 			},
@@ -116,8 +120,20 @@ export const connectLobby = (registry: AtomRegistry.AtomRegistry, source: LobbyS
 			() => undefined,
 		)
 
-	const onEvent = (event: LobbyEvent) =>
-		event.kind === "message" ? fold(event.msg) : update((s) => ({ ...s, connection: event.state }))
+	// A `friends:changed` sent while the socket was down is lost, so a socket that comes back asks for a fetch too.
+	let wasLive = false
+	const onEvent = (event: LobbyEvent) => {
+		if (event.kind === "message") {
+			return fold(event.msg)
+		}
+		const back = event.state === "live" && wasLive
+		wasLive = wasLive || event.state === "live"
+		update((s) => ({
+			...s,
+			connection: event.state,
+			friendsVersion: back ? s.friendsVersion + 1 : s.friendsVersion,
+		}))
+	}
 
 	registry.set(lobbyAtom, initial)
 	const unsubscribe = source.subscribe(onEvent)

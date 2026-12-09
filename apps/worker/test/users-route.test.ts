@@ -69,13 +69,26 @@ const setup = (limit: { allow?: number; fail?: boolean } = {}) => {
 				headers: cookie === null ? {} : { cookie },
 			}),
 		)
+	const request = (cookie: string, method: string, path: string, body?: { userId: UserId }) => {
+		const headers: Record<string, string> = { cookie, origin }
+		if (body !== undefined) {
+			headers["content-type"] = "application/json"
+		}
+		return handler(
+			new Request(`http://localhost${path}`, {
+				method,
+				headers,
+				body: body === undefined ? undefined : JSON.stringify(body),
+			}),
+		)
+	}
 	const me = async (cookie: string) =>
 		(await (
 			await handler(new Request("http://localhost/api/me", { headers: { cookie } }))
 		).json()) as {
 			username: string | null
 		}
-	return { db, limiter, signIn, patch, search, me }
+	return { db, limiter, signIn, patch, search, request, me }
 }
 
 describe("PATCH /api/me/username", () => {
@@ -151,8 +164,26 @@ describe("GET /api/users/search", () => {
 				name: "Budi",
 				username: "budi",
 				avatarUrl: null,
+				relation: "none",
 			})
 		}
+	})
+
+	test("says how the caller stands with the player: none, outgoing, incoming, friends", async () => {
+		const app = setup()
+		const budi = await app.signIn("budi")
+		const alice = await app.signIn("alice")
+		const relation = async (cookie: string, name: string) =>
+			((await (await app.search(cookie, name)).json()) as { relation: string }).relation
+		expect(await relation(alice.cookie, "budi")).toBe("none")
+		await app.request(alice.cookie, "POST", "/api/friends/requests", { userId: budi.userId })
+		expect(await relation(alice.cookie, "budi")).toBe("outgoing")
+		expect(await relation(budi.cookie, "alice")).toBe("incoming")
+		await app.request(budi.cookie, "POST", `/api/friends/requests/${alice.userId}/accept`)
+		expect(await relation(alice.cookie, "budi")).toBe("friends")
+		expect(await relation(budi.cookie, "alice")).toBe("friends")
+		await app.request(budi.cookie, "DELETE", `/api/friends/${alice.userId}`)
+		expect(await relation(alice.cookie, "budi")).toBe("none")
 	})
 
 	test("a name that is only part of another is not found", async () => {

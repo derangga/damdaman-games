@@ -131,7 +131,13 @@ describe("setUsername", () => {
 })
 
 describe("searchUser", () => {
-	const card = { userId, name: "Budi", username: "budi", avatarUrl: null }
+	const card = {
+		userId,
+		name: "Budi",
+		username: "budi",
+		avatarUrl: null,
+		relation: "none" as const,
+	}
 
 	test("sends the name as the query and decodes the card", async () => {
 		stub = stubFetch(() => Response.json(card))

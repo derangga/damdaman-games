@@ -4,6 +4,7 @@ import type { Api } from "@damdaman/protocol"
 import { Clock, Effect, Random, Schema } from "effect"
 import { Db } from "../services/db.ts"
 import type { D1Failed, Params } from "../services/db.ts"
+import { relationOf } from "./friends.ts"
 import { hashToken, newSessionToken, newUserId } from "./ids.ts"
 import { usernameBase, withSuffix } from "./username.ts"
 
@@ -122,7 +123,7 @@ export const setUsername = Effect.fn("auth.setUsername")(
 
 /**
  * "Search a user": the user whose username is `username`, any case, never the caller and never a user with no
- * username (NULL equals nothing). A `username` that is not a `Username` finds nobody, with no read.
+ * username (NULL equals nothing), with the caller's relation to them. A `username` that is not a `Username` finds nobody, with no read.
  */
 export const searchUser = Effect.fn("auth.searchUser")(function* (callerId: UserId, input: string) {
 	const username = input.toLowerCase()
@@ -142,7 +143,8 @@ export const searchUser = Effect.fn("auth.searchUser")(function* (callerId: User
 				name: row.display_name,
 				username: row.username,
 				avatarUrl: row.avatar_url,
-			} satisfies Api.UserCard)
+				relation: yield* relationOf(callerId, row.id),
+			} satisfies Api.SearchHit)
 })
 
 /**

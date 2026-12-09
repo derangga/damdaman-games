@@ -1,0 +1,415 @@
+/* The Friends tab and the friend sheet. No design file exists for them: they follow the History and Settings screens (docs/design/screens), with the Settings username field and its confirm dialog. */
+.friends {
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+	width: 100%;
+	max-width: 640px;
+	margin-inline: auto;
+	padding: var(--space-3) var(--space-4) var(--space-5);
+}
+.friends h1 {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	height: 48px;
+	margin: 0;
+	padding: 0;
+	font-size: var(--text-xl);
+	font-weight: 700;
+}
+.friends-block {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+}
+.friends-heading {
+	margin: 0;
+	font-size: var(--text-lg);
+	font-weight: 700;
+}
+.friends-list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+/* The search: its own card, the same field as the username in Settings. */
+.friends-search {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	padding: 14px;
+	border-radius: var(--radius-xl);
+	background: var(--color-sky-card);
+}
+.friends-label {
+	font-size: 18px;
+	font-weight: 600;
+}
+.friends-search-row {
+	display: flex;
+	gap: var(--space-3);
+}
+.friends-input {
+	box-sizing: border-box;
+	flex: 1;
+	min-width: 0;
+	height: 48px;
+	padding: 0 14px;
+	border: 2px solid var(--color-line);
+	border-radius: var(--radius-md);
+	background: var(--color-sky-deep);
+	color: var(--color-text);
+	font: inherit;
+	transition: border-color var(--dur-ui) ease;
+}
+.friends-input:focus-visible {
+	outline: 3px solid var(--color-sun);
+	outline-offset: 2px;
+}
+.friends-input[aria-invalid="true"] {
+	border-color: #ffb4a6;
+}
+.friends-search .gb {
+	min-height: 48px;
+	padding: 0 18px;
+	font-size: 16px;
+}
+/* One line that is the hint or the answer, so the card never changes height. */
+.friends-note {
+	min-height: 1.4em;
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--color-text-muted);
+}
+.friends-search .friends-note {
+	margin: 0;
+}
+/* A light red, since --color-kite is under 3:1 on the card. */
+.friends-problem {
+	color: #ffb4a6;
+}
+.friends-banner {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--space-3);
+	margin: 0;
+	padding: var(--space-3) var(--space-4);
+	border: 1px dashed var(--color-line);
+	border-radius: var(--radius-md);
+}
+.friends-banner p {
+	margin: 0;
+}
+.friends-empty {
+	margin: 0;
+	padding: var(--space-3) var(--space-4);
+	border: 1px dashed var(--color-line);
+	border-radius: var(--radius-md);
+	color: var(--color-text-muted);
+}
+
+/* A player: avatar, name and username, then what the row does. It wraps, so two buttons fit a 360px phone. */
+.friends-row {
+	box-sizing: border-box;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-3);
+	padding: var(--space-3);
+	border-radius: var(--radius-xl);
+	background: var(--color-sky-card);
+}
+.friends-who {
+	flex: 1 1 140px;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+}
+.friends-name {
+	font-size: var(--text-md);
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+.friends-username {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--color-text-muted);
+	overflow-wrap: anywhere;
+}
+.friends-actions {
+	display: flex;
+	gap: var(--space-2);
+	margin-left: auto;
+}
+.friends-row .gb {
+	min-height: 44px;
+	padding: 0 14px;
+	font-size: 15px;
+}
+.friends-hit {
+	border: 2px solid var(--color-line);
+}
+
+/* A friend opens the sheet: the whole row is the button. */
+.friends-open {
+	width: 100%;
+	flex-wrap: nowrap;
+	border: 0;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+	touch-action: manipulation;
+	transition:
+		transform var(--dur-press) var(--ease-out),
+		background-color var(--dur-ui) ease;
+}
+.friends-open:active {
+	transform: scale(0.98);
+}
+.friends-open:focus-visible {
+	outline: 3px solid var(--color-sun);
+	outline-offset: 3px;
+}
+.friends-chevron {
+	flex: none;
+	color: var(--color-text-muted);
+}
+@media (hover: hover) and (pointer: fine) {
+	.friends-open:hover {
+		background: var(--color-sky-deep);
+	}
+}
+
+/* The sheet. A phone gets it at the foot of the screen, rising; from 900px up it is a card in the middle, fading in.
+   Layout and place live on the base rule, not on [open] or :modal: both stop matching while the close still plays.
+   Closing is faster than opening. `max-width` and `max-height` undo the browser's own dialog limits. */
+.friends-sheet {
+	box-sizing: border-box;
+	position: fixed;
+	inset: auto 0 0 0;
+	width: 100%;
+	max-width: none;
+	max-height: min(90dvh, 720px);
+	margin: 0;
+	padding: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	border: 1px solid var(--color-line);
+	border-bottom: 0;
+	border-radius: var(--radius-2xl) var(--radius-2xl) 0 0;
+	background: var(--color-sky-deep);
+	color: var(--color-text);
+	opacity: 0;
+	transform: translateY(100%);
+	transition:
+		opacity 150ms var(--ease-out),
+		transform 200ms var(--ease-out),
+		overlay 200ms allow-discrete,
+		display 200ms allow-discrete;
+}
+.friends-sheet[open] {
+	display: block;
+	opacity: 1;
+	transform: none;
+	transition-duration: 200ms, 320ms, 320ms, 320ms;
+	transition-timing-function: var(--ease-out), cubic-bezier(0.32, 0.72, 0, 1), ease, ease;
+	@starting-style {
+		opacity: 0;
+		transform: translateY(100%);
+	}
+}
+.friends-sheet::backdrop {
+	background: rgba(11, 46, 102, 0);
+	transition:
+		background-color 150ms ease,
+		overlay 150ms allow-discrete,
+		display 150ms allow-discrete;
+}
+.friends-sheet[open]::backdrop {
+	background: rgba(11, 46, 102, 0.6);
+	transition-duration: 250ms;
+	@starting-style {
+		background: rgba(11, 46, 102, 0);
+	}
+}
+/* Fills the dialog edge to edge, so nothing of the dialog itself is left to click. */
+.friends-sheet-inner {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+	padding: var(--space-5) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom));
+}
+.friends-sheet-close {
+	position: absolute;
+	top: var(--space-3);
+	right: var(--space-3);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 44px;
+	height: 44px;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: var(--color-slate);
+	color: var(--color-text);
+	cursor: pointer;
+	touch-action: manipulation;
+	transition: transform var(--dur-press) var(--ease-out);
+}
+.friends-sheet-close:active {
+	transform: scale(0.95);
+}
+.friends-sheet-close:focus-visible {
+	outline: 3px solid var(--color-sun);
+	outline-offset: 3px;
+}
+.friends-sheet-who {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--space-1);
+	text-align: center;
+}
+.friends-sheet-avatar .avatar {
+	width: 72px;
+	height: 72px;
+	font-size: var(--text-2xl);
+}
+.friends-sheet-name {
+	margin: var(--space-2) 0 0;
+	padding: 0;
+	font-size: var(--text-xl);
+	overflow-wrap: anywhere;
+}
+.friends-records {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+}
+.friends-record {
+	padding: 14px;
+	border-radius: var(--radius-lg);
+	background: var(--color-sky-card);
+}
+.friends-record-title {
+	margin: 0 0 var(--space-2);
+	font-size: var(--text-sm);
+	font-weight: 600;
+	color: var(--color-text-muted);
+}
+.friends-record-totals {
+	display: flex;
+}
+.friends-record-total {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+}
+.friends-record-count {
+	font-size: var(--text-2xl);
+	font-weight: 700;
+	line-height: 1.1;
+	font-variant-numeric: tabular-nums;
+}
+.friends-record-label {
+	font-size: var(--text-sm);
+	color: var(--color-text-muted);
+}
+.friends-records[aria-busy="true"] .friends-record-count {
+	opacity: 0.5;
+}
+.friends-sheet .friends-note {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--space-3);
+}
+.friends-sheet .friends-note p {
+	margin: 0;
+}
+.friends-confirm {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	padding: 14px;
+	border: 1px dashed var(--color-line);
+	border-radius: var(--radius-lg);
+}
+.friends-confirm h3 {
+	margin: 0;
+	font-size: var(--text-md);
+}
+.friends-confirm p {
+	margin: 0;
+	color: var(--color-text-muted);
+}
+.friends-confirm [role="alert"] {
+	color: #ffb4a6;
+}
+.friends-confirm-buttons {
+	display: flex;
+	gap: var(--space-3);
+	margin-top: var(--space-1);
+}
+.friends-confirm-buttons .gb {
+	flex: 1;
+}
+
+@media (min-width: 900px) {
+	.friends {
+		max-width: 720px;
+		padding: var(--space-7) var(--space-7) var(--space-7);
+	}
+	.friends h1 {
+		justify-content: flex-start;
+		height: auto;
+		font-size: var(--text-3xl);
+	}
+	.friends-sheet {
+		inset: 0;
+		width: min(420px, calc(100vw - 2 * var(--space-4)));
+		height: fit-content;
+		margin: auto;
+		border-bottom: 1px solid var(--color-line);
+		border-radius: var(--radius-xl);
+		transform: scale(0.96);
+	}
+	.friends-sheet[open] {
+		transform: none;
+		@starting-style {
+			transform: scale(0.96);
+		}
+	}
+	.friends-sheet-inner {
+		padding-bottom: var(--space-4);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.friends-sheet,
+	.friends-sheet[open] {
+		transform: none;
+		@starting-style {
+			transform: none;
+		}
+	}
+	.friends-open,
+	.friends-input,
+	.friends-sheet-close {
+		transition: none;
+	}
+	.friends-open:active,
+	.friends-sheet-close:active {
+		transform: none;
+	}
+}

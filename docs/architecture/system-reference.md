@@ -138,7 +138,11 @@ Domain errors are expected. The user sees a message.
 | `NotSignedIn`    | Worker                   |                                                                                                                                   |
 | `BadOrigin`      | Worker                   | `origin`                                                                                                                          |
 | `UsernameTaken`  | Worker                   | Another user holds the username. `PATCH /api/me/username` answers it as 409.                                                      |
-| `RateLimited`    | Worker, User object      | Sign-in, sockets and `GET /api/users/search` (429); the User object: `invite:send`.                                               |
+| `NotFound`       | Worker                   | A friend request to a user who does not exist or to the caller, or an accept with no request. Answers 404.                        |
+| `AlreadyFriends` | Worker                   | A friend request to a player who is a friend already. Answers 409.                                                                |
+| `FriendLimit`    | Worker                   | A player has 200 friends, or 50 requests waiting: a send, or an accept on either side. Answers 409.                               |
+| `NotFriends`     | Worker                   | `GET /api/friends/:userId/stats` for a player who is not a friend. Answers 403.                                                   |
+| `RateLimited`    | Worker, User object      | Sign-in, sockets, `GET /api/users/search` and `POST /api/friends/requests` (429); the User object: `invite:send`.                 |
 | `OAuthFailed`    | Worker                   | `step`: `state_mismatch`, `token_exchange`, `profile`, `email_not_verified`, `denied`                                             |
 | `ParseError`     | Any boundary             | The Schema issue                                                                                                                  |
 
@@ -240,7 +244,7 @@ These laws hold for every input. Bend 2 proves them (see [Proofs with Bend 2](te
 
 ### HTTP API contract
 
-`DamdamanApi` in `packages/protocol/src/api.ts` declares the JSON routes with `effect/http-api`: `GET /api/me`, `PATCH /api/me/username`, `DELETE /api/me`, `POST /auth/logout`, `GET /api/history`, `GET /api/users/search` and `POST /api/invites/open`. `DevApi`, beside it, declares `POST /auth/dev` and `POST /api/dev/match`. The Worker implements both with `HttpApiBuilder`, and serves `DevApi` only under the local dev gate. The web client is derived from them with `HttpApiClient.make` (`apps/web/src/net/api.ts`), so it builds no URL and reads no status: it matches on the error's tag.
+`DamdamanApi` in `packages/protocol/src/api.ts` declares the JSON routes with `effect/http-api`: `GET /api/me`, `PATCH /api/me/username`, `DELETE /api/me`, `POST /auth/logout`, `GET /api/history`, `GET /api/users/search`, the six `/api/friends` routes and `POST /api/invites/open`. `DevApi`, beside it, declares `POST /auth/dev` and `POST /api/dev/match`. The Worker implements both with `HttpApiBuilder`, and serves `DevApi` only under the local dev gate. The web client is derived from them with `HttpApiClient.make` (`apps/web/src/net/api.ts`), so it builds no URL and reads no status: it matches on the error's tag.
 
 An error is its encoded tagged struct, with the status declared on its class: `{ "_tag": "NotSignedIn" }` is 401, and `{ "_tag": "InviteClosed", "reason": "expired" }` is 404. A request that does not decode is 400 with an empty body. The `Session` middleware reads the session cookie and gives the handler the user, or answers `NotSignedIn`. It has no `HttpApiSecurity` scheme, because the cookie's name depends on the stage.
 
@@ -249,6 +253,10 @@ An error is its encoded tagged struct, with the status declared on its class: `{
 | `NotSignedIn`     | 401    |
 | `BadOrigin`       | 403    |
 | `InviteClosed`    | 404    |
+| `NotFound`        | 404    |
+| `NotFriends`      | 403    |
+| `AlreadyFriends`  | 409    |
+| `FriendLimit`     | 409    |
 | `InvalidTarget`   | 400    |
 | `InviteTaken`     | 409    |
 | `InMatch`         | 409    |
@@ -266,12 +274,27 @@ An error is its encoded tagged struct, with the status declared on its class: `{
 
 `Username` is `Schema.String` checked with `^[a-z0-9_]{3,20}$`. It lives in `packages/protocol` and is the one validator for the generator, the route payload and the Settings field. The format is lowercase only, so the stored value is always lowercase.
 
-| Route                             | Body or query            | Answers                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| --------------------------------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PATCH /api/me/username`          | `{ username: Username }` | 204 and the name is stored. Saving the player's own name again is 204. No session is 401 `NotSignedIn`. An `Origin` that is not `APP_ORIGIN` is 403 `BadOrigin`. Another user holds the name: 409 `UsernameTaken`. A body that does not decode, a capital letter included, is 400 with an empty body. A D1 failure after one retry is 503 `D1Failed`. The Settings field lowercases what the player types, so it never sends a capital. |
-| `GET /api/users/search?username=` | `username: string`       | 200 with `{ userId, name, username, avatarUrl }`, or 200 with `null`. The query is lowercased, then matched exactly against `users.username`. It never finds the caller or a user whose username is `NULL`. A query that is not a `Username` is `null`, not 400, and costs no D1 read. No session is 401 `NotSignedIn`. Over the limit is 429 `RateLimited`. A D1 failure after one retry is 503.                                       |
+| Route                             | Body or query            | Answers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| --------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PATCH /api/me/username`          | `{ username: Username }` | 204 and the name is stored. Saving the player's own name again is 204. No session is 401 `NotSignedIn`. An `Origin` that is not `APP_ORIGIN` is 403 `BadOrigin`. Another user holds the name: 409 `UsernameTaken`. A body that does not decode, a capital letter included, is 400 with an empty body. A D1 failure after one retry is 503 `D1Failed`. The Settings field lowercases what the player types, so it never sends a capital.                                                                                                     |
+| `GET /api/users/search?username=` | `username: string`       | 200 with `{ userId, name, username, avatarUrl, relation }`, or 200 with `null`. `relation` is the caller's state with that player: `none`, `outgoing` (the caller asked), `incoming` (they asked) or `friends`. The query is lowercased, then matched exactly against `users.username`. It never finds the caller or a user whose username is `NULL`. A query that is not a `Username` is `null`, not 400, and costs no D1 read. No session is 401 `NotSignedIn`. Over the limit is 429 `RateLimited`. A D1 failure after one retry is 503. |
 
-Rate limits: the search shares nothing with the other limits. The Worker counts each search against the user id with a Cloudflare Rate Limit binding (`SEARCH_LIMIT`, namespace `1004`): 20 searches in 60 seconds. The count comes after the session check and before the query, so a query that is not a username counts too. Exact match still lets a script walk through usernames, and this limit is the brake on that. If the binding itself fails, the Worker logs `RateLimitError` and lets the search through.
+Rate limits: the search shares nothing with the sign-in, socket and invite limits, and the friend request shares this one. The Worker counts each search against the user id with a Cloudflare Rate Limit binding (`SEARCH_LIMIT`, namespace `1004`): 20 searches in 60 seconds. The count comes after the session check and before the query, so a query that is not a username counts too. Exact match still lets a script walk through usernames, and this limit is the brake on that. If the binding itself fails, the Worker logs `RateLimitError` and lets the search through.
+
+### HTTP routes for friends
+
+`FriendsGroup` sits behind `Session`. `FriendCard` is `{ userId, name, username, avatarUrl }`, the same shape as the search's card without `relation`. A write checks the Origin after the session: another Origin or none is 403 `BadOrigin`, and nothing is written. Every write is safe to repeat. The `:userId` of a path and the `userId` of a body are a `UserId`; one that does not decode is 400 with an empty body. A D1 failure after one retry is 503 `D1Failed`.
+
+| Route                                       | Body         | Answers                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ------------------------------------------- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/friends`                          | none         | 200 with `{ friends, incoming, outgoing }`, each a list of `FriendCard` ordered by name. A user with no username is left out.                                                                                                                                                                                                                                                                                                      |
+| `POST /api/friends/requests`                | `{ userId }` | 204. The request is counted against the search limit first: over it is 429 `RateLimited`. The caller or a user with no `users` row is 404 `NotFound`; a friend is 409 `AlreadyFriends`. A request the caller already sent is a 204 no-op. A request from that player is accepted instead. Over a cap is 409 `FriendLimit`: the caller has 50 outgoing requests or 200 friends, and an accept needs both players under 200 friends. |
+| `POST /api/friends/requests/:userId/accept` | none         | 204. 404 `NotFound` when that player sent no request. 409 `FriendLimit` when either player has 200 friends.                                                                                                                                                                                                                                                                                                                        |
+| `DELETE /api/friends/requests/:userId`      | none         | 204, whether the caller declines a request they got or cancels one they sent, and also when there is none. A friend stays.                                                                                                                                                                                                                                                                                                         |
+| `DELETE /api/friends/:userId`               | none         | 204, also when they are not friends. A pending request stays.                                                                                                                                                                                                                                                                                                                                                                      |
+| `GET /api/friends/:userId/stats`            | none         | 200 with `{ overall, headToHead }`, each `{ win, loss, draw }`. `overall` is the friend's own record, and `headToHead` the caller's record in the matches both played. `aborted` matches count in neither. 403 `NotFriends` for a player who is not a friend.                                                                                                                                                                      |
+
+After a write changes something, the Worker calls `friendsChanged` on the other player's User object, so their open tabs fetch `GET /api/friends` again. A write that changes nothing tells nobody. The call is best effort: the write is done, so a User object that does not answer is logged and the route still answers 204.
 
 ### HTTP route for account deletion
 
@@ -297,6 +320,7 @@ The player who opens an invite link calls this route after signing in. The Worke
 | Lobby  | `match:found`        | `roomId`, `opponent: PlayerCard`                                                                                   |
 | Lobby  | `invite:received`    | `inviteId`, `from: PlayerCard`, `setup`, `expiresAt`                                                               |
 | Lobby  | `invite:closed`      | `inviteId`, `reason`                                                                                               |
+| Lobby  | `friends:changed`    | none. A friendship or request of this user changed. The client fetches `GET /api/friends` again.                   |
 | Lobby  | `error`              | `tag`, `message`                                                                                                   |
 | Room   | `room:snapshot`      | `view: MatchView`                                                                                                  |
 | Room   | `game:turn_played`   | `seq`, `seat`, `path`, `captured`, `promoted`, `pendingDam`, `turnDeadline`, `bank`                                |
@@ -323,24 +347,25 @@ The Room closes no socket for a rematch or a Back to lobby. It sends `room:moved
 
 ### Calls between objects
 
-| Object     | Method                                    | Called by                         | Safe to repeat                                                                                        |
-| ---------- | ----------------------------------------- | --------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| User       | `claim(roomId, key)`                      | Matchmaker                        | Yes, for the same `roomId`. Answers with the user's own card.                                         |
-| User       | `unclaim(roomId)`                         | Matchmaker                        | Yes. Does nothing if the user is not in `roomId`, or was told.                                        |
-| User       | `notifyMatch(roomId, opponent)`           | Matchmaker                        | Yes. Saves the opponent, and sends `match:found` to every tab.                                        |
-| User       | `openInvite(inviteId, opener)`            | Worker                            | Yes, for the same opener. A repeat runs `deliverInvite` again.                                        |
-| User       | `deliverInvite(invite)`                   | Inviter's User object             | Yes, for the same `inviteId`                                                                          |
-| User       | `declineInvite(inviteId, userId, reason)` | Invitee's User object             | Yes. Does nothing if the invite is already closed.                                                    |
-| User       | `closeInvite(inviteId, reason)`           | Inviter's User object             | Yes. Does nothing if the invitee no longer holds the invite.                                          |
-| User       | `acceptInvite(inviteId, userId)`          | Invitee's User object             | Yes. Answers `{ roomId, opponent }` again while A is in that room, and `InviteClosed` once A left it. |
-| User       | `moveRoom(oldId, newId)`                  | Room                              | Yes. Does nothing if the user is not in `oldId`.                                                      |
-| User       | `setProfile(profile)`                     | Worker, at each sign-in           | Yes                                                                                                   |
-| User       | `release(roomId)`                         | Room, Matchmaker                  | Yes. Does nothing if the user is in another room.                                                     |
-| User       | `checkClosable()`                         | Worker, at account deletion       | Yes. Changes nothing. `InMatch` when the user is `in_match` or `accepting`.                           |
-| User       | `closeAccount()`                          | Worker, twice at account deletion | Yes. An emptied object is `idle` and has nothing left to clear.                                       |
-| Matchmaker | `join(userId)`                            | User object                       | Yes. Adds the user once.                                                                              |
-| Matchmaker | `leave(userId)`                           | User object                       | Yes. Does nothing for a user who is not waiting.                                                      |
-| Room       | `init(setup, seats, firstSeat)`           | Matchmaker, User object, Room     | Yes, for the same setup. Another one fails with `InitConflict`.                                       |
+| Object     | Method                                    | Called by                         | Safe to repeat                                                                                            |
+| ---------- | ----------------------------------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| User       | `claim(roomId, key)`                      | Matchmaker                        | Yes, for the same `roomId`. Answers with the user's own card.                                             |
+| User       | `unclaim(roomId)`                         | Matchmaker                        | Yes. Does nothing if the user is not in `roomId`, or was told.                                            |
+| User       | `notifyMatch(roomId, opponent)`           | Matchmaker                        | Yes. Saves the opponent, and sends `match:found` to every tab.                                            |
+| User       | `openInvite(inviteId, opener)`            | Worker                            | Yes, for the same opener. A repeat runs `deliverInvite` again.                                            |
+| User       | `deliverInvite(invite)`                   | Inviter's User object             | Yes, for the same `inviteId`                                                                              |
+| User       | `declineInvite(inviteId, userId, reason)` | Invitee's User object             | Yes. Does nothing if the invite is already closed.                                                        |
+| User       | `closeInvite(inviteId, reason)`           | Inviter's User object             | Yes. Does nothing if the invitee no longer holds the invite.                                              |
+| User       | `acceptInvite(inviteId, userId)`          | Invitee's User object             | Yes. Answers `{ roomId, opponent }` again while A is in that room, and `InviteClosed` once A left it.     |
+| User       | `moveRoom(oldId, newId)`                  | Room                              | Yes. Does nothing if the user is not in `oldId`.                                                          |
+| User       | `setProfile(profile)`                     | Worker, at each sign-in           | Yes                                                                                                       |
+| User       | `release(roomId)`                         | Room, Matchmaker                  | Yes. Does nothing if the user is in another room.                                                         |
+| User       | `friendsChanged()`                        | Worker, after a friends write     | Yes. Sends `friends:changed` to every lobby socket and changes nothing else. A repeat only costs a fetch. |
+| User       | `checkClosable()`                         | Worker, at account deletion       | Yes. Changes nothing. `InMatch` when the user is `in_match` or `accepting`.                               |
+| User       | `closeAccount()`                          | Worker, twice at account deletion | Yes. An emptied object is `idle` and has nothing left to clear.                                           |
+| Matchmaker | `join(userId)`                            | User object                       | Yes. Adds the user once.                                                                                  |
+| Matchmaker | `leave(userId)`                           | User object                       | Yes. Does nothing for a user who is not waiting.                                                          |
+| Room       | `init(setup, seats, firstSeat)`           | Matchmaker, User object, Room     | Yes, for the same setup. Another one fails with `InitConflict`.                                           |
 
 ## Storage
 

@@ -124,6 +124,7 @@ export const inviteWorld = () => {
 				answered("closeInvite", userId),
 			),
 		checkClosable: () => never,
+		friendsChanged: () => never,
 		closeAccount: () => never,
 	})
 

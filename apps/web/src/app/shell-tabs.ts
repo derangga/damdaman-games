@@ -1,9 +1,10 @@
 import { m } from "../paraglide/messages.js"
 import type { Route } from "./router"
 
-/** The shell's three destinations. The design shows nothing else in navigation. `label` is a message: call it. */
+/** The shell's four destinations. The design shows nothing else in navigation. `label` is a message: call it. */
 export const tabs = [
 	{ id: "play", to: "lobby", label: m.nav_play },
+	{ id: "friends", to: "friends", label: m.nav_friends },
 	{ id: "history", to: "history", label: m.nav_history },
 	{ id: "settings", to: "settings", label: m.nav_settings },
 ] as const
@@ -16,6 +17,8 @@ export const currentTab = (route: Route): Tab | null => {
 		case "lobby":
 		case "setup":
 			return "play"
+		case "friends":
+			return "friends"
 		case "history":
 			return "history"
 		case "settings":

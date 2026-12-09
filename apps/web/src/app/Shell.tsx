@@ -12,6 +12,13 @@ import "./shell.css"
 
 const icons: Record<Tab, ReactNode> = {
 	play: <path d="M7 5l12 7-12 7z" fill="currentColor" />,
+	friends: (
+		<>
+			<circle cx="9" cy="8" r="3.5" />
+			<path d="M2.5 20a6.5 6.5 0 0 1 13 0" />
+			<path d="M16 4.7a3.5 3.5 0 0 1 0 6.6M18 14a6.5 6.5 0 0 1 3.5 6" />
+		</>
+	),
 	history: (
 		<>
 			<circle cx="12" cy="12" r="9" />

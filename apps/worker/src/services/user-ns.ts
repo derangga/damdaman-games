@@ -93,6 +93,8 @@ export class UserNs extends Context.Service<
 			inviteId: InviteId,
 			reason: InviteClosedReason,
 		) => Effect.Effect<void, RpcFailed>
+		/** The user's friend list or a request changed: every lobby socket gets `friends:changed`. No storage, safe to receive twice. */
+		readonly friendsChanged: (userId: UserId) => Effect.Effect<void, RpcFailed>
 		/** `InMatch` when the user is `in_match` or `accepting`. Changes nothing. The Worker asks before it deletes the sessions. */
 		readonly checkClosable: (userId: UserId) => Effect.Effect<void, RpcFailed | InMatch>
 		/**

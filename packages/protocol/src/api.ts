@@ -1,7 +1,7 @@
 import { Context, Schema } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware } from "effect/http-api"
 import { OpenInvite } from "./client"
-import { HistoryCursor, HistoryFilter, HistoryPage } from "./history"
+import { HistoryCursor, HistoryFilter, HistoryPage, HistoryTotals } from "./history"
 import { RoomId, UserId, Username } from "./ids"
 import type { SessionToken } from "./ids"
 import { InviteClosedReason } from "./setup"
@@ -57,6 +57,34 @@ export class RateLimited extends Schema.TaggedError<RateLimited>()(
 	{ httpApiStatus: 429 },
 ) {}
 
+/** The player a friends request names does not exist, or is the caller; or there is no request to accept. */
+export class NotFound extends Schema.TaggedError<NotFound>()(
+	"NotFound",
+	{},
+	{ httpApiStatus: 404 },
+) {}
+
+/** The two players are friends already. */
+export class AlreadyFriends extends Schema.TaggedError<AlreadyFriends>()(
+	"AlreadyFriends",
+	{},
+	{ httpApiStatus: 409 },
+) {}
+
+/** The friend list (200) or the outgoing requests (50) of the sender, or the friend list of either side of an accept, is full. */
+export class FriendLimit extends Schema.TaggedError<FriendLimit>()(
+	"FriendLimit",
+	{},
+	{ httpApiStatus: 409 },
+) {}
+
+/** The stats of a player who is not the caller's friend. */
+export class NotFriends extends Schema.TaggedError<NotFriends>()(
+	"NotFriends",
+	{},
+	{ httpApiStatus: 403 },
+) {}
+
 /** The player is in a match, or about to start one, so the account cannot be deleted yet. */
 export class InMatch extends Schema.TaggedError<InMatch>()("InMatch", {}, { httpApiStatus: 409 }) {}
 
@@ -104,7 +132,11 @@ export const Me = Schema.Struct({
 })
 export type Me = typeof Me.Type
 
-/** What a search finds of another player. Slice 2 of the friends epic adds the relation. */
+/** How the caller stands with another player: no row, a request the caller sent, one the caller got, or friends. */
+export const Relation = Schema.Literals(["none", "outgoing", "incoming", "friends"])
+export type Relation = typeof Relation.Type
+
+/** Another player, as a list or a search shows them. */
 export const UserCard = Schema.Struct({
 	userId: UserId,
 	name: Schema.String,
@@ -112,6 +144,26 @@ export const UserCard = Schema.Struct({
 	avatarUrl: Schema.NullOr(Schema.String),
 })
 export type UserCard = typeof UserCard.Type
+
+/** A user of the friend lists: the same card. */
+export const FriendCard = UserCard
+export type FriendCard = typeof FriendCard.Type
+
+/** What a search finds: the card and the caller's relation to it. */
+export const SearchHit = Schema.Struct({ ...UserCard.fields, relation: Relation })
+export type SearchHit = typeof SearchHit.Type
+
+/** The caller's friends, the requests the caller got, and the requests the caller sent. Presence joins the friends in a later slice. */
+export const FriendsList = Schema.Struct({
+	friends: Schema.Array(FriendCard),
+	incoming: Schema.Array(FriendCard),
+	outgoing: Schema.Array(FriendCard),
+})
+export type FriendsList = typeof FriendsList.Type
+
+/** A friend's record, and the caller's record against that friend. Aborted matches are in neither. */
+export const FriendStats = Schema.Struct({ overall: HistoryTotals, headToHead: HistoryTotals })
+export type FriendStats = typeof FriendStats.Type
 
 export const AuthGroup = HttpApiGroup.make("auth").add(
 	HttpApiEndpoint.get("me", "/api/me", { success: Me, error: D1Failed }).middleware(Session),
@@ -155,8 +207,44 @@ export const UsersGroup = HttpApiGroup.make("users")
 		/** Exact match, any case. Null for no match, the caller, a user with no username and a query that is not a `Username`. */
 		HttpApiEndpoint.get("search", "/api/users/search", {
 			query: { username: Schema.String },
-			success: Schema.NullOr(UserCard),
+			success: Schema.NullOr(SearchHit),
 			error: [RateLimited, D1Failed],
+		}),
+	)
+	.middleware(Session)
+
+const UserParam = { userId: UserId }
+
+export const FriendsGroup = HttpApiGroup.make("friends")
+	.add(
+		HttpApiEndpoint.get("list", "/api/friends", { success: FriendsList, error: D1Failed }),
+		/**
+		 * 204. A request the caller already sent is a no-op. A request from that player is accepted instead. A player with no
+		 * `users` row, and the caller, are `NotFound`. Counts against the search limit.
+		 */
+		HttpApiEndpoint.post("sendRequest", "/api/friends/requests", {
+			payload: Schema.Struct({ userId: UserId }),
+			error: [BadOrigin, NotFound, AlreadyFriends, FriendLimit, RateLimited, D1Failed],
+		}),
+		/** 204. `NotFound` when that player sent no request. */
+		HttpApiEndpoint.post("acceptRequest", "/api/friends/requests/:userId/accept", {
+			params: UserParam,
+			error: [BadOrigin, NotFound, FriendLimit, D1Failed],
+		}),
+		/** Declines a request the caller got, or cancels one the caller sent. 204, also when there is none. A friend stays. */
+		HttpApiEndpoint.delete("deleteRequest", "/api/friends/requests/:userId", {
+			params: UserParam,
+			error: [BadOrigin, D1Failed],
+		}),
+		/** 204, also when they are not friends. A pending request stays. */
+		HttpApiEndpoint.delete("removeFriend", "/api/friends/:userId", {
+			params: UserParam,
+			error: [BadOrigin, D1Failed],
+		}),
+		HttpApiEndpoint.get("stats", "/api/friends/:userId/stats", {
+			params: UserParam,
+			success: FriendStats,
+			error: [NotFriends, D1Failed],
 		}),
 	)
 	.middleware(Session)
@@ -166,6 +254,7 @@ export const DamdamanApi = HttpApi.make("damdaman").add(
 	HistoryGroup,
 	InvitesGroup,
 	UsersGroup,
+	FriendsGroup,
 )
 
 export const DevSignIn = Schema.Struct({

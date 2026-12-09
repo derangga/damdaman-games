@@ -4,6 +4,7 @@ import { currentTab, tabs } from "../src/app/shell-tabs"
 describe("the app shell", () => {
 	test("each shell screen marks its own tab as current", () => {
 		expect(currentTab("lobby")).toBe("play")
+		expect(currentTab("friends")).toBe("friends")
 		expect(currentTab("history")).toBe("history")
 		expect(currentTab("settings")).toBe("settings")
 	})
@@ -18,7 +19,7 @@ describe("the app shell", () => {
 		expect(currentTab("tutorial")).toBeNull()
 	})
 
-	test("the shell links only to the lobby, history and settings", () => {
-		expect(tabs.map((tab) => tab.to)).toEqual(["lobby", "history", "settings"])
+	test("the shell links only to the lobby, friends, history and settings, in that order", () => {
+		expect(tabs.map((tab) => tab.to)).toEqual(["lobby", "friends", "history", "settings"])
 	})
 })

@@ -123,6 +123,7 @@ export const userHarness = (
 				run(user.declineInvite(inviteId, inviteeId, reason)),
 			closeInvite: (inviteId: InviteId, reason: InviteClosedReason) =>
 				run(user.closeInvite(inviteId, reason)),
+			friendsChanged: () => run(user.friendsChanged()),
 			checkClosableExit: () => runExit(user.checkClosable()),
 			closeAccountExit: () => runExit(user.closeAccount()),
 			/** The Durable Object's alarm, fired by hand. */
@@ -221,6 +222,7 @@ export const fakeUserNs = (options: { failFirst?: number; dieFirst?: number } = 
 			attempt("declineInvite", userId, [inviteId, inviteeId, reason]),
 		closeInvite: (userId, inviteId, reason) => attempt("closeInvite", userId, [inviteId, reason]),
 		checkClosable: (userId) => attempt("checkClosable", userId),
+		friendsChanged: (userId) => attempt("friendsChanged", userId),
 		closeAccount: (userId) => attempt("closeAccount", userId),
 	})
 	return { calls, headers, layer }

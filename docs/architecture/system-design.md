@@ -49,12 +49,13 @@ flowchart LR
     R["Room object<br/>one per match"]
     D1[("D1 database")]
   end
-  Web -- "HTTPS: sign-in, history" --> W
+  Web -- "HTTPS: sign-in, history, friends" --> W
   Web -- "lobby socket" --> W
   Web -- "room socket" --> W
   W -- "forwards lobby socket" --> U
   W -- "forwards room socket" --> R
-  W -- "users, sessions, history" --> D1
+  W -- "users, sessions, friendships, history" --> D1
+  W -- "friendsChanged" --> U
   U -- "join, leave" --> M
   M -- "claim, unclaim, notifyMatch, release" --> U
   M -- "init" --> R
@@ -65,16 +66,17 @@ flowchart LR
 
 Every piece of state has exactly one owner. Other parts ask the owner and never keep their own copy.
 
-| Part                | Owns                                                                               |
-| ------------------- | ---------------------------------------------------------------------------------- |
-| `packages/engine`   | Nothing. It is a set of pure rule functions that the client and the Room both run. |
-| `packages/protocol` | The message schemas, the HTTP API contract and `RulesConfig`                       |
-| Worker              | Nothing between requests. It checks sessions and routes sockets.                   |
-| User object         | The user's status, their lobby sockets, and the invites they sent                  |
-| Matchmaker object   | One waiting list                                                                   |
-| Room object         | The board, the turn, the clocks, the room sockets, and the rematch window          |
-| D1                  | Users, sign-in accounts, sessions, and finished matches                            |
-| Client              | Local settings, the path the player is building, and animation state               |
+| Part                | Owns                                                                                                                                                                           |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `packages/engine`   | Nothing. It is a set of pure rule functions that the client and the Room both run.                                                                                             |
+| `packages/protocol` | The message schemas, the HTTP API contract and `RulesConfig`                                                                                                                   |
+| Worker              | Nothing between requests. It checks sessions and routes sockets.                                                                                                               |
+| User object         | The user's status, their lobby sockets, and the invites they sent                                                                                                              |
+| Matchmaker object   | One waiting list                                                                                                                                                               |
+| Room object         | The board, the turn, the clocks, the room sockets, and the rematch window                                                                                                      |
+| D1                  | Users, sign-in accounts, sessions, friendships, and finished matches                                                                                                           |
+| Friendships         | D1, two rows for each pair. The Worker writes both in one batch. The User object keeps no friend data: it only sends `friends:changed` to its sockets when the Worker says so. |
+| Client              | Local settings, the path the player is building, and animation state                                                                                                           |
 
 Two rules follow from this table:
 
@@ -234,7 +236,7 @@ The code is good once, so a D1 failure retries the last two steps and never the 
 
 After the session exists, the callback reads the user's name and avatar from D1 and sends them to the User object with `setProfile`. This copy is refreshed at each sign-in. It is a convenience and not a step the sign-in depends on: if the call fails, the callback logs it and sends the player on to `/lobby`, and the User object loads the profile from D1 the first time it needs one and has none.
 
-A new user gets a username in the same batch as the `users` row ([the generation rules](database-design.md#migration-0002_friendssql-the-username)). A user who signed in before usernames existed has none, and the first sign-in after the migration fills it, using the email of the account that signed in. Linking a provider to a signed-in user never generates one. A dev sign-in builds the username the same way from the dev name.
+A new user gets a username in the same batch as the `users` row ([the generation rules](database-design.md#migration-0002_friendssql-the-username-and-the-friendships)). A user who signed in before usernames existed has none, and the first sign-in after the migration fills it, using the email of the account that signed in. Linking a provider to a signed-in user never generates one. A dev sign-in builds the username the same way from the dev name.
 
 The user is found by provider and provider user id, never by email alone. If the provider id is new and the request carries a valid session cookie, the callback links that provider to the signed-in user, adding an `accounts` row and no `users` row. Otherwise it creates a user and an account in one batch. The provider's access token is used to read the profile and is never stored.
 
@@ -279,6 +281,44 @@ A request with no cookie, or with a cookie that is not a token, still gets 204 a
 ```
 
 The sessions go first, so a tab whose socket the User object closes cannot open a new one: its reconnect gets 401 and it stops, as after a sign-out. Every step is safe to run twice. A failure after the sessions are gone leaves the player signed out with the account still there, and they sign in and delete again. The tab that deleted goes to the landing page, which shows "Your account was deleted." once.
+
+### Friend requests
+
+A player finds another by exact username (`GET /api/users/search`, which answers the `relation`), sends a request, and the other accepts or declines. The Friends screen shows both sides. Each pair is two rows of `friendships`, written in one batch ([the table](database-design.md#migration-0002_friendssql-the-username-and-the-friendships)). A write tells the other user's object, which tells its open tabs to fetch again.
+
+```
+-> POST /api/friends/requests { userId }
+  -> check the session                          R: Db        E: NotSignedIn -> escape 401
+  -> check the Origin header                                 E: BadOrigin -> escape 403
+  -> count the request against the user         R: SearchLimiter  E: RateLimited -> escape 429
+  -> the user exists and is not the caller                   E: NotFound -> escape 404
+  -> read the caller's row for that user        R: Db
+    friends  -> E: AlreadyFriends -> escape 409
+    outgoing -> nothing to write, 204, no notice
+    incoming -> accept it (below)
+    none     -> count outgoing and friends of the caller     E: FriendLimit -> escape 409
+             -> batch: insert (me, other, outgoing) and (other, me, incoming)
+                                                             E: D1Failed -> retry x1, then escape 503
+  -> tell the other user                        R: UserNs    E: RpcFailed -> retry x2, then log, still 204
+    -> User.friendsChanged                      send `friends:changed` to every lobby socket
+
+-> POST /api/friends/requests/:userId/accept
+  -> session, Origin
+  -> the caller's row is incoming                            E: NotFound -> escape 404
+  -> both users have fewer than 200 friends                  E: FriendLimit -> escape 409
+  -> batch: set both rows to friends                         E: D1Failed -> retry x1, then escape 503
+  -> tell the other user
+
+-> DELETE /api/friends/requests/:userId       delete both rows that are outgoing or incoming; a friend stays
+-> DELETE /api/friends/:userId                delete both rows that are friends; a pending request stays
+  -> a delete that finds no row is 204 and tells nobody; one that deletes tells the other user
+
+-> GET /api/friends/:userId/stats
+  -> the caller's row is friends                             E: NotFriends -> escape 403
+  -> the friend's record, and the caller's record against them, without aborted matches
+```
+
+The client fetches `GET /api/friends` when the Friends screen opens, after each of its own writes, and when the lobby socket sends `friends:changed` or comes back after a drop. The Worker never tells the player who made the write. Removing a friend closes nothing else: a match or an invite in progress goes on.
 
 ### Open a socket
 
@@ -902,34 +942,36 @@ The `nextCursor` is set only when a match follows the page, so the last page has
 
 The flows above each say how a step fails. This table collects the decisions in one place.
 
-| Error                                    | Where        | What happens                                                                                                                                                                                                                                                                 |
-| ---------------------------------------- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `IllegalTurn`, `IllegalDam`, `StaleSeq`  | Room         | Escape. Only the sender gets `game:rejected`, and nothing changes. The client plays the invalid-move sound and keeps the path.                                                                                                                                               |
-| `StatusConflict`, `InviteClosed`         | User object  | Escape. The sender gets `error` or `invite:closed`. Opening a closed link answers 404.                                                                                                                                                                                       |
-| `InvalidTarget`, `InviteTaken`           | User object  | Escape. The opener's request fails: `InvalidTarget` answers 400 and `InviteTaken` answers 409.                                                                                                                                                                               |
-| `InMatch`                                | User object  | Escape. `DELETE /api/me` answers 409, and Settings says to finish or leave the match first.                                                                                                                                                                                  |
-| `UsernameTaken`                          | Worker       | Escape. `PATCH /api/me/username` answers 409, and the Settings field says the name is taken. Nothing changes.                                                                                                                                                                |
-| `RateLimited` on the user search         | Worker       | Escape. `GET /api/users/search` over 20 in 60 seconds for the user answers 429, and no search runs.                                                                                                                                                                          |
-| A username clash in generation           | Worker       | Retry with `name2` to `name5`, then a random 4 to 6 digit suffix. The 20th clash in a row dies, so the sign-in fails and is not retried.                                                                                                                                     |
-| `ParseError` on a client message         | Any socket   | Escape. The message is rejected, and the sender gets an `error` message with `tag: "ParseError"`. After 10 bad messages in one minute, the socket closes with code 1008.                                                                                                     |
-| `OAuthFailed`                            | Worker       | Escape to the landing page with a plain message                                                                                                                                                                                                                              |
-| `RateLimited`                            | Worker, User | Escape. `start` answers 429, and `callback` redirects to the landing page with `rate_limited`. A socket upgrade is accepted and closed with 4029. An `invite:send` over 5 in 60 seconds for the user gets an `error` message with `tag: "RateLimited"`, and nothing changes. |
-| `RateLimitError`                         | Worker       | The Worker logs it and the request goes on, so a broken limiter never blocks sign-in, a socket or an invite.                                                                                                                                                                 |
-| `ProviderUnavailable`                    | Worker       | Retry twice with 200 ms between tries, then escape with "Try again"                                                                                                                                                                                                          |
-| `RpcFailed` copying the profile          | Worker       | Retry twice with 100 ms between tries, then log it. The sign-in finishes, and the User object loads the profile from D1 when it has none.                                                                                                                                    |
-| `RpcFailed`                              | Any object   | Retry twice with 100 ms between tries, then the escape that the flow names. The Worker's open-invite call retries only its own call to the inviter: a failure the inviter reports about the opener is 503 at once.                                                           |
-| `RpcFailed` asking the inviter to accept | User object  | Retry twice, then stay `accepting` and ask again from the alarm every 10 seconds until the inviter answers. The tab gets an `error` message.                                                                                                                                 |
-| `D1Failed` during a request              | Worker       | Retry once, then escape 503. The sign-in callback retries twice.                                                                                                                                                                                                             |
-| `D1Failed` extending a session           | Worker       | Escape. The failure is logged and the session stays valid on its old expiry. The next request tries again.                                                                                                                                                                   |
-| `D1Failed` in the daily session cleanup  | Worker cron  | Escape. The failure is logged, and the next day's run deletes the rows.                                                                                                                                                                                                      |
-| `D1Failed` in the history write          | Room         | Escape to the outbox. The alarm retries with a backoff of up to 1 hour.                                                                                                                                                                                                      |
-| `D1Failed` loading a profile             | Room         | Retry once, then close that socket with code 1011. The client reconnects and gets a snapshot.                                                                                                                                                                                |
-| `D1Failed` loading the card for `claim`  | User object  | Retry once, then die. The Matchmaker sees `RpcFailed`, retries twice, and drops the user, who stays `queued` and can leave.                                                                                                                                                  |
-| `StorageFailed`                          | Any object   | Die. The object may keep running. On a socket message, the Room closes the sender's socket with code 1011, as it does for any bug there. The client reconnects and gets a snapshot.                                                                                          |
-| The engine throws                        | Room         | Die. The engine returns rule errors as values, so a throw is a bug.                                                                                                                                                                                                          |
-| `ParseError` on our own stored data      | Any          | Die                                                                                                                                                                                                                                                                          |
+| Error                                                     | Where        | What happens                                                                                                                                                                                                                                                                 |
+| --------------------------------------------------------- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `IllegalTurn`, `IllegalDam`, `StaleSeq`                   | Room         | Escape. Only the sender gets `game:rejected`, and nothing changes. The client plays the invalid-move sound and keeps the path.                                                                                                                                               |
+| `StatusConflict`, `InviteClosed`                          | User object  | Escape. The sender gets `error` or `invite:closed`. Opening a closed link answers 404.                                                                                                                                                                                       |
+| `InvalidTarget`, `InviteTaken`                            | User object  | Escape. The opener's request fails: `InvalidTarget` answers 400 and `InviteTaken` answers 409.                                                                                                                                                                               |
+| `InMatch`                                                 | User object  | Escape. `DELETE /api/me` answers 409, and Settings says to finish or leave the match first.                                                                                                                                                                                  |
+| `UsernameTaken`                                           | Worker       | Escape. `PATCH /api/me/username` answers 409, and the Settings field says the name is taken. Nothing changes.                                                                                                                                                                |
+| `RateLimited` on the user search                          | Worker       | Escape. `GET /api/users/search` and `POST /api/friends/requests` together, over 20 in 60 seconds for the user, answer 429, and nothing runs or is written.                                                                                                                   |
+| `NotFound`, `AlreadyFriends`, `FriendLimit`, `NotFriends` | Worker       | Escape. The friends route answers 404, 409, 409 and 403, and nothing changes. The Friends screen shows the limit, and reads the others from the lists it fetches next.                                                                                                       |
+| `RpcFailed` telling the other user (`friendsChanged`)     | Worker       | Retry twice with 100 ms between tries, then log it. The write is done, so the route still answers 204. The other player's tab shows the change at its next fetch: a reopen, or the next `friends:changed`, or a reconnect of its socket.                                     |
+| A username clash in generation                            | Worker       | Retry with `name2` to `name5`, then a random 4 to 6 digit suffix. The 20th clash in a row dies, so the sign-in fails and is not retried.                                                                                                                                     |
+| `ParseError` on a client message                          | Any socket   | Escape. The message is rejected, and the sender gets an `error` message with `tag: "ParseError"`. After 10 bad messages in one minute, the socket closes with code 1008.                                                                                                     |
+| `OAuthFailed`                                             | Worker       | Escape to the landing page with a plain message                                                                                                                                                                                                                              |
+| `RateLimited`                                             | Worker, User | Escape. `start` answers 429, and `callback` redirects to the landing page with `rate_limited`. A socket upgrade is accepted and closed with 4029. An `invite:send` over 5 in 60 seconds for the user gets an `error` message with `tag: "RateLimited"`, and nothing changes. |
+| `RateLimitError`                                          | Worker       | The Worker logs it and the request goes on, so a broken limiter never blocks sign-in, a socket or an invite.                                                                                                                                                                 |
+| `ProviderUnavailable`                                     | Worker       | Retry twice with 200 ms between tries, then escape with "Try again"                                                                                                                                                                                                          |
+| `RpcFailed` copying the profile                           | Worker       | Retry twice with 100 ms between tries, then log it. The sign-in finishes, and the User object loads the profile from D1 when it has none.                                                                                                                                    |
+| `RpcFailed`                                               | Any object   | Retry twice with 100 ms between tries, then the escape that the flow names. The Worker's open-invite call retries only its own call to the inviter: a failure the inviter reports about the opener is 503 at once.                                                           |
+| `RpcFailed` asking the inviter to accept                  | User object  | Retry twice, then stay `accepting` and ask again from the alarm every 10 seconds until the inviter answers. The tab gets an `error` message.                                                                                                                                 |
+| `D1Failed` during a request                               | Worker       | Retry once, then escape 503. The sign-in callback retries twice.                                                                                                                                                                                                             |
+| `D1Failed` extending a session                            | Worker       | Escape. The failure is logged and the session stays valid on its old expiry. The next request tries again.                                                                                                                                                                   |
+| `D1Failed` in the daily session cleanup                   | Worker cron  | Escape. The failure is logged, and the next day's run deletes the rows.                                                                                                                                                                                                      |
+| `D1Failed` in the history write                           | Room         | Escape to the outbox. The alarm retries with a backoff of up to 1 hour.                                                                                                                                                                                                      |
+| `D1Failed` loading a profile                              | Room         | Retry once, then close that socket with code 1011. The client reconnects and gets a snapshot.                                                                                                                                                                                |
+| `D1Failed` loading the card for `claim`                   | User object  | Retry once, then die. The Matchmaker sees `RpcFailed`, retries twice, and drops the user, who stays `queued` and can leave.                                                                                                                                                  |
+| `StorageFailed`                                           | Any object   | Die. The object may keep running. On a socket message, the Room closes the sender's socket with code 1011, as it does for any bug there. The client reconnects and gets a snapshot.                                                                                          |
+| The engine throws                                         | Room         | Die. The engine returns rule errors as values, so a throw is a bug.                                                                                                                                                                                                          |
+| `ParseError` on our own stored data                       | Any          | Die                                                                                                                                                                                                                                                                          |
 
-Every call that is retried must be safe to receive twice. `join`, `leave`, `claim`, `unclaim`, `notifyMatch`, `init`, `release`, `moveRoom`, `openInvite`, `deliverInvite`, `declineInvite`, `closeInvite`, `acceptInvite`, `checkClosable` and `closeAccount` all check the ids they get, and they give the same answer to a repeat.
+Every call that is retried must be safe to receive twice. `join`, `leave`, `claim`, `unclaim`, `notifyMatch`, `init`, `release`, `moveRoom`, `openInvite`, `deliverInvite`, `declineInvite`, `closeInvite`, `acceptInvite`, `friendsChanged`, `checkClosable` and `closeAccount` all check the ids they get, and they give the same answer to a repeat.
 
 ## Tests swap the services, not the graph
 
@@ -1030,12 +1072,12 @@ The renderer sits behind one interface. Canvas 2D implements it in Phase 1, and 
 
 These choices are hard to change later. A question that starts with "Decided:" is settled. The others are open.
 
-1. Decided: a player finds a friend with an invite link, shared with Web Share or copied. The three options compare like this:
+1. Decided: friend list with request and accept. A player finds another by exact username, sends a request, and the other accepts or declines. The three options compared like this:
    - Search by name. Privacy: it shows display names to strangers, and names are not unique, so a search can pick the wrong person. Effort: a search endpoint, an index and a rule for duplicate names. Friends not online: an invite lasts 60 seconds, so an offline friend misses it.
-   - Friend list. Privacy: the best of the three, because only friends see each other. Effort: the most, with friend requests, accepts, removal, blocking and a table. Friends not online: the friend sees the invite only if it waits in their inbox.
+   - Friend list. Privacy: the best of the three, because only friends see each other. Effort: the most, with friend requests, accepts, removal and a table. Friends not online: the friend sees the invite only if it waits in their inbox.
    - Invite link. Privacy: no names are exposed, and only people who get the link can open it. Effort: the least, with no friend list, no search and no table. Friends not online: the link waits for 10 minutes and works when the friend arrives, even after a sign-in.
 
-   The link takes the least work, exposes no names and reaches friends who are not online yet. Its cost: the invite waits for someone to open the link instead of going to a known user. [Invite a friend](#invite-a-friend) has the flow.
+   The list wins on privacy, and the username makes a search exact, so it cannot pick the wrong person. Its cost is the table, the requests and the caps (200 friends, 50 requests waiting). Blocking is not built. A request that the other player sent first is accepted by sending one back. [Friend requests](#friend-requests) has the flow. Presence, and inviting a friend to play, come in the next slices of the friends epic. Until they land, the invite link in [Invite a friend](#invite-a-friend) stays the way to invite.
 
 2. Decided: the player who moved second in the last match moves first in the rematch.
 3. Decided: one Matchmaker per mode and preset, six in total, because the queue only pairs players with the same preset.

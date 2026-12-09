@@ -93,10 +93,10 @@ export const setUsername = (username: Username): Promise<"saved" | "taken" | "fa
 		),
 	)
 
-/** An exact username search. The card, or null for nobody; `rate_limited` or `failed` when the Worker could not answer. */
+/** An exact username search. The card with the caller's relation to it, or null for nobody; `rate_limited` or `failed` when the Worker could not answer. */
 export const searchUser = (
 	username: string,
-): Promise<Api.UserCard | null | "rate_limited" | "failed"> =>
+): Promise<Api.SearchHit | null | "rate_limited" | "failed"> =>
 	runApi((client) =>
 		client.users.search({ query: { username } }).pipe(
 			Effect.catchTags({

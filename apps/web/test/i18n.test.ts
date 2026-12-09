@@ -154,6 +154,7 @@ describe("the screens under Indonesian", () => {
 	test("the tab labels are Indonesian", () => {
 		expect(tabs.map((tab) => String(tab.label({}, inIndonesian)))).toEqual([
 			"Main",
+			"Teman",
 			"Riwayat",
 			"Pengaturan",
 		])

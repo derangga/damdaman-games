@@ -65,6 +65,7 @@ const app = (steps: { check?: Step; close?: Step } = {}) => {
 		closeInvite: () => never,
 		openInvite: () => never,
 		checkClosable: (userId) => call("checkClosable", steps.check, userId),
+		friendsChanged: () => never,
 		closeAccount: (userId) => call("closeAccount", steps.close, userId),
 	})
 	const routes = layerRoutes({
@@ -169,6 +170,33 @@ describe("DELETE /api/me", () => {
 		expect(world.rows("matches")).toBe(1)
 		expect(world.rows("match_players")).toBe(1)
 		expect((await world.get("/api/me", cookie)).status).toBe(401)
+	})
+
+	test("both rows of every friendship and request of the user go, and the rest stay", async () => {
+		const world = app()
+		const leaver = await world.signIn("Budi")
+		const friend = await world.signIn("Sekar")
+		const asked = await world.signIn("Dewi")
+		const askedBy = await world.signIn("Ayu")
+		const bystander = await world.signIn("Rina")
+		const insert = (user: UserId, other: UserId, state: string) =>
+			world.db.sqlite.run("INSERT INTO friendships VALUES (?, ?, ?, 0)", [user, other, state])
+		const pair = (a: UserId, b: UserId, mine: string, theirs: string) => {
+			insert(a, b, mine)
+			insert(b, a, theirs)
+		}
+		pair(leaver.userId, friend.userId, "friends", "friends")
+		pair(leaver.userId, asked.userId, "outgoing", "incoming")
+		pair(askedBy.userId, leaver.userId, "outgoing", "incoming")
+		pair(friend.userId, bystander.userId, "friends", "friends")
+
+		expect((await world.remove({ origin, cookie: leaver.cookie })).status).toBe(204)
+
+		const count = (where: string, ...params: Array<UserId>) =>
+			world.db.sqlite.query(`SELECT COUNT(*) AS n FROM friendships WHERE ${where}`).get(...params)
+		expect(count("user_id = ? OR friend_id = ?", leaver.userId, leaver.userId)).toEqual({ n: 0 })
+		// The two rows between the other pair stay.
+		expect(count("1 = 1")).toEqual({ n: 2 })
 	})
 
 	test("the opponent's History still lists the match, with no opponent, and their totals do not change", async () => {

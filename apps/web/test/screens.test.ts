@@ -117,6 +117,7 @@ const lobbyWith = (state: Partial<LobbyState>) => {
 		inviteOut: null,
 		notice: null,
 		matchFound: null,
+		friendsVersion: 0,
 		...state,
 	})
 	return lobby

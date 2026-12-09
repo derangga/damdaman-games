@@ -560,3 +560,25 @@ describe("stored data", () => {
 		expect(Exit.hasDies(await user.claimExit(roomId))).toBe(true)
 	})
 })
+
+describe("friendsChanged", () => {
+	test("sends friends:changed to every tab, and changes no status", async () => {
+		const { user } = await started()
+		const first = await user.connect()
+		const second = await user.connect()
+		await user.friendsChanged()
+		for (const socket of [first, second]) {
+			expect(messages(socket).at(-1)).toEqual(server["friends:changed"].make({}))
+			expect(kinds(socket)).toEqual(["lobby:status", "friends:changed"])
+		}
+	})
+
+	test("a repeat sends it again and is harmless, and with no tab open it does nothing", async () => {
+		const { user } = await started()
+		await user.friendsChanged()
+		const socket = await user.connect()
+		await user.friendsChanged()
+		await user.friendsChanged()
+		expect(kinds(socket)).toEqual(["lobby:status", "friends:changed", "friends:changed"])
+	})
+})

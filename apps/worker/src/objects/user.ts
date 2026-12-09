@@ -53,6 +53,7 @@ export interface UserRpc {
 		reason: InviteClosedReason,
 	) => Effect.Effect<void>
 	readonly closeInvite: (inviteId: InviteId, reason: InviteClosedReason) => Effect.Effect<void>
+	readonly friendsChanged: () => Effect.Effect<void>
 	readonly checkClosable: () => Effect.Effect<void, InMatch>
 	readonly closeAccount: () => Effect.Effect<void, InMatch | RpcFailed>
 }

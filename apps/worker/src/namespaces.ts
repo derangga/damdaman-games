@@ -173,6 +173,11 @@ export const userNs = (users: UserBinding): UserNs["Service"] => ({
 			.getByName(userId)
 			.closeInvite(inviteId, reason)
 			.pipe(Effect.mapError(rpcFailed(userId))),
+	friendsChanged: (userId) =>
+		users
+			.getByName(userId)
+			.friendsChanged()
+			.pipe(Effect.mapError(rpcFailed(userId))),
 	checkClosable: (userId) =>
 		users
 			.getByName(userId)

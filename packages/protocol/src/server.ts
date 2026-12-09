@@ -40,6 +40,8 @@ export const ServerMsg = Schema.TaggedUnion({
 	"match:found": { roomId: RoomId, opponent: PlayerCard },
 	"invite:received": InviteIn.fields,
 	"invite:closed": { inviteId: InviteId, reason: InviteClosedReason },
+	/** A friendship of this user changed, or a request came or went. The client fetches `/api/friends` again. */
+	"friends:changed": {},
 	error: { tag: Schema.String, message: Schema.String },
 	// Room
 	"room:snapshot": { view: MatchView },

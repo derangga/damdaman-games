@@ -4,6 +4,7 @@ import { fetchMe } from "../auth/api"
 import { useLobby } from "../lobby/store"
 import { acceptingAtom } from "./accepting"
 import { Alert } from "./Alert"
+import { Friends } from "./Friends"
 import { History } from "./History"
 import { Landing } from "./Landing"
 import { Lobby } from "./Lobby"
@@ -32,6 +33,8 @@ const Screen = ({ route }: { route: Route }) => {
 			return <Setup />
 		case "settings":
 			return <Settings />
+		case "friends":
+			return <Friends />
 		case "history":
 			return <History />
 		default:
@@ -44,7 +47,7 @@ const Screen = ({ route }: { route: Route }) => {
  * interrupted. The tutorial holds it too, outside the shell: it is practice, so a player still in the queue goes to the
  * match the lobby finds.
  */
-const lobbyRoutes = new Set<Route>(["lobby", "setup", "settings", "history"])
+const lobbyRoutes = new Set<Route>(["lobby", "setup", "friends", "settings", "history"])
 
 /** Goes to the match when the lobby finds one, and shows what the lobby has to say. */
 const LobbyWatcher = () => {

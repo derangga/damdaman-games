@@ -11,6 +11,7 @@ export type ScreenMotion = "fade" | "forward" | "back" | "match"
 const depth = {
 	landing: 0,
 	lobby: 1,
+	friends: 1,
 	history: 1,
 	settings: 1,
 	setup: 2,

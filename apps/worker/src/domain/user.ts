@@ -113,6 +113,11 @@ const setProfile = Effect.fn("user.setProfile")(
 	(effect) => effect.pipe(Effect.catchTag("StorageFailed", Effect.die)),
 )
 
+/** A friendship of this user changed: every tab fetches the friend list again. Changes nothing, so a repeat only costs a fetch. */
+const friendsChanged = Effect.fn("user.friendsChanged")(function* () {
+	yield* broadcast(ServerMsg.cases["friends:changed"].make({}))
+})
+
 /**
  * `claim(roomId)`: `queued` to `in_match`, and every tab gets `lobby:status`. The answer is the user's own card, which
  * the Matchmaker hands to the opponent. The same room again changes nothing, sends nothing, and answers with the card
@@ -507,6 +512,7 @@ const make = Effect.fn("user.make")(function* (options: { readonly userId: UserI
 			declineInvite(inviteId, inviteeId, reason).pipe(Effect.provideContext(services)),
 		closeInvite: (inviteId: InviteId, reason: InviteClosedReason) =>
 			closeInvite(inviteId, reason).pipe(Effect.provideContext(services)),
+		friendsChanged: () => friendsChanged().pipe(Effect.provideContext(services)),
 		checkClosable: () => checkClosable().pipe(Effect.provideContext(services)),
 		closeAccount: () => closeAccount(memory).pipe(Effect.provideContext(services)),
 		/** The Durable Object's alarm: the invite deadlines and the stale claim. */

@@ -13,6 +13,7 @@ export const screens = {
 	setup: { path: "/setup", title: m.title_setup },
 	match: { path: "/match", title: m.title_match },
 	tutorial: { path: "/tutorial", title: m.title_tutorial },
+	friends: { path: "/friends", title: m.nav_friends },
 	history: { path: "/history", title: m.nav_history },
 	settings: { path: "/settings", title: m.nav_settings },
 	rules: { path: "/rules", title: m.title_rules },

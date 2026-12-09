@@ -108,7 +108,26 @@ describe("lobby store fold", () => {
 			inviteOut: null,
 			notice: null,
 			matchFound: null,
+			friendsVersion: 0,
 		})
+	})
+
+	test("friends:changed counts a reason to fetch the friend list again, every time it comes", () => {
+		const { fake, state } = rig()
+		fake.receive(server["friends:changed"].make({}))
+		expect(state().friendsVersion).toBe(1)
+		fake.receive(server["friends:changed"].make({}))
+		expect(state().friendsVersion).toBe(2)
+	})
+
+	test("a socket that comes back counts one too, because a message sent while it was down is lost; the first connect does not", () => {
+		const { fake, state } = rig()
+		fake.connection("live")
+		expect(state().friendsVersion).toBe(0)
+		fake.connection("connecting")
+		expect(state().friendsVersion).toBe(0)
+		fake.connection("live")
+		expect(state().friendsVersion).toBe(1)
 	})
 
 	test("connection follows the socket", () => {

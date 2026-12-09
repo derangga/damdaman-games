@@ -118,7 +118,7 @@ const pageWhere = (
 }
 
 /** Wins, losses and draws over all of this user's matches. Aborted ones are left out of the query, so they count in none. */
-const loadTotals = Effect.fn("history.loadTotals")(function* (userId: UserId) {
+export const loadTotals = Effect.fn("history.loadTotals")(function* (userId: UserId) {
 	const db = yield* Db
 	const rows = yield* decodeRows(
 		TotalRow,

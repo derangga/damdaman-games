@@ -60,6 +60,7 @@ const world = async () => {
 		declineInvite: () => Effect.die("unused"),
 		closeInvite: () => Effect.die("unused"),
 		checkClosable: () => Effect.die("unused"),
+		friendsChanged: () => Effect.die("unused"),
 		closeAccount: () => Effect.die("unused"),
 	})
 	const roomsNs = Layer.succeed(RoomNs, {

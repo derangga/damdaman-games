@@ -15,6 +15,7 @@ flowchart LR
     users
     accounts
     sessions
+    friendships
     matches
     match_players
   end
@@ -50,6 +51,7 @@ The rule for picking a store: data that must outlive a match, or that other user
 erDiagram
   users ||--o{ accounts : "signs in with"
   users ||--o{ sessions : has
+  users ||--o{ friendships : "has two rows per pair"
   users ||--o{ match_players : plays
   matches ||--|{ match_players : has
   users {
@@ -70,6 +72,12 @@ erDiagram
     TEXT token_hash PK
     TEXT user_id FK
     INTEGER expires_at
+    INTEGER created_at
+  }
+  friendships {
+    TEXT user_id PK
+    TEXT friend_id PK
+    TEXT state
     INTEGER created_at
   }
   matches {
@@ -94,13 +102,14 @@ erDiagram
   }
 ```
 
-| Table           | One row is                                    | Written by                                        | Read by                                             |
-| --------------- | --------------------------------------------- | ------------------------------------------------- | --------------------------------------------------- |
-| `users`         | A player                                      | Worker, at the first sign-in                      | Worker, for the lobby and the User object's profile |
-| `accounts`      | One sign-in method for a user, such as GitHub | Worker, at sign-in                                | Worker, at sign-in                                  |
-| `sessions`      | One signed-in browser                         | Worker, at sign-in, sign-out and account deletion | Worker, on every request and socket upgrade         |
-| `matches`       | One finished match                            | Room, when the match ends                         | Worker, for history                                 |
-| `match_players` | One player's part in one finished match       | Room, when the match ends                         | Worker, for history                                 |
+| Table           | One row is                                          | Written by                                        | Read by                                             |
+| --------------- | --------------------------------------------------- | ------------------------------------------------- | --------------------------------------------------- |
+| `users`         | A player                                            | Worker, at the first sign-in                      | Worker, for the lobby and the User object's profile |
+| `accounts`      | One sign-in method for a user, such as GitHub       | Worker, at sign-in                                | Worker, at sign-in                                  |
+| `sessions`      | One signed-in browser                               | Worker, at sign-in, sign-out and account deletion | Worker, on every request and socket upgrade         |
+| `friendships`   | One player's side of a friend request or friendship | Worker, on each friends write                     | Worker, for the friend list, search and stats       |
+| `matches`       | One finished match                                  | Room, when the match ends                         | Worker, for history                                 |
+| `match_players` | One player's part in one finished match             | Room, when the match ends                         | Worker, for history                                 |
 
 One user can link both Google and GitHub, so `accounts` is a separate table. The schema allows it from the start, even though linking a second provider comes later.
 
@@ -167,7 +176,7 @@ CREATE INDEX match_players_by_user ON match_players(user_id, ended_at DESC);
 
 `match_players.ended_at` copies `matches.ended_at`. The copy lets the history query sort with the index alone, without reading `matches` first.
 
-### Migration `0002_friends.sql`: the username
+### Migration `0002_friends.sql`: the username and the friendships
 
 ```sql
 ALTER TABLE users ADD COLUMN username TEXT;
@@ -175,7 +184,7 @@ ALTER TABLE users ADD COLUMN username TEXT;
 CREATE UNIQUE INDEX users_by_username ON users(username);
 ```
 
-The column is nullable: `ALTER TABLE` cannot add a `NOT NULL` column without a default, and the rows that exist have no name yet. A user with no username gets one at the next sign-in. SQLite lets a unique index hold many `NULL`s, so the users still waiting for a name do not clash. The friends tables of the same epic join this file later.
+The column is nullable: `ALTER TABLE` cannot add a `NOT NULL` column without a default, and the rows that exist have no name yet. A user with no username gets one at the next sign-in. SQLite lets a unique index hold many `NULL`s, so the users still waiting for a name do not clash.
 
 A username matches `^[a-z0-9_]{3,20}$` and is always stored in lowercase, so the unique index is also a case-insensitive match. One schema, `Username` in `packages/protocol`, checks the format for the generator, `PATCH /api/me/username` and the Settings field.
 
@@ -188,30 +197,53 @@ Generation runs only when the `users` row is inserted, and for a found account w
 
 The retry is also what settles two sign-ups racing for one name: both insert, the unique index lets one batch commit, and the loser's batch writes nothing and takes the next suffix. Both `Db` adapters tell a UNIQUE violation apart from other failures: `D1Failed.unique` holds the constraint as D1 and SQLite name it (`users.username`). Only `users.username` means "try the next name". A violation of another key, such as the `accounts` primary key when two callbacks race, stays an ordinary `D1Failed` and the sign-in retries it.
 
+A friend request and a friendship share one table, `friendships`, and the same file holds both parts of the friends epic:
+
+```sql
+CREATE TABLE friendships (
+	user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	friend_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	state TEXT NOT NULL CHECK (state IN ('outgoing', 'incoming', 'friends')),
+	created_at INTEGER NOT NULL,
+	PRIMARY KEY (user_id, friend_id)
+);
+
+CREATE INDEX friendships_by_friend ON friendships(friend_id);
+```
+
+Each pair has two rows, one from each side: `(a, b, 'outgoing')` and `(b, a, 'incoming')` for a request a sent, and `(a, b, 'friends')` with `(b, a, 'friends')` once b accepts. Both rows are always written, updated and deleted in one `batch`, so a pair never has one row. The primary key serves every read of a user's own rows, because each query starts with `user_id = ?`. `friendships_by_friend` exists only for the account-deletion cascade: SQLite removes the rows that name the deleted user as `friend_id`, and without the index that is a read of the whole table. The caps are 200 friends and 50 outgoing requests for a player, and the Worker checks them with a count before the batch. The caps are soft: writes that run in parallel can pass them, by as many as the send rate limit and the requests already pending allow. An accept updates the caller's row only while it is `incoming` and the other side's only while it is `outgoing`, so a stale accept after a cancel and a new request the other way changes nothing. A player may not have a row to themselves: the Worker answers `NotFound` before it writes.
+
 ### Queries
 
 Every query the app runs is listed here, with the index it uses. A new query needs a row in this table and, if no index fits, a new migration.
 
-| Query                     | When                                                  | SQL shape                                                                                                                       | Index                   |
-| ------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
-| Find a session            | Every request and socket upgrade                      | `SELECT user_id, expires_at FROM sessions WHERE token_hash = ?`                                                                 | Primary key             |
-| Extend a session          | When fewer than 7 days are left                       | `UPDATE sessions SET expires_at = ? WHERE token_hash = ?`                                                                       | Primary key             |
-| Find an account           | Sign-in                                               | `SELECT a.user_id, u.username FROM accounts a JOIN users u ON u.id = a.user_id WHERE a.provider = ? AND a.provider_user_id = ?` | Primary key             |
-| Create a user and account | First sign-in                                         | Two `INSERT`s in one `batch`; the `users` row carries the generated `username`. A UNIQUE clash on it retries with the next name |                         |
-| Create a dev user         | Dev sign-in, local only                               | `INSERT INTO users ...` with a `username` and the session, in one `batch`, with no `accounts` row                               |                         |
-| Fill a username           | Sign-in of an account whose user has `username` NULL  | `UPDATE users SET username = ? WHERE id = ? AND username IS NULL`, retried with the next name on a UNIQUE clash                 | Primary key             |
-| Set a username            | `PATCH /api/me/username`                              | `UPDATE users SET username = ? WHERE id = ?`. A UNIQUE clash is `UsernameTaken`                                                 | Primary key             |
-| Search a user             | `GET /api/users/search`                               | `SELECT id, display_name, username, avatar_url FROM users WHERE username = ? AND id <> ?`                                       | `users_by_username`     |
-| Load me                   | `GET /api/me`                                         | `SELECT display_name, avatar_url, username FROM users WHERE id = ?`                                                             | Primary key             |
-| Create a session          | Sign-in                                               | `INSERT INTO sessions ...`                                                                                                      |                         |
-| Delete a session          | Sign-out                                              | `DELETE FROM sessions WHERE token_hash = ?`                                                                                     | Primary key             |
-| Delete expired sessions   | Once a day                                            | `DELETE FROM sessions WHERE expires_at < ?`                                                                                     | `sessions_by_expiry`    |
-| Delete a user's sessions  | Account deletion                                      | `DELETE FROM sessions WHERE user_id = ?`                                                                                        | `sessions_by_user`      |
-| Delete a user             | Account deletion                                      | `DELETE FROM users WHERE id = ?`, which cascades to `accounts`, `sessions` and `match_players`                                  | Primary key             |
-| Load a profile            | User object wakes, lobby list, Room builds a snapshot | `SELECT display_name, avatar_url FROM users WHERE id = ?`                                                                       | Primary key             |
-| Save a finished match     | Match ends                                            | `INSERT OR IGNORE` into `matches`, then two `INSERT OR IGNORE ... SELECT ... WHERE EXISTS` into `match_players`, in one `batch` |                         |
-| Load history              | History page                                          | See below                                                                                                                       | `match_players_by_user` |
-| Count history totals      | History page                                          | See below                                                                                                                       | `match_players_by_user` |
+| Query                     | When                                                  | SQL shape                                                                                                                                                                                | Index                                |
+| ------------------------- | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| Find a session            | Every request and socket upgrade                      | `SELECT user_id, expires_at FROM sessions WHERE token_hash = ?`                                                                                                                          | Primary key                          |
+| Extend a session          | When fewer than 7 days are left                       | `UPDATE sessions SET expires_at = ? WHERE token_hash = ?`                                                                                                                                | Primary key                          |
+| Find an account           | Sign-in                                               | `SELECT a.user_id, u.username FROM accounts a JOIN users u ON u.id = a.user_id WHERE a.provider = ? AND a.provider_user_id = ?`                                                          | Primary key                          |
+| Create a user and account | First sign-in                                         | Two `INSERT`s in one `batch`; the `users` row carries the generated `username`. A UNIQUE clash on it retries with the next name                                                          |                                      |
+| Create a dev user         | Dev sign-in, local only                               | `INSERT INTO users ...` with a `username` and the session, in one `batch`, with no `accounts` row                                                                                        |                                      |
+| Fill a username           | Sign-in of an account whose user has `username` NULL  | `UPDATE users SET username = ? WHERE id = ? AND username IS NULL`, retried with the next name on a UNIQUE clash                                                                          | Primary key                          |
+| Set a username            | `PATCH /api/me/username`                              | `UPDATE users SET username = ? WHERE id = ?`. A UNIQUE clash is `UsernameTaken`                                                                                                          | Primary key                          |
+| Search a user             | `GET /api/users/search`                               | `SELECT id, display_name, username, avatar_url FROM users WHERE username = ? AND id <> ?`                                                                                                | `users_by_username`                  |
+| List friends              | `GET /api/friends`                                    | `SELECT f.state, u.id, u.display_name, u.username, u.avatar_url FROM friendships f JOIN users u ON u.id = f.friend_id WHERE f.user_id = ? AND u.username IS NOT NULL`                    | Primary key (`user_id` prefix)       |
+| Find a relation           | Search, send, accept, decline, remove, stats          | `SELECT state FROM friendships WHERE user_id = ? AND friend_id = ?`                                                                                                                      | Primary key                          |
+| Count friends or requests | Before a send or an accept                            | `SELECT COUNT(*) FROM friendships WHERE user_id = ? AND state = ?`                                                                                                                       | Primary key (`user_id` prefix)       |
+| Send a request            | `POST /api/friends/requests`                          | Two `INSERT`s, `(me, other, 'outgoing')` and `(other, me, 'incoming')`, in one `batch`                                                                                                   |                                      |
+| Accept a request          | Accept, or a send when they asked first               | `UPDATE friendships SET state = 'friends' WHERE user_id = ? AND friend_id = ? AND state != 'friends'`, for each side, in one `batch`                                                     | Primary key                          |
+| Decline, cancel or remove | The two `DELETE` routes                               | `DELETE FROM friendships WHERE user_id = ? AND friend_id = ? AND state IN (...)`, for each side, in one `batch`. A request route lists `outgoing` and `incoming`, Remove lists `friends` | Primary key                          |
+| Friend stats              | `GET /api/friends/:userId/stats`                      | The friend's totals, as in history. The head to head joins `match_players` to itself on `room_id` for the two users, grouped by the caller's `outcome`. Both leave out `aborted`         | `match_players_by_user`, primary key |
+| Load me                   | `GET /api/me`                                         | `SELECT display_name, avatar_url, username FROM users WHERE id = ?`                                                                                                                      | Primary key                          |
+| Create a session          | Sign-in                                               | `INSERT INTO sessions ...`                                                                                                                                                               |                                      |
+| Delete a session          | Sign-out                                              | `DELETE FROM sessions WHERE token_hash = ?`                                                                                                                                              | Primary key                          |
+| Delete expired sessions   | Once a day                                            | `DELETE FROM sessions WHERE expires_at < ?`                                                                                                                                              | `sessions_by_expiry`                 |
+| Delete a user's sessions  | Account deletion                                      | `DELETE FROM sessions WHERE user_id = ?`                                                                                                                                                 | `sessions_by_user`                   |
+| Delete a user             | Account deletion                                      | `DELETE FROM users WHERE id = ?`, which cascades to `accounts`, `sessions`, `friendships` and `match_players`                                                                            | Primary key, `friendships_by_friend` |
+| Load a profile            | User object wakes, lobby list, Room builds a snapshot | `SELECT display_name, avatar_url FROM users WHERE id = ?`                                                                                                                                | Primary key                          |
+| Save a finished match     | Match ends                                            | `INSERT OR IGNORE` into `matches`, then two `INSERT OR IGNORE ... SELECT ... WHERE EXISTS` into `match_players`, in one `batch`                                                          |                                      |
+| Load history              | History page                                          | See below                                                                                                                                                                                | `match_players_by_user`              |
+| Count history totals      | History page                                          | See below                                                                                                                                                                                | `match_players_by_user`              |
 
 The history query pages by `ended_at` and `room_id`, not by offset. An offset page shifts when a new match ends while the player scrolls. The cursor is the last row's `ended_at` and `room_id`, sent as `<endedAt>.<roomId>`. The first page has no cursor, so it leaves out the `AND (...)` line. A request with no `outcome` leaves out the `mp.outcome` line, so it lists all matches, aborted ones included:
 
@@ -256,6 +288,7 @@ A deleted opponent's `match_players` row is gone (`ON DELETE CASCADE`), so the m
 
 - Writes that belong together go in one `Db.batch`, which runs D1's `batch` as one transaction. A failed batch writes nothing, so a retry is safe. Creating a user with its account, and saving a match with its players, are both batches. A new user's batch also carries the `username`: a UNIQUE clash on it writes nothing, and the Worker runs the batch again with the next name.
 - The match save uses `INSERT OR IGNORE`, so a retry from the Room's outbox never adds a duplicate. Each `match_players` row is inserted only `WHERE EXISTS (SELECT 1 FROM users WHERE id = ?)`: a player who deleted their account before the save has no row, and the `matches` row and the other player's row still save. `OR IGNORE` does not cover a foreign-key error, so without the guard the batch would fail on every retry.
+- A friend write changes both rows of a pair in one `batch`. A send is refused before the write when the caller's row exists: `friends` is `AlreadyFriends`, `outgoing` is a no-op, and `incoming` becomes an accept. Accept, decline, cancel and remove each act only on the state they name, so declining never deletes a friendship and removing never deletes a pending request. A write that finds nothing to change is a no-op and tells nobody.
 - The Worker stores only the SHA-256 hash of a session token. A leaked database does not leak working sessions.
 - The provider's access token is never stored.
 
@@ -282,23 +315,24 @@ An extension moves `expires_at` to 30 days from now. `GET /api/me` also sends th
 | Avatar URL       | Sent to the opponent's device. The client draws initials, never the picture, so nothing uses it today                                                                                                                                                                            | `users`                    |
 | Email            | Kept with the account. No code reads it: accounts link by provider id, never by email, and there is no recovery flow. It is only for checking who writes about their data                                                                                                        | `accounts`                 |
 | Provider user id | To find the account at sign-in                                                                                                                                                                                                                                                   | `accounts`                 |
+| Friends          | The friend list, the requests sent and the requests got, so friends can see each other's name, username and record. Removing a friend deletes both rows                                                                                                                          | `friendships`              |
 | Match results    | History                                                                                                                                                                                                                                                                          | `matches`, `match_players` |
 
-Deleting a user deletes their accounts, sessions and `match_players` rows through `ON DELETE CASCADE`. Their opponents' history keeps the `matches` row and shows the deleted player as "Deleted player".
+Deleting a user deletes their accounts, sessions, `friendships` rows (both sides) and `match_players` rows through `ON DELETE CASCADE`. Their opponents' history keeps the `matches` row and shows the deleted player as "Deleted player".
 
 ### Account deletion
 
 A player deletes their own account with `DELETE /api/me` ([Delete account](system-design.md#delete-account)). [The decision record](../decisions/account-deletion.md) gives the options that were weighed. What each store loses:
 
-| Store                | What happens                                                                                                          |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `sessions`           | Every row of the user is deleted first, so no tab can open a new socket                                               |
-| `users`              | The row is deleted last. The cascade removes `accounts`, any `sessions` left and the user's `match_players` rows      |
-| `matches`            | Kept. The opponent's history shows the match with no opponent row, as "Deleted player"                                |
-| User object          | The alarm is removed and `deleteAll()` empties the storage, after the queue spot and the invites are cleared          |
-| Matchmaker           | `leave` drops the user from the waiting list                                                                          |
-| Room                 | Untouched. Its `seats` hold the bare user id until the cleanup alarm deletes the room, at most 3 days after it closes |
-| D1 Time Travel, logs | Not reached. Time Travel keeps up to 30 days, Cloudflare logs up to 7                                                 |
+| Store                | What happens                                                                                                                                                          |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sessions`           | Every row of the user is deleted first, so no tab can open a new socket                                                                                               |
+| `users`              | The row is deleted last. The cascade removes `accounts`, any `sessions` left, the user's `match_players` rows and both rows of each of their friendships and requests |
+| `matches`            | Kept. The opponent's history shows the match with no opponent row, as "Deleted player"                                                                                |
+| User object          | The alarm is removed and `deleteAll()` empties the storage, after the queue spot and the invites are cleared                                                          |
+| Matchmaker           | `leave` drops the user from the waiting list                                                                                                                          |
+| Room                 | Untouched. Its `seats` hold the bare user id until the cleanup alarm deletes the room, at most 3 days after it closes                                                 |
+| D1 Time Travel, logs | Not reached. Time Travel keeps up to 30 days, Cloudflare logs up to 7                                                                                                 |
 
 Signing in again with the same provider account finds no `accounts` row, so it creates a new user with an empty history.
 
