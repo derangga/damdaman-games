@@ -144,15 +144,6 @@ export const userNs = (users: UserBinding): UserNs["Service"] => ({
 			.getByName(userId)
 			.setProfile(profile)
 			.pipe(Effect.mapError(rpcFailed(userId))),
-	openInvite: (userId, inviteId, opener) =>
-		users
-			.getByName(userId)
-			.openInvite(inviteId, opener)
-			.pipe(
-				Effect.mapError(
-					keepDomain(userId, "InviteClosed", "InvalidTarget", "InviteTaken", "RpcFailed"),
-				),
-			),
 	deliverInvite: (userId, invite) =>
 		users
 			.getByName(userId)

@@ -45,7 +45,7 @@ export const rematchRoomId = Effect.fn("ids.rematchRoomId")(function* (roomId: R
 	return RoomId.make(`rm_${base32(bytes.slice(0, 16))}`)
 })
 
-/** `iv_` and 16 random bytes: an invite link's id. */
+/** `iv_` and 16 random bytes: an invite's id. */
 export const newInviteId = Effect.gen(function* () {
 	const random = yield* SecureRandom.SecureRandom
 	return InviteId.make(`iv_${base32(yield* random.randomBytes(16))}`)

@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react"
 import { takeAccountDeleted } from "../auth/api"
 import { signInMessage, signInProblemOf } from "../auth/signin"
 import type { SignInProblem } from "../auth/signin"
-import { savePendingInvite } from "../lobby/link"
 import { m } from "../paraglide/messages.js"
 import { Button } from "../ui/Button"
 import { LanguageSwitch } from "../ui/LanguageSwitch"
@@ -56,8 +55,6 @@ export const Landing = () => {
 	// An alert already in the page is often not announced, so move focus to it.
 	const alert = useRef<HTMLParagraphElement>(null)
 	useEffect(() => {
-		// An invite link (`/i/...`) lands here. Keep it across sign-in, and the lobby opens it.
-		savePendingInvite(window.location.pathname)
 		alert.current?.focus()
 		const url = new URL(window.location.href)
 		if (url.searchParams.has("signin_error")) {

@@ -71,7 +71,7 @@ export default class Worker extends Cloudflare.Worker<Worker>()(
 			// The built site (`bun run build:web`), served from the same origin as the API. Relative to where alchemy runs, the repo root.
 			assets: {
 				directory: "apps/web/dist/client",
-				// A deep link such as `/i/<UserId>/<InviteId>` gets the app shell.
+				// A deep link such as `/friends` or `/setup` gets the app shell.
 				notFoundHandling: "single-page-application",
 				// The API, the OAuth callbacks and the sockets always reach the Worker, never the app shell.
 				runWorkerFirst: ["/api/*", "/auth/*", "/ws/*"],

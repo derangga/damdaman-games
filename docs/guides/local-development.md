@@ -126,14 +126,14 @@ Each player needs their own session cookie, so use two separate browser sessions
 
 Players who picked different stones or rules wait for each other and never pair.
 
-### Invite with a link
+### Invite a friend
 
-1. In alice's window press Play, pick the rules (Custom shows every option), and press "Invite a friend". The lobby shows the invite with its link `http://localhost:5173/i/us_.../iv_...`, a Share button where the browser has one, Copy, and Cancel. An unopened link lasts 10 minutes.
-2. Copy the link and open it in budi's window. If budi is signed out, the landing page keeps the link, and the lobby opens it after sign-in.
-3. Alice's invite now shows "budi opened your invite", with 60 seconds to answer. Budi's lobby shows the invite with a countdown and Accept and Decline.
-4. Press Accept: both windows go to the match. Decline, Cancel, letting the time run out, or opening the link in a third window each show a plain message in the window it concerns.
+1. Make the two players friends first: in alice's window open Friends and search for budi's exact username, then accept the request in budi's window. Keep budi's lobby open, so alice sees budi as online.
+2. In alice's window open Friends, tap budi's row, and press "Invite to play". Setup shows "Playing with budi" and one button, "Send invite". Pick the rules (Custom shows every option) and press it.
+3. Alice's lobby shows a waiting card with budi's name, a 30-second ring and Cancel. Budi's window, on any screen, shows a dialog with alice's name, the rules, the same ring, Decline and Accept. Escape declines.
+4. Press Accept: both windows go to the match. Decline, Cancel or letting the 30 seconds run out each show a plain message in the window it concerns.
 
-Opening your own link shows "This is your own invite link".
+An invite to a friend who is in a match or the queue closes as busy. The lobby's "Friends online" panel has the same "Invite to play" button for each friend who can take an invite.
 
 ### Without the lobby
 
@@ -246,7 +246,7 @@ The icons in `apps/web/public/icons` come from `bun apps/web/scripts/make-icons.
 
 ## Serve the built site
 
-`bun run build:web` writes the site to `apps/web/dist/client`. The Worker serves that folder through its `assets` setting in `apps/worker/src/index.ts`, so a deployed stage has one origin for the site and the API. `/api/*`, `/auth/*` and `/ws/*` reach the Worker first. Any other path that matches no file, such as an invite link `/i/<UserId>/<InviteId>`, gets `index.html`. The asset layer answers `/sw.js` with `Cache-Control: max-age=0, must-revalidate`, so a new build reaches the browser on the next load.
+`bun run build:web` writes the site to `apps/web/dist/client`. The Worker serves that folder through its `assets` setting in `apps/worker/src/index.ts`, so a deployed stage has one origin for the site and the API. `/api/*`, `/auth/*` and `/ws/*` reach the Worker first. Any other path that matches no file, such as a deep link like `/friends`, gets `index.html`. The asset layer answers `/sw.js` with `Cache-Control: max-age=0, must-revalidate`, so a new build reaches the browser on the next load.
 
 Run `bun run build:web` before `alchemy deploy`. A deploy with no `dist/client` ships a site with no files. `alchemy dev` only logs "Could not read assets directory" and works as before, because Vite serves the client there.
 

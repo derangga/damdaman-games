@@ -13,13 +13,14 @@ import { inviteWorld } from "./invite-fakes.ts"
 import { pause } from "./queue-fakes.ts"
 import { alice, budi, carol, messages, roomId, setup } from "./room-fakes.ts"
 import type { FakeSocket } from "./room-fakes.ts"
-import { klasik16 } from "./user-fakes.ts"
+import { fakeUserNs, klasik16, memoryFriends, userHarness } from "./user-fakes.ts"
 import type { StoredValue } from "../src/services/user-storage.ts"
 
 const server = ServerMsg.cases
 const client = ClientMsg.cases
 const T0 = 1_700_000_000_000
 const MINUTE = 60_000
+const ANSWER = 30_000
 const queue = { mode: 16 as const, preset: "klasik" as const }
 
 const card = (userId: UserId, name: string): PlayerCard => ({
@@ -47,7 +48,7 @@ const lobby = async () => {
 const invitesOut = (p: Player) =>
 	p.h.kv.map.get("invitesOut") as ReadonlyArray<{
 		inviteId: InviteId
-		to: PlayerCard | null
+		to: PlayerCard
 		setup: MatchSetup
 		expiresAt: number
 		status: string
@@ -70,16 +71,12 @@ const closed = (exit: Exit.Exit<unknown, { readonly _tag: string }>) =>
 const tagOf = (exit: Exit.Exit<unknown, { readonly _tag: string }>) =>
 	Option.map(failure(exit), (error) => error._tag)
 
-const send = async (p: Player, s: MatchSetup = setup) => {
-	await p.user.send(p.socket, client["invite:send"].make({ setup: s }))
+/** A sends an invite to `to`, and the id of the invite that was stored. */
+const send = async (p: Player, to: UserId, s: MatchSetup = setup) => {
+	await p.user.send(p.socket, client["invite:send"].make({ to, setup: s }))
 	return invitesOut(p).at(-1)!.inviteId
 }
-/** A sends an invite and `opener` opens it. */
-const sentTo = async (a: Player, opener: PlayerCard) => {
-	const inviteId = await send(a)
-	await a.user.openInvite(inviteId, opener)
-	return inviteId
-}
+const sentTo = (a: Player, invitee: PlayerCard) => send(a, invitee.userId)
 const accept = (p: Player, inviteId: InviteId) =>
 	p.user.send(p.socket, client["invite:accept"].make({ inviteId }))
 const decline = (p: Player, inviteId: InviteId) =>
@@ -102,25 +99,38 @@ const withTime = async <A>(w: World, call: Promise<A>) => {
 }
 
 describe("invite:send", () => {
-	test("idle to inviting with one pending invite, no invitee, 10 minutes, the alarm set, every tab told", async () => {
-		const { a } = await lobby()
+	test("idle to inviting with one pending invite to the friend, 30 seconds, the alarm set, every tab told, the friend handed the invite", async () => {
+		const { a, b } = await lobby()
 		const other = await a.user.connect()
-		const inviteId = await send(a)
+		const inviteId = await send(a, budi)
+		const at = T0 + ANSWER
 		expect(status(a)).toEqual({ status: "inviting", inviteId })
 		expect(invitesOut(a)).toEqual([
-			{ inviteId, to: null, setup, expiresAt: T0 + 10 * MINUTE, status: "pending" },
+			{ inviteId, to: budiCard, setup, expiresAt: at, status: "pending" },
 		])
-		expect(a.h.kv.map.get("deadlines")).toEqual([{ inviteId, at: T0 + 10 * MINUTE }])
-		expect(a.h.alarm.at()).toEqual(Option.some(T0 + 10 * MINUTE))
+		expect(a.h.kv.map.get("deadlines")).toEqual([{ inviteId, at }])
+		expect(a.h.alarm.at()).toEqual(Option.some(at))
 		for (const socket of [a.socket, other]) {
 			expect(lastLobby(socket)).toEqual(
 				server["lobby:status"].make({
 					status: "inviting",
 					invitesIn: [],
-					inviteOut: { inviteId, to: null, setup, expiresAt: T0 + 10 * MINUTE },
+					inviteOut: { inviteId, to: budiCard, setup, expiresAt: at },
 				}),
 			)
 		}
+		expect(status(b)).toEqual({ status: "invited" })
+		expect(b.h.kv.map.get("invitesIn")).toEqual([
+			{ inviteId, from: aliceCard, setup, expiresAt: at },
+		])
+		expect(kinds(b.socket)).toEqual(["lobby:status", "invite:received", "lobby:status"])
+	})
+
+	test("the deadline is 30 seconds from the send, not from the start of the world", async () => {
+		const { w, a } = await lobby()
+		await w.clock.advance(5000)
+		await send(a, budi)
+		expect(invitesOut(a)[0]?.expiresAt).toBe(T0 + 5000 + ANSWER)
 	})
 
 	test("a setup with custom options is allowed, one that does not fit its mode is a bad message", async () => {
@@ -129,7 +139,7 @@ describe("invite:send", () => {
 			preset: "custom",
 		}
 		const ok = await lobby()
-		await send(ok.a, custom)
+		await send(ok.a, budi, custom)
 		expect(invitesOut(ok.a)[0]?.status).toBe("pending")
 
 		const bad: ReadonlyArray<MatchSetup> = [
@@ -139,7 +149,7 @@ describe("invite:send", () => {
 		]
 		for (const one of bad) {
 			const { a } = await lobby()
-			await a.user.send(a.socket, client["invite:send"].make({ setup: one }))
+			await a.user.send(a.socket, client["invite:send"].make({ to: budi, setup: one }))
 			expect(messages(a.socket).at(-1)).toEqual(
 				server.error.make({ tag: "ParseError", message: "Not a valid lobby message" }),
 			)
@@ -149,10 +159,11 @@ describe("invite:send", () => {
 	})
 
 	for (const current of ["queued", "inviting", "invited", "accepting", "in_match"] as const) {
-		test(`from ${current} is StatusConflict, and nothing is written`, async () => {
+		test(`from ${current} is StatusConflict, and nothing is written or delivered`, async () => {
 			const w = inviteWorld()
 			const a = await w.start(alice, "Alice", [["status", { status: current }]])
-			await a.user.send(a.socket, client["invite:send"].make({ setup }))
+			await w.start(budi, "Budi")
+			await a.user.send(a.socket, client["invite:send"].make({ to: budi, setup }))
 			expect(messages(a.socket).at(-1)).toEqual(
 				server.error.make({
 					tag: "StatusConflict",
@@ -161,115 +172,64 @@ describe("invite:send", () => {
 			)
 			expect(a.h.kv.map.has("invitesOut")).toBe(false)
 			expect(status(a)).toEqual({ status: current })
-		})
-	}
-})
-
-describe("opening the link", () => {
-	test("the first opener becomes the invitee: 60 seconds, the alarm moved, the invite delivered, both told", async () => {
-		const { w, a, b } = await lobby()
-		const inviteId = await send(a)
-		await w.clock.advance(5000)
-		await a.user.openInvite(inviteId, budiCard)
-		const at = T0 + 5000 + MINUTE
-		expect(invitesOut(a)[0]).toMatchObject({ to: budiCard, expiresAt: at, status: "pending" })
-		expect(a.h.kv.map.get("deadlines")).toEqual([{ inviteId, at }])
-		expect(a.h.alarm.at()).toEqual(Option.some(at))
-		expect(status(b)).toEqual({ status: "invited" })
-		expect(b.h.kv.map.get("invitesIn")).toEqual([
-			{ inviteId, from: aliceCard, setup, expiresAt: at },
-		])
-		expect(kinds(b.socket)).toEqual(["lobby:status", "invite:received", "lobby:status"])
-		expect(lastLobby(a.socket)).toMatchObject({ status: "inviting", inviteOut: { to: budiCard } })
-	})
-
-	test("the inviter opening their own link is InvalidTarget, and nothing changes", async () => {
-		const { a } = await lobby()
-		const inviteId = await send(a)
-		const before = a.h.kv.map.get("invitesOut")
-		expect(tagOf(await a.user.openInviteExit(inviteId, aliceCard))).toEqual(
-			Option.some("InvalidTarget"),
-		)
-		expect(a.h.kv.map.get("invitesOut")).toEqual(before)
-	})
-
-	test("a second opener is InviteTaken, and the same opener again delivers nothing twice", async () => {
-		const { a, b, c } = await lobby()
-		const inviteId = await sentTo(a, budiCard)
-		expect(tagOf(await a.user.openInviteExit(inviteId, carolCard))).toEqual(
-			Option.some("InviteTaken"),
-		)
-		expect(status(c)).toBeUndefined()
-		const expiresAt = invitesOut(a)[0]?.expiresAt
-		await a.user.openInvite(inviteId, budiCard)
-		expect(invitesIn(b)).toHaveLength(1)
-		expect(invitesOut(a)[0]?.expiresAt).toBe(expiresAt)
-		expect(messages(b.socket).filter(ServerMsg.guards["invite:received"])).toHaveLength(1)
-	})
-
-	test("two openers racing while the first delivery waits: one wins, the other is InviteTaken", async () => {
-		const { w, a, b, c } = await lobby()
-		const inviteId = await send(a)
-		const held = w.hold("deliverInvite", budi)
-		const first = a.user.openInviteExit(inviteId, budiCard)
-		await held.reached
-		expect(tagOf(await a.user.openInviteExit(inviteId, carolCard))).toEqual(
-			Option.some("InviteTaken"),
-		)
-		held.release()
-		expect(Exit.isSuccess(await first)).toBe(true)
-		expect(invitesOut(a)[0]?.to).toEqual(budiCard)
-		expect(invitesIn(b)).toHaveLength(1)
-		expect(status(c)).toBeUndefined()
-	})
-
-	test("an unknown invite is InviteClosed with expired", async () => {
-		const { a } = await lobby()
-		const unknown = `iv_${"z".repeat(26)}` as InviteId
-		const exit = await a.user.openInviteExit(unknown, budiCard)
-		expect(closed(exit)).toEqual(Option.some("expired"))
-	})
-
-	for (const reason of ["cancelled", "declined", "expired"] as const) {
-		test(`an invite that closed as ${reason} answers InviteClosed with ${reason}`, async () => {
-			const { w, a, b } = await lobby()
-			const inviteId = await send(a)
-			if (reason === "cancelled") {
-				await cancel(a, inviteId)
-			} else if (reason === "declined") {
-				await a.user.openInvite(inviteId, budiCard)
-				await decline(b, inviteId)
-			} else {
-				await w.clock.advance(10 * MINUTE)
-				await a.user.alarm()
-			}
-			const exit = await a.user.openInviteExit(inviteId, carolCard)
-			expect(closed(exit)).toEqual(Option.some(reason))
+			expect(w.called("deliverInvite")).toHaveLength(0)
 		})
 	}
 
-	test("an invite past its deadline expires on open even before the alarm fires", async () => {
-		const { w, a } = await lobby()
-		const inviteId = await send(a)
-		await w.clock.advance(10 * MINUTE)
-		const exit = await a.user.openInviteExit(inviteId, budiCard)
-		expect(closed(exit)).toEqual(Option.some("expired"))
-		expect(status(a)).toEqual({ status: "idle" })
+	test("a send to yourself is a NotFriends reply: A stays idle, nothing is stored or delivered", async () => {
+		const w = inviteWorld()
+		const a = await w.start(alice, "Alice")
+		await a.user.send(a.socket, client["invite:send"].make({ to: alice, setup }))
+		expect(messages(a.socket).at(-1)).toEqual(
+			server.error.make({
+				tag: "NotFriends",
+				message: "You can only invite a friend. Check your friends list.",
+			}),
+		)
+		expect(a.h.kv.map.has("invitesOut")).toBe(false)
+		expect(a.h.alarm.at()).toEqual(Option.none())
+		expect(w.called("deliverInvite")).toHaveLength(0)
+		expect(lastLobby(a.socket)).toMatchObject({ status: "idle", inviteOut: null })
+	})
+
+	test("someone who is not a friend is a NotFriends reply: A stays idle, nothing is stored or delivered", async () => {
+		const friends = memoryFriends([])
+		const users = fakeUserNs()
+		const h = userHarness({
+			userId: alice,
+			friends: friends.layer,
+			users: users.layer,
+			profiles: { [alice]: { name: "Alice", avatarUrl: null } },
+		})
+		const user = await h.build()
+		const socket = await user.connect()
+		await user.send(socket, client["invite:send"].make({ to: budi, setup }))
+		expect(friends.checks).toEqual([[alice, budi]])
+		expect(messages(socket).at(-1)).toEqual(
+			server.error.make({
+				tag: "NotFriends",
+				message: "You can only invite a friend. Check your friends list.",
+			}),
+		)
+		expect(lastLobby(socket)).toMatchObject({ status: "idle", inviteOut: null })
+		expect(h.kv.map.has("invitesOut")).toBe(false)
+		expect(h.kv.map.has("deadlines")).toBe(false)
+		expect(h.alarm.at()).toEqual(Option.none())
+		expect(users.calls).toEqual([])
 	})
 
 	for (const current of ["queued", "inviting", "accepting", "in_match"] as const) {
-		test(`an opener who is ${current} closes the invite as busy, and A is idle again`, async () => {
+		test(`a friend who is ${current} closes the invite as busy, and A is idle again`, async () => {
 			const w = inviteWorld()
 			const a = await w.start(alice, "Alice")
 			const b = await w.start(budi, "Budi", [["status", { status: current }]])
-			const inviteId = await send(a)
-			const exit = await a.user.openInviteExit(inviteId, budiCard)
-			expect(closed(exit)).toEqual(Option.some("busy"))
+			const inviteId = await send(a, budi)
 			expect(status(a)).toEqual({ status: "idle" })
 			expect(invitesOut(a)[0]).toMatchObject({ status: "cancelled", reason: "busy" })
 			expect(closedOn(a.socket)).toEqual([
 				server["invite:closed"].make({ inviteId, reason: "busy" }),
 			])
+			expect(lastLobby(a.socket)).toMatchObject({ status: "idle", inviteOut: null })
 			expect(a.h.kv.map.get("deadlines")).toEqual([])
 			expect(a.h.alarm.at()).toEqual(Option.none())
 			// B never held the invite, so nobody told B anything.
@@ -278,18 +238,60 @@ describe("opening the link", () => {
 		})
 	}
 
-	test("a delivery that fails for good expires the invite, tells B, and fails with RpcFailed", async () => {
+	test("a delivery that fails for good expires the invite, tells B, and A is idle", async () => {
 		const { w, a, b } = await lobby()
-		const inviteId = await send(a)
 		w.fail("deliverInvite", 3)
-		const exit = await withTime(w, a.user.openInviteExit(inviteId, budiCard))
-		expect(tagOf(exit)).toEqual(Option.some("RpcFailed"))
+		await withTime(w, send(a, budi))
 		expect(w.called("deliverInvite")).toHaveLength(3)
 		expect(invitesOut(a)[0]).toMatchObject({ status: "expired", reason: "expired" })
 		expect(status(a)).toEqual({ status: "idle" })
+		expect(closedOn(a.socket)).toEqual([
+			server["invite:closed"].make({ inviteId: invitesOut(a)[0]!.inviteId, reason: "expired" }),
+		])
 		// B may have got the invite and lost the answer, so B is told too.
 		expect(w.called("closeInvite")).toEqual([{ call: "closeInvite", target: budi }])
 		expect(invitesIn(b)).toHaveLength(0)
+	})
+
+	test("a delivery that works on the second try still hands over one invite", async () => {
+		const { w, a, b } = await lobby()
+		w.fail("deliverInvite", 1)
+		await withTime(w, send(a, budi))
+		expect(w.called("deliverInvite")).toHaveLength(2)
+		expect(status(a)).toMatchObject({ status: "inviting" })
+		expect(invitesIn(b)).toHaveLength(1)
+	})
+
+	test("a D1 failure is tried again once, and two in a row close the socket", async () => {
+		const retried = userHarness({
+			userId: alice,
+			profiles: {
+				[alice]: { name: "Alice", avatarUrl: null },
+				[budi]: { name: "Budi", avatarUrl: null },
+			},
+			friends: memoryFriends([[alice, budi]], { failFirst: 1 }).layer,
+		})
+		const user = await retried.build()
+		const socket = await user.connect()
+		await user.send(socket, client["invite:send"].make({ to: budi, setup }))
+		expect(retried.kv.map.get("status")).toMatchObject({ status: "inviting" })
+
+		const failing = userHarness({
+			userId: alice,
+			profiles: {
+				[alice]: { name: "Alice", avatarUrl: null },
+				[budi]: { name: "Budi", avatarUrl: null },
+			},
+			friends: memoryFriends([[alice, budi]], { failFirst: 2 }).layer,
+		})
+		const down = await failing.build()
+		const downSocket = await down.connect()
+		// The defect reaches the runtime, which closes the socket first.
+		await down
+			.send(downSocket, client["invite:send"].make({ to: budi, setup }))
+			.catch(() => undefined)
+		expect(downSocket.ws.closed).toMatchObject({ code: 1011 })
+		expect(failing.kv.map.has("invitesOut")).toBe(false)
 	})
 })
 
@@ -396,8 +398,10 @@ describe("accept", () => {
 			}),
 		)
 		// Carol's invite to Budi, delivered meanwhile, is refused: Carol's invite closes as busy.
-		const carolInvite = await send(c)
-		expect(closed(await c.user.openInviteExit(carolInvite, budiCard))).toEqual(Option.some("busy"))
+		const carolInvite = await send(c, budi)
+		expect(closedOn(c.socket)).toEqual([
+			server["invite:closed"].make({ inviteId: carolInvite, reason: "busy" }),
+		])
 		expect(status(c)).toEqual({ status: "idle" })
 		expect(status(b)).toMatchObject({ status: "accepting", inviteId })
 		expect(b.h.kv.map.has("queue")).toBe(false)
@@ -429,7 +433,7 @@ describe("accept", () => {
 		const { w, a, b } = await lobby()
 		const inviteId = await sentTo(a, budiCard)
 		// The alarm has not fired: the deadline alone decides.
-		await w.clock.advance(MINUTE)
+		await w.clock.advance(ANSWER)
 		await accept(b, inviteId)
 		expect(closedOn(b.socket)).toEqual([
 			server["invite:closed"].make({ inviteId, reason: "expired" }),
@@ -444,7 +448,7 @@ describe("accept", () => {
 	test("an accept after the alarm ran gets invite:closed with expired from B's own list", async () => {
 		const { w, a, b } = await lobby()
 		const inviteId = await sentTo(a, budiCard)
-		await w.clock.advance(MINUTE)
+		await w.clock.advance(ANSWER)
 		await a.user.alarm()
 		expect(closedOn(b.socket)).toEqual([
 			server["invite:closed"].make({ inviteId, reason: "expired" }),
@@ -464,7 +468,7 @@ describe("accept", () => {
 		const held = w.hold("acceptInvite", alice)
 		const pending = accept(b, inviteId)
 		await held.reached
-		await w.clock.advance(MINUTE)
+		await w.clock.advance(ANSWER)
 		await a.user.alarm()
 		held.release()
 		await pending
@@ -505,7 +509,7 @@ describe("accept", () => {
 		await held.reached
 		// The row is accepted, and the room is not there yet: A is not in_match, and no tab has heard of it.
 		await cancel(a, inviteId)
-		await w.clock.advance(MINUTE)
+		await w.clock.advance(ANSWER)
 		await a.user.alarm()
 		expect(invitesOut(a)[0]?.status).toBe("accepted")
 		expect(status(a)).toMatchObject({ status: "inviting", inviteId })
@@ -546,13 +550,11 @@ describe("accept", () => {
 		expect(await repeat).toEqual(await first)
 	})
 
-	test("acceptInvite from someone who is not the invitee, or from nobody yet, is InviteClosed", async () => {
+	test("acceptInvite from someone who is not the invitee, or for an invite nobody sent, is InviteClosed", async () => {
 		const { a } = await lobby()
-		const inviteId = await send(a)
-		expect(tagOf(await a.user.acceptInviteExit(inviteId, budi))).toEqual(
-			Option.some("InviteClosed"),
-		)
-		await a.user.openInvite(inviteId, budiCard)
+		const unknown = `iv_${"z".repeat(26)}` as InviteId
+		expect(tagOf(await a.user.acceptInviteExit(unknown, budi))).toEqual(Option.some("InviteClosed"))
+		const inviteId = await sentTo(a, budiCard)
 		expect(tagOf(await a.user.acceptInviteExit(inviteId, carol))).toEqual(
 			Option.some("InviteClosed"),
 		)
@@ -674,8 +676,10 @@ describe("a reply that A sent and B never got", () => {
 		const inviteId = await sentTo(a, budiCard)
 		w.loseReply("acceptInvite", 3)
 		await withTime(w, accept(b, inviteId))
-		const carolInvite = await send(c)
-		expect(closed(await c.user.openInviteExit(carolInvite, budiCard))).toEqual(Option.some("busy"))
+		const carolInvite = await send(c, budi)
+		expect(closedOn(c.socket)).toEqual([
+			server["invite:closed"].make({ inviteId: carolInvite, reason: "busy" }),
+		])
 		expect(status(b)).toMatchObject({ status: "accepting" })
 	})
 
@@ -694,7 +698,7 @@ describe("a reply that A sent and B never got", () => {
 		const { w, a, b } = await lobby()
 		const inviteId = await sentTo(a, budiCard)
 		w.fail("closeInvite", 3)
-		await w.clock.advance(MINUTE)
+		await w.clock.advance(ANSWER)
 		await withTime(w, a.user.alarm())
 		expect(invitesIn(b)).toHaveLength(1)
 		w.loseReply("acceptInvite", 3)
@@ -767,7 +771,7 @@ describe("acceptInvite on A", () => {
 		const sent = a.socket.ws.sent.length
 		await cancel(a, inviteId)
 		await a.user.declineInvite(inviteId, budi, "declined")
-		await w.clock.advance(MINUTE)
+		await w.clock.advance(ANSWER)
 		await a.user.alarm()
 		expect(a.socket.ws.sent).toHaveLength(sent)
 		expect(status(a)).toMatchObject({ status: "in_match" })
@@ -885,17 +889,9 @@ describe("cancel", () => {
 		expect(a.h.alarm.at()).toEqual(Option.none())
 	})
 
-	test("before anyone opened the link: nobody else is told", async () => {
-		const { w, a } = await lobby()
-		const inviteId = await send(a)
-		await cancel(a, inviteId)
-		expect(status(a)).toEqual({ status: "idle" })
-		expect(w.called("closeInvite")).toHaveLength(0)
-	})
-
 	test("a closed or unknown invite gives the sender invite:closed with the reason", async () => {
 		const { a } = await lobby()
-		const inviteId = await send(a)
+		const inviteId = await send(a, budi)
 		await cancel(a, inviteId)
 		await cancel(a, inviteId)
 		expect(messages(a.socket).at(-1)).toEqual(
@@ -922,6 +918,37 @@ describe("cancel", () => {
 	})
 })
 
+describe("declining a copy that lingers", () => {
+	test("B whose closeInvite was lost can still decline it: the copy goes, B is idle, and A is left alone", async () => {
+		const { w, a, b } = await lobby()
+		const inviteId = await sentTo(a, budiCard)
+		w.fail("closeInvite", 3)
+		await w.clock.advance(ANSWER)
+		await withTime(w, a.user.alarm())
+		// A expired the invite, and B never heard: its copy lingers.
+		expect(invitesIn(b)).toHaveLength(1)
+		const sent = a.socket.ws.sent.length
+		await decline(b, inviteId)
+		expect(invitesIn(b)).toEqual([])
+		expect(status(b)).toEqual({ status: "idle" })
+		expect(lastLobby(b.socket)).toMatchObject({ status: "idle", invitesIn: [] })
+		// A's invite was closed already: the decline changes nothing and sends nothing.
+		expect(invitesOut(a)[0]).toMatchObject({ status: "expired", reason: "expired" })
+		expect(status(a)).toEqual({ status: "idle" })
+		expect(a.socket.ws.sent).toHaveLength(sent)
+	})
+
+	test("an invite B never held is answered with invite:closed, which the client uses to drop it", async () => {
+		const { b } = await lobby()
+		const unknown = `iv_${"u".repeat(26)}` as InviteId
+		await decline(b, unknown)
+		expect(closedOn(b.socket)).toEqual([
+			server["invite:closed"].make({ inviteId: unknown, reason: "expired" }),
+		])
+		expect(status(b)).toBeUndefined()
+	})
+})
+
 describe("closeInvite", () => {
 	test("does nothing for an invite B does not hold, and a repeat does nothing", async () => {
 		const { a, b } = await lobby()
@@ -937,10 +964,10 @@ describe("closeInvite", () => {
 })
 
 describe("the alarm", () => {
-	test("an unopened invite expires after 10 minutes: A is idle and hears expired, and no invitee is called", async () => {
-		const { w, a } = await lobby()
-		const inviteId = await send(a)
-		await w.clock.advance(10 * MINUTE)
+	test("an invite expires after 30 seconds: A is idle and hears expired, and B is told", async () => {
+		const { w, a, b } = await lobby()
+		const inviteId = await sentTo(a, budiCard)
+		await w.clock.advance(ANSWER)
 		await a.user.alarm()
 		expect(status(a)).toEqual({ status: "idle" })
 		expect(invitesOut(a)[0]).toMatchObject({ status: "expired", reason: "expired" })
@@ -949,15 +976,6 @@ describe("the alarm", () => {
 		])
 		expect(a.h.kv.map.get("deadlines")).toEqual([])
 		expect(a.h.alarm.at()).toEqual(Option.none())
-		expect(w.called("closeInvite")).toHaveLength(0)
-	})
-
-	test("an opened invite expires 60 seconds later, and B is told", async () => {
-		const { w, a, b } = await lobby()
-		const inviteId = await sentTo(a, budiCard)
-		await w.clock.advance(MINUTE)
-		await a.user.alarm()
-		expect(status(a)).toEqual({ status: "idle" })
 		expect(closedOn(b.socket)).toEqual([
 			server["invite:closed"].make({ inviteId, reason: "expired" }),
 		])
@@ -967,29 +985,17 @@ describe("the alarm", () => {
 
 	test("an alarm before the deadline does nothing, and a repeated alarm does nothing twice", async () => {
 		const { w, a } = await lobby()
-		await send(a)
-		await w.clock.advance(10 * MINUTE - 1)
+		await send(a, budi)
+		await w.clock.advance(ANSWER - 1)
 		await a.user.alarm()
 		expect(invitesOut(a)[0]?.status).toBe("pending")
-		expect(a.h.alarm.at()).toEqual(Option.some(T0 + 10 * MINUTE))
+		expect(a.h.alarm.at()).toEqual(Option.some(T0 + ANSWER))
 		await w.clock.advance(1)
 		await a.user.alarm()
 		const sent = a.socket.ws.sent.length
 		await a.user.alarm()
 		expect(a.socket.ws.sent).toHaveLength(sent)
 		expect(invitesOut(a)).toHaveLength(1)
-	})
-
-	test("the deadline that opening replaced does nothing", async () => {
-		const { w, a } = await lobby()
-		await send(a)
-		await w.clock.advance(9.5 * MINUTE)
-		const inviteId = invitesOut(a)[0]!.inviteId
-		await a.user.openInvite(inviteId, budiCard)
-		await w.clock.advance(0.5 * MINUTE)
-		await a.user.alarm()
-		expect(invitesOut(a)[0]?.status).toBe("pending")
-		expect(a.h.alarm.at()).toEqual(Option.some(T0 + 9.5 * MINUTE + MINUTE))
 	})
 
 	test("a deadline that a crash left stale does not strand the invite: the row decides", async () => {
@@ -1004,9 +1010,9 @@ describe("the alarm", () => {
 				["deadlines", [{ inviteId, at }] as StoredValue],
 			] as const
 		}
-		// The row was bound to 60 seconds, and the old 10-minute deadline stayed.
+		// The row expires in 30 seconds, and a 10-minute deadline stayed.
 		const late = inviteWorld()
-		const a = await late.start(alice, "Alice", seeded(T0 + 10 * MINUTE, T0 + MINUTE))
+		const a = await late.start(alice, "Alice", seeded(T0 + 10 * MINUTE, T0 + ANSWER))
 		await late.start(budi, "Budi")
 		await late.clock.advance(10 * MINUTE)
 		await a.user.alarm()
@@ -1016,16 +1022,16 @@ describe("the alarm", () => {
 
 		// The new deadline was written and the row was not: the alarm writes the row's own deadline back.
 		const early = inviteWorld()
-		const b = await early.start(alice, "Alice", seeded(T0 + MINUTE, T0 + 10 * MINUTE))
+		const b = await early.start(alice, "Alice", seeded(T0 + ANSWER, T0 + 10 * MINUTE))
 		await early.start(budi, "Budi")
-		await early.clock.advance(MINUTE)
+		await early.clock.advance(ANSWER)
 		await b.user.alarm()
 		expect(invitesOut(b)[0]?.status).toBe("pending")
 		expect(b.h.kv.map.get("deadlines")).toEqual([
 			{ inviteId: invitesOut(b)[0]!.inviteId, at: T0 + 10 * MINUTE },
 		])
 		expect(b.h.alarm.at()).toEqual(Option.some(T0 + 10 * MINUTE))
-		await early.clock.advance(9 * MINUTE)
+		await early.clock.advance(10 * MINUTE - ANSWER)
 		await b.user.alarm()
 		expect(status(b)).toEqual({ status: "idle" })
 	})
@@ -1033,7 +1039,7 @@ describe("the alarm", () => {
 	test("an invite that was accepted is left alone by a late alarm", async () => {
 		const { w, a, b } = await lobby()
 		await accept(b, await sentTo(a, budiCard))
-		await w.clock.advance(MINUTE)
+		await w.clock.advance(ANSWER)
 		await a.user.alarm()
 		expect(status(a)).toMatchObject({ status: "in_match" })
 		expect(invitesOut(a)[0]?.status).toBe("accepted")
@@ -1041,7 +1047,7 @@ describe("the alarm", () => {
 
 	test("an object woken from hibernation still expires the invite", async () => {
 		const { w, a } = await lobby()
-		await send(a)
+		await send(a, budi)
 		const woken = await a.h.build()
 		await w.clock.advance(10 * MINUTE)
 		await woken.alarm()
@@ -1111,7 +1117,7 @@ describe("queue:join from invited", () => {
 describe("pruning", () => {
 	const row = (suffix: string, status: string, expiresAt: number) => ({
 		inviteId: `iv_${suffix.repeat(26)}` as InviteId,
-		to: null,
+		to: budiCard,
 		setup,
 		expiresAt,
 		status,
@@ -1123,7 +1129,8 @@ describe("pruning", () => {
 		const recent = row("q", "cancelled", T0 - 30 * MINUTE)
 		const pending = row("r", "pending", T0 - 90 * MINUTE)
 		const a = await w.start(alice, "Alice", [["invitesOut", [old, recent, pending] as StoredValue]])
-		await send(a)
+		await w.start(budi, "Budi")
+		await send(a, budi)
 		expect(invitesOut(a).map((one) => one.inviteId)).toEqual([
 			recent.inviteId,
 			pending.inviteId,

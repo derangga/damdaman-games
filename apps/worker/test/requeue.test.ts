@@ -54,7 +54,6 @@ const world = async () => {
 		moveRoom: (userId, oldId, newId) => rpc(userId, () => user(userId).moveRoom(oldId, newId)),
 		release: (userId, roomId) => rpc(userId, () => user(userId).release(roomId)),
 		setProfile: () => Effect.die("unused"),
-		openInvite: () => Effect.die("unused"),
 		deliverInvite: () => Effect.die("unused"),
 		acceptInvite: () => Effect.die("unused"),
 		declineInvite: () => Effect.die("unused"),

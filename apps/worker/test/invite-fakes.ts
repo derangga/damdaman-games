@@ -1,11 +1,12 @@
 import type { UserId } from "@damdaman/protocol"
 import { Effect, Layer } from "effect"
 import type { Exit } from "effect"
+import type { Profile } from "../src/services/profiles.ts"
 import { RoomNs, RpcFailed } from "../src/services/room-ns.ts"
 import type { StoredValue } from "../src/services/user-storage.ts"
 import { UserNs } from "../src/services/user-ns.ts"
 import { fakeRoomNs, roomId, testClock } from "./room-fakes.ts"
-import { userHarness } from "./user-fakes.ts"
+import { everyoneFriends, userHarness } from "./user-fakes.ts"
 
 /** A call a test holds: `reached` says the call is parked, and `release` lets it go on. */
 export type Hold = { readonly reached: Promise<void>; readonly release: () => void }
@@ -14,13 +15,7 @@ export type Hold = { readonly reached: Promise<void>; readonly release: () => vo
 type Seed = Iterable<readonly [string, StoredValue]>
 
 /** The calls between User objects, and the room start, that a test can hold or fail. */
-type Call =
-	| "openInvite"
-	| "deliverInvite"
-	| "acceptInvite"
-	| "declineInvite"
-	| "closeInvite"
-	| "init"
+type Call = "deliverInvite" | "acceptInvite" | "declineInvite" | "closeInvite" | "init"
 
 /**
  * User objects wired to each other in process, over one clock and one recording Room. A call between objects runs the
@@ -96,11 +91,6 @@ export const inviteWorld = () => {
 		moveRoom: () => never,
 		release: () => never,
 		setProfile: () => never,
-		openInvite: (userId, inviteId, opener) =>
-			enter("openInvite", userId).pipe(
-				Effect.andThen(viaExit(() => who(userId).user.openInviteExit(inviteId, opener))),
-				answered("openInvite", userId),
-			),
 		deliverInvite: (userId, invite) =>
 			enter("deliverInvite", userId).pipe(
 				Effect.andThen(viaExit(() => who(userId).user.deliverInviteExit(invite))),
@@ -141,12 +131,17 @@ export const inviteWorld = () => {
 		}),
 	).pipe(Layer.provide(rooms.layer))
 
+	/** Every player's profile, for the friend card an invite carries. The harnesses read it when they load. */
+	const profiles: Record<string, Profile> = {}
+
 	const player = async (userId: UserId, name: string, seed: Seed) => {
+		profiles[userId] = { name, avatarUrl: null }
 		const h = userHarness({
 			userId,
 			seed,
-			profiles: { [userId]: { name, avatarUrl: null } },
+			profiles,
 			clock,
+			friends: everyoneFriends,
 			users: usersLayer,
 			rooms: roomsLayer,
 		})

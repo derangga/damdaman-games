@@ -11,7 +11,6 @@ import { authGroup, sessionCookie } from "./auth.ts"
 import { devGroup } from "./dev-match.ts"
 import { friendsGroup } from "./friends.ts"
 import { historyGroup } from "./history.ts"
-import { invitesGroup } from "./invites.ts"
 import { callback, start } from "./oauth.ts"
 import { lobbySocket, roomSocket } from "./socket.ts"
 import { usersGroup } from "./users.ts"
@@ -39,7 +38,6 @@ export const layerRoutes = (options: {
 				Layer.mergeAll(
 					authGroup(cookie, options.appOrigin),
 					historyGroup,
-					invitesGroup(options.appOrigin),
 					usersGroup,
 					friendsGroup(options.appOrigin),
 				).pipe(Layer.provide(session)),

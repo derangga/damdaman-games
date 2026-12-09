@@ -11,6 +11,7 @@ import { Clock, Context, Effect, Layer, Match, Option, Predicate, Schema, Semaph
 import { SecureRandom } from "effect/crypto"
 import { Alarm } from "../services/alarm.ts"
 import { MatchmakerNs } from "../services/matchmaker-ns.ts"
+import { Friends } from "../services/friends.ts"
 import { InviteLimiter } from "../services/rate-limit.ts"
 import { cardOf, Profiles } from "../services/profiles.ts"
 import type { Profile } from "../services/profiles.ts"
@@ -33,7 +34,6 @@ import {
 	declineReceived,
 	declineTo,
 	deliverInvite,
-	openInvite,
 	sendInvite,
 } from "./user-invites.ts"
 import {
@@ -423,12 +423,7 @@ const webSocketMessage = Effect.fn("user.webSocketMessage")(
 		return yield* Match.value(msg).pipe(
 			Match.tag("queue:join", ({ mode, preset }) => joinQueue({ mode, preset }, memory)),
 			Match.tag("queue:leave", () => leaveQueue(memory)),
-			// "Rate limits": the send is counted for each user before anything else happens.
-			Match.tag("invite:send", ({ setup }) =>
-				InviteLimiter.use((limiter) => limiter.check(memory.userId)).pipe(
-					Effect.andThen(sendInvite(setup)),
-				),
-			),
+			Match.tag("invite:send", ({ to, setup }) => sendInvite(memory, to, setup)),
 			Match.tag("invite:cancel", ({ inviteId }) => cancelSent(inviteId)),
 			Match.tag("invite:accept", ({ inviteId }) => acceptReceived(memory, inviteId)),
 			Match.tag("invite:decline", ({ inviteId }) => declineReceived(memory, inviteId)),
@@ -443,6 +438,13 @@ const webSocketMessage = Effect.fn("user.webSocketMessage")(
 				// A setup that does not fit its mode is as bad as one that does not decode.
 				BadSetup: () => rejectBadMessage(memory, socket),
 				StatusConflict: (error) => refuse(socket, error),
+				NotFriends: () =>
+					Sockets.use((sockets) =>
+						sockets.send(
+							socket,
+							errorReply("NotFriends", "You can only invite a friend. Check your friends list."),
+						),
+					),
 				RateLimited: () =>
 					Sockets.use((sockets) =>
 						sockets.send(
@@ -495,6 +497,7 @@ const make = Effect.fn("user.make")(function* (options: { readonly userId: UserI
 		Context.add(RoomNs, yield* RoomNs),
 		Context.add(Alarm, yield* Alarm),
 		Context.add(InviteLimiter, yield* InviteLimiter),
+		Context.add(Friends, yield* Friends),
 		Context.add(SecureRandom.SecureRandom, yield* SecureRandom.SecureRandom),
 	)
 	const memory: UserMemory = {
@@ -512,8 +515,6 @@ const make = Effect.fn("user.make")(function* (options: { readonly userId: UserI
 			moveRoom(oldId, newId).pipe(Effect.provideContext(services)),
 		release: (roomId: RoomId) => release(roomId).pipe(Effect.provideContext(services)),
 		setProfile: (card: Profile) => setProfile(card).pipe(Effect.provideContext(services)),
-		openInvite: (inviteId: InviteId, opener: PlayerCard) =>
-			openInvite(memory, inviteId, opener).pipe(Effect.provideContext(services)),
 		deliverInvite: (invite: InviteIn) =>
 			deliverInvite(memory, invite).pipe(Effect.provideContext(services)),
 		acceptInvite: (inviteId: InviteId, inviteeId: UserId) =>
@@ -540,7 +541,7 @@ const make = Effect.fn("user.make")(function* (options: { readonly userId: UserI
 	}
 })
 
-/** The User object's methods. `layerUser` builds them over UserStorage, Sockets, Profiles, MatchmakerNs, UserNs, RoomNs, Alarm, InviteLimiter and SecureRandom. */
+/** The User object's methods. `layerUser` builds them over UserStorage, Sockets, Profiles, MatchmakerNs, UserNs, RoomNs, Alarm, InviteLimiter, Friends and SecureRandom. */
 export class UserMethods extends Context.Service<
 	UserMethods,
 	Effect.Success<ReturnType<typeof make>>

@@ -10,12 +10,7 @@ export class InviteClosed extends Schema.TaggedError<InviteClosed>()("InviteClos
 	reason: InviteClosedReason,
 }) {}
 
-/** The opener of an invite link is its own inviter. */
-export class InvalidTarget extends Schema.TaggedError<InvalidTarget>()("InvalidTarget", {
-	userId: UserId,
-}) {}
-
-/** Someone else already opened this invite link. */
+/** The invite is accepted already: nobody else may take it. */
 export class InviteTaken extends Schema.TaggedError<InviteTaken>()("InviteTaken", {
 	inviteId: InviteId,
 }) {}
@@ -26,10 +21,6 @@ export class Busy extends Schema.TaggedError<Busy>()("Busy", { userId: UserId })
 /** The setup in `invite:send` does not fit its mode. The sender hears it as a bad message. */
 export class BadSetup extends Schema.TaggedError<BadSetup>()("BadSetup", {}) {}
 
-/** An invite link nobody opens expires after 10 minutes. */
-export const INVITE_OPEN_MS = 10 * 60_000
-/** Once someone opens the link, the invite has 60 seconds for that player to answer. */
-export const INVITE_ANSWER_MS = 60_000
 /** A user who is `accepting` asks the inviter again this often, until the inviter answers. */
 export const ACCEPT_RETRY_MS = 10_000
 /** A closed invite, or a copy that nobody answered, is dropped from the lists this long after its `expiresAt`. */

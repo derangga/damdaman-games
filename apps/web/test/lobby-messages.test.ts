@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { presetRules } from "@damdaman/engine"
 import { InviteClosedReason } from "@damdaman/protocol"
-import type { InviteIn } from "@damdaman/protocol"
 import {
 	can,
 	closedMessage,
@@ -9,10 +8,7 @@ import {
 	errorMessage,
 	formatLeft,
 	initials,
-	inviteAnnouncement,
 	noticeMessage,
-	openMessage,
-	secondsLeft,
 	setupLabel,
 } from "../src/app/lobby-messages"
 import { inLocale, LOCALES } from "./locale"
@@ -43,31 +39,14 @@ describe.each(LOCALES)("lobby messages in %s", (locale) => {
 		})
 	})
 
-	describe("openMessage", () => {
-		test("delivered says nothing", () => {
-			expect(say(() => openMessage({ kind: "delivered" }))).toBeNull()
-		})
-
-		test("every other result says something of its own", () => {
-			const results = [
-				{ kind: "taken" },
-				{ kind: "self" },
-				{ kind: "unavailable" },
-				{ kind: "signedOut" },
-				...reasons.map((reason) => ({ kind: "closed", reason }) as const),
-			] as const
-			const texts = say(() => results.map(openMessage))
-			expect(texts.every((text) => text !== null && text.length > 0)).toBe(true)
-			expect(new Set(texts).size).toBe(results.length)
-		})
-	})
-
 	describe("errorMessage, noticeMessage and connectionMessage", () => {
 		test("known tags, and a fallback for the rest", () => {
 			const texts = say(() =>
-				["StatusConflict", "RpcFailed", "RateLimited", "ParseError", "Whatever"].map(errorMessage),
+				["StatusConflict", "RpcFailed", "RateLimited", "NotFriends", "ParseError", "Whatever"].map(
+					errorMessage,
+				),
 			)
-			expect(new Set(texts).size).toBe(5)
+			expect(new Set(texts).size).toBe(6)
 			expect(say(() => errorMessage("Other"))).toBe(say(() => errorMessage("Whatever")))
 		})
 
@@ -106,13 +85,6 @@ describe("the words of the lobby", () => {
 			"Your friend accepted another invite",
 		)
 		expect(closedMessage("cancelled", false)).toBe("Your friend cancelled the invite.")
-		expect(openMessage({ kind: "taken" })).toContain("opened by someone else")
-		expect(openMessage({ kind: "self" })).toContain("your own")
-		expect(openMessage({ kind: "unavailable" })).toContain("try the link again")
-		expect(openMessage({ kind: "signedOut" })).toContain("Sign in")
-		expect(openMessage({ kind: "closed", reason: "busy" })).toBe(
-			"This invite closed because you were in a match or the queue when you opened it. Ask your friend for a new link.",
-		)
 		expect(connectionMessage("limited")).toBe(
 			"You opened too many connections. Wait a minute, then reload the page.",
 		)
@@ -121,9 +93,6 @@ describe("the words of the lobby", () => {
 	test("Indonesian", () => {
 		expect(inIndonesian(() => closedMessage("cancelled", false))).toBe(
 			"Teman kamu membatalkan undangan.",
-		)
-		expect(inIndonesian(() => openMessage({ kind: "signedOut" }))).toBe(
-			"Kamu belum masuk. Masuk dulu, lalu buka tautannya lagi.",
 		)
 		expect(inIndonesian(() => connectionMessage("limited"))).toBe(
 			"Kamu membuka terlalu banyak koneksi. Tunggu satu menit, lalu muat ulang halaman.",
@@ -159,20 +128,6 @@ describe("setupLabel", () => {
 			"Raja terbang, 10 bidak",
 			"Atur sendiri, 10 bidak",
 		])
-	})
-})
-
-describe("inviteAnnouncement", () => {
-	const invite = {
-		from: { name: "Sekar" },
-		setup: { preset: "klasik", rules: presetRules("klasik", 16) },
-	} as InviteIn
-
-	test("is what a screen reader says for a new invite, in each language", () => {
-		expect(inviteAnnouncement(invite)).toBe("Sekar invites you, Klasik, 16 stones")
-		expect(inLocale("id", () => inviteAnnouncement(invite))).toBe(
-			"Sekar mengundang kamu, Klasik, 16 bidak",
-		)
 	})
 })
 
@@ -231,14 +186,7 @@ describe("can", () => {
 	})
 })
 
-describe("countdown", () => {
-	test("rounds up and stops at 0", () => {
-		expect(secondsLeft(10_000, 0)).toBe(10)
-		expect(secondsLeft(10_000, 500)).toBe(10)
-		expect(secondsLeft(10_000, 9001)).toBe(1)
-		expect(secondsLeft(10_000, 20_000)).toBe(0)
-	})
-
+describe("formatLeft", () => {
 	test("formats seconds and minutes", () => {
 		expect(formatLeft(42)).toBe("42s")
 		expect(formatLeft(0)).toBe("0s")

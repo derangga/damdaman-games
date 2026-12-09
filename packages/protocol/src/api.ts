@@ -1,14 +1,12 @@
 import { Context, Schema } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware } from "effect/http-api"
-import { OpenInvite } from "./client"
 import { HistoryCursor, HistoryFilter, HistoryPage, HistoryTotals } from "./history"
 import { RoomId, UserId, Username } from "./ids"
 import type { SessionToken } from "./ids"
-import { InviteClosedReason } from "./setup"
 
 /**
  * The HTTP API, shared by the Worker (which implements it) and the web client (which is derived from it). An error
- * travels as its encoded tagged struct, `{ "_tag": "InviteClosed", "reason": ... }`, with the status on its class.
+ * travels as its encoded tagged struct, `{ "_tag": "UsernameTaken" }`, with the status on its class.
  * The OAuth redirects, the socket upgrades and `/api/health` are not part of it.
  */
 
@@ -22,25 +20,6 @@ export class BadOrigin extends Schema.TaggedError<BadOrigin>()(
 	"BadOrigin",
 	{},
 	{ httpApiStatus: 403 },
-) {}
-
-export class InviteClosed extends Schema.TaggedError<InviteClosed>()(
-	"InviteClosed",
-	{ reason: InviteClosedReason },
-	{ httpApiStatus: 404 },
-) {}
-
-/** The opener of an invite link is its own inviter. */
-export class InvalidTarget extends Schema.TaggedError<InvalidTarget>()(
-	"InvalidTarget",
-	{},
-	{ httpApiStatus: 400 },
-) {}
-
-export class InviteTaken extends Schema.TaggedError<InviteTaken>()(
-	"InviteTaken",
-	{},
-	{ httpApiStatus: 409 },
 ) {}
 
 /** Another player has this username. */
@@ -205,15 +184,6 @@ export const HistoryGroup = HttpApiGroup.make("history")
 	)
 	.middleware(Session)
 
-export const InvitesGroup = HttpApiGroup.make("invites")
-	.add(
-		HttpApiEndpoint.post("open", "/api/invites/open", {
-			payload: OpenInvite,
-			error: [BadOrigin, InviteClosed, InvalidTarget, InviteTaken, D1Failed, UserUnavailable],
-		}),
-	)
-	.middleware(Session)
-
 export const UsersGroup = HttpApiGroup.make("users")
 	.add(
 		/** Exact match, any case. Null for no match, the caller, a user with no username and a query that is not a `Username`. */
@@ -264,7 +234,6 @@ export const FriendsGroup = HttpApiGroup.make("friends")
 export const DamdamanApi = HttpApi.make("damdaman").add(
 	AuthGroup,
 	HistoryGroup,
-	InvitesGroup,
 	UsersGroup,
 	FriendsGroup,
 )

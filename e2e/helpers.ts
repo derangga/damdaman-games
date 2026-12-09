@@ -195,3 +195,33 @@ export const playTutorial = async (page: Page) => {
 	}
 	await expect(page.getByRole("button", { name: "Quick match" })).toBeVisible()
 }
+
+/** The caller's id, from the route the screens call. */
+export const idOf = async (page: Page) => {
+	const response = await page.context().request.get("/api/me")
+	expect(response.ok()).toBe(true)
+	// Read by pattern: e2e has no schema library, and an id has one fixed shape.
+	const id = /"userId":"(us_[a-z2-7]{26})"/.exec(await response.text())?.[1]
+	if (id === undefined) {
+		throw new Error("GET /api/me did not answer with a userId")
+	}
+	return id
+}
+
+/** Two signed-in players who are friends already, made through the routes the screens call. */
+export const signInFriends = async (browser: Browser) => {
+	const alice = await signIn(browser, "alice")
+	const budi = await signIn(browser, "budi")
+	const send = await alice.page.context().request.post("/api/friends/requests", {
+		data: { userId: await idOf(budi.page) },
+		headers: { origin: WEB_ORIGIN },
+	})
+	expect(send.status()).toBe(204)
+	const accept = await budi.page
+		.context()
+		.request.post(`/api/friends/requests/${await idOf(alice.page)}/accept`, {
+			headers: { origin: WEB_ORIGIN },
+		})
+	expect(accept.status()).toBe(204)
+	return { alice, budi }
+}

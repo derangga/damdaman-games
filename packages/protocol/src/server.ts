@@ -20,10 +20,10 @@ export const InviteIn = Schema.Struct({
 })
 export type InviteIn = typeof InviteIn.Type
 
-/** The invite this user sent. `to` is null until someone opens the invite link, then the opener's card. */
+/** The invite this user sent, to a friend. `to` is the friend's card. */
 export const InviteOut = Schema.Struct({
 	inviteId: InviteId,
-	to: Schema.NullOr(PlayerCard),
+	to: PlayerCard,
 	setup: MatchSetup,
 	expiresAt: Schema.Int,
 })

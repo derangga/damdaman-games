@@ -1,14 +1,16 @@
 import { customRules, presetRules } from "@damdaman/engine"
+import { UserId } from "@damdaman/protocol"
 import type { MatchSetup, Mode } from "@damdaman/protocol"
 import { useAtom, useAtomValue } from "@effect/atom-react"
+import { Option, Schema } from "effect"
 import type { ReactNode } from "react"
 import { playSound } from "../audio/engine"
+import { useFriends } from "../friends/use-friends"
 import { useLobby } from "../lobby/store"
 import { m } from "../paraglide/messages.js"
 import { PRESET_LABELS, PRESET_LINES, PRESET_ORDER } from "../presets"
 import { DAM_PENALTIES, KINGS, MODES, PROMOTIONS } from "../rule-choices"
 import { settingsAtom } from "../settings/settings"
-import { Button } from "../ui/Button"
 import { MiniBoard } from "../ui/MiniBoard"
 import { acceptingAtom } from "./accepting"
 import { can, connectionMessage } from "./lobby-messages"
@@ -259,9 +261,37 @@ export const CustomOptions = ({
 	</fieldset>
 )
 
+const decodeUserId = Schema.decodeUnknownOption(UserId)
+
+/**
+ * "Playing with a friend": `/setup?to=<userId>`. The friend's card comes from the friends list. An id that is not a friend
+ * (or a list that does not load) shows a short problem and Setup works as usual, for the queue.
+ */
+const useFriendMode = () => {
+	const { list, failed } = useFriends()
+	const raw = new URLSearchParams(window.location.search).get("to")
+	if (raw === null) {
+		return { kind: "none" } as const
+	}
+	const to = Option.getOrNull(decodeUserId(raw))
+	if (to === null) {
+		return { kind: "missing", failed: false } as const
+	}
+	const friend = list?.friends.find((one) => one.userId === to)
+	if (friend !== undefined) {
+		return { kind: "friend", friend } as const
+	}
+	if (list === null && !failed) {
+		return { kind: "loading" } as const
+	}
+	return { kind: "missing", failed: list === null } as const
+}
+
 export const Setup = () => {
 	const { state, actions } = useLobby()
 	const navigate = useNavigate()
+	const friendMode = useFriendMode()
+	const withFriend = friendMode.kind === "friend" || friendMode.kind === "loading"
 	const [{ mode, choice, custom, draw }, setChoices] = useAtom(setupAtom)
 	const change = (patch: Partial<SetupChoices>) =>
 		setChoices((previous) => ({ ...previous, ...patch }))
@@ -300,6 +330,15 @@ export const Setup = () => {
 				</Link>
 				<h1>{m.title_setup()}</h1>
 			</header>
+
+			{friendMode.kind === "friend" && (
+				<p className="setup-with">{m.invite_playing_with({ name: friendMode.friend.name })}</p>
+			)}
+			{friendMode.kind === "missing" && (
+				<p className="lobby-connection" role="status">
+					{friendMode.failed ? m.friends_failed() : m.invite_not_a_friend()}
+				</p>
+			)}
 
 			<div className="setup-columns">
 				<fieldset className="setup-group">
@@ -366,29 +405,34 @@ export const Setup = () => {
 					)}
 
 					<div className="setup-actions">
-						<SunButton
-							disabled={choice === "custom" || !allowed.queue}
-							onClick={() => {
-								if (choice !== "custom") {
-									playSound("click")
-									actions.joinQueue(mode, choice)
-									navigate("lobby")
-								}
-							}}
-						>
-							<FindIcon />
-							{m.setup_find()}
-						</SunButton>
-						<Button.Paper
-							disabled={!allowed.invite || customInvalid}
-							onClick={() => {
-								actions.sendInvite({ rules, preset: choice })
-								navigate("lobby")
-							}}
-						>
-							<SendIcon />
-							{m.invite_a_friend()}
-						</Button.Paper>
+						{withFriend ? (
+							<SunButton
+								disabled={friendMode.kind !== "friend" || !allowed.invite || customInvalid}
+								onClick={() => {
+									if (friendMode.kind === "friend") {
+										actions.sendInvite(friendMode.friend.userId, { rules, preset: choice })
+										navigate("lobby")
+									}
+								}}
+							>
+								<SendIcon />
+								{m.invite_send()}
+							</SunButton>
+						) : (
+							<SunButton
+								disabled={choice === "custom" || !allowed.queue}
+								onClick={() => {
+									if (choice !== "custom") {
+										playSound("click")
+										actions.joinQueue(mode, choice)
+										navigate("lobby")
+									}
+								}}
+							>
+								<FindIcon />
+								{m.setup_find()}
+							</SunButton>
+						)}
 					</div>
 				</div>
 			</div>

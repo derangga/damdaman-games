@@ -11,7 +11,7 @@ import { Context } from "effect"
 import type { Effect } from "effect"
 import type * as HttpServerRequest from "effect/http/HttpServerRequest"
 import type * as HttpServerResponse from "effect/http/HttpServerResponse"
-import type { Busy, InvalidTarget, InviteClosed, InviteTaken } from "../domain/invite.ts"
+import type { Busy, InviteClosed } from "../domain/invite.ts"
 import type { MmKey } from "../domain/matchmaker-key.ts"
 import type { InMatch, StatusConflict } from "../domain/user-status.ts"
 import type { Profile } from "./profiles.ts"
@@ -54,16 +54,6 @@ export class UserNs extends Context.Service<
 		readonly release: (userId: UserId, roomId: RoomId) => Effect.Effect<void, RpcFailed>
 		/** The profile the sign-in copies from D1. */
 		readonly setProfile: (userId: UserId, profile: Profile) => Effect.Effect<void, RpcFailed>
-		/**
-		 * The inviter `userId`'s object takes `opener` as the invitee of the invite link, and delivers the invite. The Worker calls it.
-		 * `InviteClosed`: the invite is not open (`busy` when the opener could not take it). `InvalidTarget`: the opener is the
-		 * inviter. `InviteTaken`: someone else opened the link.
-		 */
-		readonly openInvite: (
-			userId: UserId,
-			inviteId: InviteId,
-			opener: PlayerCard,
-		) => Effect.Effect<void, RpcFailed | InviteClosed | InvalidTarget | InviteTaken>
 		/** The invitee `userId` keeps the invite and goes `invited`. `Busy` when the user is not `idle` or `invited`. */
 		readonly deliverInvite: (
 			userId: UserId,

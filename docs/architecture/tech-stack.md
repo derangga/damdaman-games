@@ -78,10 +78,10 @@ damdaman-games/
 │       ├── src/
 │       │   ├── index.ts      Worker entry: routes to auth, api and sockets
 │       │   ├── namespaces.ts RoomNs, UserNs and MatchmakerNs over the Durable Object stubs
-│       │   ├── http/         routes.ts, auth.ts, oauth.ts, dev-match.ts, history.ts, invites.ts, users.ts, friends.ts, socket.ts, respond.ts
+│       │   ├── http/         routes.ts, auth.ts, oauth.ts, dev-match.ts, history.ts, users.ts, friends.ts, socket.ts, respond.ts
 │       │   ├── objects/      user.ts, matchmaker.ts, room.ts
 │       │   ├── oauth/        one module per provider: github.ts, google.ts
-│       │   ├── services/     db.ts and db-d1.ts (Db), rate-limit.ts (RateLimiter, SocketLimiter, InviteLimiter, SearchLimiter), profiles.ts (Profiles), history.ts (History), room-storage.ts (RoomStorage), user-storage.ts (UserStorage), sockets.ts and sockets-do.ts (Sockets), room-ns.ts (RoomNs), user-ns.ts (UserNs), matchmaker-ns.ts (MatchmakerNs), queue-storage.ts (QueueStorage), rpc-retry.ts (the retry for `RpcFailed`), alarm.ts (Alarm)
+│       │   ├── services/     db.ts and db-d1.ts (Db), rate-limit.ts (RateLimiter, SocketLimiter, InviteLimiter, SearchLimiter), profiles.ts (Profiles), friends.ts (Friends), history.ts (History), room-storage.ts (RoomStorage), user-storage.ts (UserStorage), sockets.ts and sockets-do.ts (Sockets), room-ns.ts (RoomNs), user-ns.ts (UserNs), matchmaker-ns.ts (MatchmakerNs), queue-storage.ts (QueueStorage), rpc-retry.ts (the retry for `RpcFailed`), alarm.ts (Alarm)
 │       │   └── domain/       auth.ts, username.ts (username generation), friends.ts (friend requests, friendships and stats), oauth.ts (the provider-generic flow and OAuthConfig), engine.ts (the Effect wrapper around the engine), ids.ts, invite.ts (the invite errors, timers and setup check), matchmaker.ts, matchmaker-key.ts (the `mm:{mode}:{preset}` key), room.ts, user.ts, user-lobby.ts (what the queue and invite handlers share), user-invites.ts (the invite handlers and the alarm), user-status.ts (the user status table and `presenceOf`, as pure functions), view.ts
 │       └── test/             service fakes (db-sqlite.ts, room-fakes.ts, user-fakes.ts, queue-fakes.ts, invite-fakes.ts) and handler checks, run by bun test
 ├── packages/
@@ -125,53 +125,54 @@ Each package exports TypeScript source through `exports` in its `package.json`. 
 
 ## Where each part of the design lives
 
-| Part of the design                                                                 | Folder                                                              |
-| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| Board, `legalTurns`, `applyTurn`, `claimDam`, `outcome`                            | `packages/engine/src`                                               |
-| `ClientMsg`, `ServerMsg`, `RulesConfig`, IDs                                       | `packages/protocol/src`                                             |
-| HTTP API contract: `DamdamanApi`, `DevApi`, their errors                           | `packages/protocol/src/api.ts`                                      |
-| The Worker's `Session` middleware for the contract                                 | `apps/worker/src/http/api.ts`                                       |
-| The web client derived from the contract: `runApi`, `runDevApi`                    | `apps/web/src/net/api.ts`                                           |
-| Route table, and the `/auth/dev` and `/api/dev/match` gate                         | `apps/worker/src/http/routes.ts`                                    |
-| Dev match: a room for two user ids, until the Matchmaker                           | `apps/worker/src/http/dev-match.ts`                                 |
-| Sign-in and sessions: HTTP handlers                                                | `apps/worker/src/http/auth.ts`                                      |
-| Sign-in and sessions: user, session and profile queries                            | `apps/worker/src/domain/auth.ts`                                    |
-| ID, session token and token hash generation                                        | `apps/worker/src/domain/ids.ts`                                     |
-| Socket checks and forwarding                                                       | `apps/worker/src/http/socket.ts`                                    |
-| OAuth start and callback, with their rate limits                                   | `apps/worker/src/http/oauth.ts`                                     |
-| History API                                                                        | `apps/worker/src/http/history.ts`                                   |
-| User search: `GET /api/users/search`                                               | `apps/worker/src/http/users.ts`                                     |
-| Friends: the six `/api/friends` routes and the `friendsChanged` notice             | `apps/worker/src/http/friends.ts`                                   |
-| Friends: requests, friendships, caps and stats over D1                             | `apps/worker/src/domain/friends.ts`                                 |
-| Friends screen, friend sheet and their store                                       | `apps/web/src/app`, `apps/web/src/friends`                          |
-| Presence: the dot and label, the sort, the lobby panel and the 20 s poll           | `apps/web/src/app/Presence.tsx`, `apps/web/src/friends/presence.ts` |
-| Username generation: strip, pad, cut and the clash suffix                          | `apps/worker/src/domain/username.ts`                                |
-| Open an invite link: `POST /api/invites/open`                                      | `apps/worker/src/http/invites.ts`                                   |
-| User object: its class, bindings and production services                           | `apps/worker/src/objects/user.ts`                                   |
-| User object: queue handlers, claim, release and the socket                         | `apps/worker/src/domain/user.ts`                                    |
-| User object: invites, `deliverInvite` to `closeInvite`, the alarm                  | `apps/worker/src/domain/user-invites.ts`                            |
-| Matchmaker object: its class, bindings and production services                     | `apps/worker/src/objects/matchmaker.ts`                             |
-| Matchmaker object: `join`, `leave` and the pairing loop                            | `apps/worker/src/domain/matchmaker.ts`                              |
-| The Durable Object namespaces as services                                          | `apps/worker/src/namespaces.ts`                                     |
-| Room object: its class, bindings and production services                           | `apps/worker/src/objects/room.ts`                                   |
-| Room object: `init`, connect, socket messages, game actions                        | `apps/worker/src/domain/room.ts`                                    |
-| `applyTurnE` and `claimDamE`: the engine as Effects                                | `apps/worker/src/domain/engine.ts`                                  |
-| `MatchView` for one player                                                         | `apps/worker/src/domain/view.ts`                                    |
-| Services from [the system reference](system-reference.md#services)                 | `apps/worker/src/services`                                          |
-| D1 tables                                                                          | `apps/worker/migrations`                                            |
-| Match store and hints                                                              | `apps/web/src/match`                                                |
-| Lobby store, invite links and the open-invite call                                 | `apps/web/src/lobby`                                                |
-| Tutorial lessons, their source, the guide layer and the lesson card                | `apps/web/src/tutorial`                                             |
-| Lobby socket                                                                       | `apps/web/src/net/lobby-socket.ts`                                  |
-| Renderer interface and backends                                                    | `packages/renderer/src`                                             |
-| Sounds                                                                             | `apps/web/src/audio`, `apps/web/public/sounds`                      |
-| Design tokens                                                                      | `apps/web/src/tokens.css`                                           |
-| Messages: `en.json` and `id.json`, English is the base                             | `apps/web/messages`                                                 |
-| Inlang project for Paraglide (compiled to `apps/web/src/paraglide`, not committed) | `apps/web/project.inlang`                                           |
-| Wake lock, tab ownership, invite notifications, registration                       | `apps/web/src/pwa`                                                  |
-| Service Worker (built to `/sw.js`)                                                 | `apps/web/sw`                                                       |
-| Web app manifest and icons                                                         | `apps/web/public`                                                   |
-| Icon generator (`make-icons.ts`)                                                   | `apps/web/scripts`                                                  |
+| Part of the design                                                                 | Folder                                                                    |
+| ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| Board, `legalTurns`, `applyTurn`, `claimDam`, `outcome`                            | `packages/engine/src`                                                     |
+| `ClientMsg`, `ServerMsg`, `RulesConfig`, IDs                                       | `packages/protocol/src`                                                   |
+| HTTP API contract: `DamdamanApi`, `DevApi`, their errors                           | `packages/protocol/src/api.ts`                                            |
+| The Worker's `Session` middleware for the contract                                 | `apps/worker/src/http/api.ts`                                             |
+| The web client derived from the contract: `runApi`, `runDevApi`                    | `apps/web/src/net/api.ts`                                                 |
+| Route table, and the `/auth/dev` and `/api/dev/match` gate                         | `apps/worker/src/http/routes.ts`                                          |
+| Dev match: a room for two user ids, until the Matchmaker                           | `apps/worker/src/http/dev-match.ts`                                       |
+| Sign-in and sessions: HTTP handlers                                                | `apps/worker/src/http/auth.ts`                                            |
+| Sign-in and sessions: user, session and profile queries                            | `apps/worker/src/domain/auth.ts`                                          |
+| ID, session token and token hash generation                                        | `apps/worker/src/domain/ids.ts`                                           |
+| Socket checks and forwarding                                                       | `apps/worker/src/http/socket.ts`                                          |
+| OAuth start and callback, with their rate limits                                   | `apps/worker/src/http/oauth.ts`                                           |
+| History API                                                                        | `apps/worker/src/http/history.ts`                                         |
+| User search: `GET /api/users/search`                                               | `apps/worker/src/http/users.ts`                                           |
+| Friends: the six `/api/friends` routes and the `friendsChanged` notice             | `apps/worker/src/http/friends.ts`                                         |
+| Friends: requests, friendships, caps and stats over D1                             | `apps/worker/src/domain/friends.ts`                                       |
+| Friends screen, friend sheet and their store                                       | `apps/web/src/app`, `apps/web/src/friends`                                |
+| Presence: the dot and label, the sort, the lobby panel and the 20 s poll           | `apps/web/src/app/Presence.tsx`, `apps/web/src/friends/presence.ts`       |
+| Username generation: strip, pad, cut and the clash suffix                          | `apps/worker/src/domain/username.ts`                                      |
+| User object: its class, bindings and production services                           | `apps/worker/src/objects/user.ts`                                         |
+| User object: queue handlers, claim, release and the socket                         | `apps/worker/src/domain/user.ts`                                          |
+| User object: the send step, `deliverInvite` to `closeInvite`, the alarm            | `apps/worker/src/domain/user-invites.ts`                                  |
+| `Friends.areFriends`: are two players friends (D1)                                 | `apps/worker/src/services/friends.ts`                                     |
+| Matchmaker object: its class, bindings and production services                     | `apps/worker/src/objects/matchmaker.ts`                                   |
+| Matchmaker object: `join`, `leave` and the pairing loop                            | `apps/worker/src/domain/matchmaker.ts`                                    |
+| The Durable Object namespaces as services                                          | `apps/worker/src/namespaces.ts`                                           |
+| Room object: its class, bindings and production services                           | `apps/worker/src/objects/room.ts`                                         |
+| Room object: `init`, connect, socket messages, game actions                        | `apps/worker/src/domain/room.ts`                                          |
+| `applyTurnE` and `claimDamE`: the engine as Effects                                | `apps/worker/src/domain/engine.ts`                                        |
+| `MatchView` for one player                                                         | `apps/worker/src/domain/view.ts`                                          |
+| Services from [the system reference](system-reference.md#services)                 | `apps/worker/src/services`                                                |
+| D1 tables                                                                          | `apps/worker/migrations`                                                  |
+| Match store and hints                                                              | `apps/web/src/match`                                                      |
+| Lobby store and its actions                                                        | `apps/web/src/lobby`                                                      |
+| Invite dialog (the receiver), waiting card (the sender) and the 30 s ring          | `apps/web/src/app/InviteDialog.tsx`, `InviteCards.tsx`, `useCountdown.ts` |
+| Tutorial lessons, their source, the guide layer and the lesson card                | `apps/web/src/tutorial`                                                   |
+| Lobby socket                                                                       | `apps/web/src/net/lobby-socket.ts`                                        |
+| Renderer interface and backends                                                    | `packages/renderer/src`                                                   |
+| Sounds                                                                             | `apps/web/src/audio`, `apps/web/public/sounds`                            |
+| Design tokens                                                                      | `apps/web/src/tokens.css`                                                 |
+| Messages: `en.json` and `id.json`, English is the base                             | `apps/web/messages`                                                       |
+| Inlang project for Paraglide (compiled to `apps/web/src/paraglide`, not committed) | `apps/web/project.inlang`                                                 |
+| Wake lock, tab ownership, invite notifications, registration                       | `apps/web/src/pwa`                                                        |
+| Service Worker (built to `/sw.js`)                                                 | `apps/web/sw`                                                             |
+| Web app manifest and icons                                                         | `apps/web/public`                                                         |
+| Icon generator (`make-icons.ts`)                                                   | `apps/web/scripts`                                                        |
 
 ## Use Effect for the backend and keep the engine plain
 

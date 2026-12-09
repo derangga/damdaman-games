@@ -1,0 +1,71 @@
+/* The invite dialog: centred over the page. It fades in from scale(0.95) in 200 ms and out in 150 ms. A modal is not
+   anchored to anything, so it scales from its centre. Layout lives on the base rule, not on [open]: [open] stops
+   matching while the exit still plays. */
+.invite-dialog {
+	box-sizing: border-box;
+	width: min(440px, calc(100vw - 2 * var(--space-4)));
+	max-width: none;
+	margin: auto;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-xl);
+	background: var(--color-sky-deep);
+	color: var(--color-text);
+	box-shadow: 0 0 0 3px var(--color-sun);
+	opacity: 0;
+	transform: scale(0.95);
+	transition:
+		opacity 150ms var(--ease-out),
+		transform 150ms var(--ease-out),
+		overlay 150ms allow-discrete,
+		display 150ms allow-discrete;
+}
+.invite-dialog[open] {
+	opacity: 1;
+	transform: none;
+	transition-duration: 200ms;
+	@starting-style {
+		opacity: 0;
+		transform: scale(0.95);
+	}
+}
+.invite-dialog::backdrop {
+	background: rgba(11, 46, 102, 0);
+	transition:
+		background-color 150ms ease,
+		overlay 150ms allow-discrete,
+		display 150ms allow-discrete;
+}
+.invite-dialog[open]::backdrop {
+	background: rgba(11, 46, 102, 0.6);
+	transition-duration: 200ms;
+	@starting-style {
+		background: rgba(11, 46, 102, 0);
+	}
+}
+.invite-dialog-inner {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+	padding: var(--space-5);
+}
+.invite-dialog .invite-title {
+	margin: 0;
+	padding: 0;
+}
+.invite-dialog .invite-sub {
+	margin: 0;
+}
+.invite-dialog .invite-actions > .gb {
+	flex: 1;
+	min-height: 56px;
+}
+@media (prefers-reduced-motion: reduce) {
+	.invite-dialog,
+	.invite-dialog[open] {
+		transform: none;
+		@starting-style {
+			transform: none;
+		}
+	}
+}

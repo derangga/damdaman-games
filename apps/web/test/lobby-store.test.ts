@@ -36,7 +36,7 @@ const invite = (letter: string): InviteIn => ({
 })
 const out = (letter: string): InviteOut => ({
 	inviteId: inviteId(letter),
-	to: null,
+	to: card("t"),
 	setup,
 	expiresAt: 1000,
 })
@@ -288,14 +288,14 @@ describe("lobby actions", () => {
 		const a = lobby.actions
 		a.joinQueue(10, "klasik")
 		a.leaveQueue()
-		a.sendInvite(setup)
+		a.sendInvite(userId("t"), setup)
 		a.cancelInvite(inviteId("a"))
 		a.acceptInvite(inviteId("b"))
 		a.declineInvite(inviteId("c"))
 		expect(fake.sent).toEqual([
 			client["queue:join"].make({ mode: 10, preset: "klasik" }),
 			client["queue:leave"].make({}),
-			client["invite:send"].make({ setup }),
+			client["invite:send"].make({ to: userId("t"), setup }),
 			client["invite:cancel"].make({ inviteId: inviteId("a") }),
 			client["invite:accept"].make({ inviteId: inviteId("b") }),
 			client["invite:decline"].make({ inviteId: inviteId("c") }),

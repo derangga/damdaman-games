@@ -32,7 +32,8 @@ const { lobbyAtom } = await import("../src/lobby/store")
 const { lastRoomAtom } = await import("../src/app/room")
 const { Alert } = await import("../src/app/Alert")
 const { History, HistoryTotals, HistoryView } = await import("../src/app/History")
-const { InviteCard, InviteLinkCard } = await import("../src/app/InviteCards")
+const { InviteWaitingCard } = await import("../src/app/InviteCards")
+const { InviteDialog } = await import("../src/app/InviteDialog")
 const { Landing } = await import("../src/app/Landing")
 const { Lobby } = await import("../src/app/Lobby")
 const { MatchHeader } = await import("../src/app/MatchHeader")
@@ -90,7 +91,7 @@ const inviteIn: InviteIn = {
 }
 const inviteOut: InviteOut = {
 	inviteId: `iv_${"b".repeat(26)}` as InviteId,
-	to: null,
+	to: card("b", "Dimas"),
 	setup,
 	expiresAt: now + 581_000,
 }
@@ -203,40 +204,23 @@ const screens: ReadonlyArray<readonly [string, () => ReactNode]> = [
 	["Lobby, closed", () => within(lobbyWith({ connection: "closed" }), createElement(Lobby))],
 	["Lobby, limited", () => within(lobbyWith({ connection: "limited" }), createElement(Lobby))],
 	[
-		"Lobby, with an invite and a room",
+		"Lobby, waiting for a friend, with a room",
 		() => {
-			const lobby = lobbyWith({ status: "invited", invitesIn: [inviteIn] })
+			const lobby = lobbyWith({ status: "inviting", inviteOut })
 			lobby.set(lastRoomAtom, "rm_x")
 			return within(lobby, createElement(Lobby))
 		},
 	],
 	[
-		"invite cards",
-		() =>
-			createElement("div", null, [
-				createElement(InviteCard, {
-					key: "in",
-					invite: inviteIn,
-					canAnswer: true,
-					onAccept: noop,
-					onDecline: noop,
-				}),
-				createElement(InviteLinkCard, {
-					key: "out",
-					invite: inviteOut,
-					from: userId("a"),
-					canCancel: true,
-					onCancel: noop,
-				}),
-				createElement(InviteLinkCard, {
-					key: "opened",
-					invite: { ...inviteOut, to: card("b", "Dimas") },
-					from: null,
-					canCancel: false,
-					onCancel: noop,
-				}),
-			]),
+		"invite waiting card",
+		() => createElement(InviteWaitingCard, { invite: inviteOut, canCancel: true, onCancel: noop }),
 	],
+	[
+		"invite dialog",
+		() =>
+			within(lobbyWith({ status: "invited", invitesIn: [inviteIn] }), createElement(InviteDialog)),
+	],
+	["invite dialog, nothing held", () => within(lobbyWith({}), createElement(InviteDialog))],
 	["Landing", () => createElement(Landing)],
 	["Alert", () => createElement(Alert, { message: "x", onDismiss: noop })],
 	["Setup", () => createElement(Setup)],
@@ -717,5 +701,35 @@ describe("the screens under Indonesian", () => {
 			expect(shown).toContain("Wajib makan")
 			expect(shown).toContain("Raja terbang")
 		}
+	})
+})
+
+describe("Setup with a friend", () => {
+	const setupShows = (search: string) => {
+		location.search = search
+		try {
+			return shownBy(inLocale("en", () => renderToStaticMarkup(createElement(Setup))))
+		} finally {
+			location.search = ""
+		}
+	}
+
+	test("?to= hides the queue button and offers Send invite", () => {
+		const shown = setupShows(`?to=us_${"a".repeat(26)}`)
+		expect(shown).toContain("Send invite")
+		expect(shown).not.toContain("Find a match")
+	})
+
+	test("a ?to= that is not a user id shows the problem and the queue button", () => {
+		const shown = setupShows("?to=nobody")
+		expect(shown).toContain("This player is not on your friends list.")
+		expect(shown).toContain("Find a match")
+		expect(shown).not.toContain("Send invite")
+	})
+
+	test("with no ?to= Setup is the queue", () => {
+		const shown = setupShows("")
+		expect(shown).toContain("Find a match")
+		expect(shown).not.toContain("Send invite")
 	})
 })

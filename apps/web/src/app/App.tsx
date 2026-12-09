@@ -6,12 +6,13 @@ import { acceptingAtom } from "./accepting"
 import { Alert } from "./Alert"
 import { Friends } from "./Friends"
 import { History } from "./History"
+import { InviteDialog } from "./InviteDialog"
 import { Landing } from "./Landing"
 import { Lobby } from "./Lobby"
 import { MatchScreen } from "./MatchScreen"
 import "./navigation.css"
 import { useInviteNotifications } from "../pwa/notify"
-import { inviteAnnouncement, noticeMessage } from "./lobby-messages"
+import { noticeMessage } from "./lobby-messages"
 import { landingRedirect } from "./redirect"
 import { ReadingFrame } from "./ReadingFrame"
 import { lastRoomAtom, useOpenMatch } from "./room"
@@ -42,14 +43,13 @@ const Screen = ({ route }: { route: Route }) => {
 	}
 }
 
-/**
- * The screens in the shell that hold the lobby socket. Landing has no session, and the match screen must not be
- * interrupted. The tutorial holds it too, outside the shell: it is practice, so a player still in the queue goes to the
- * match the lobby finds.
- */
-const lobbyRoutes = new Set<Route>(["lobby", "setup", "friends", "settings", "history"])
+/** The screens that need no session: no lobby socket, and no invite dialog. */
+const openRoutes = new Set<Route>(["landing", "rules", "privacy"])
 
-/** Goes to the match when the lobby finds one, and shows what the lobby has to say. */
+/**
+ * Goes to the match when the lobby finds one, and shows what the lobby has to say. It runs on every screen that has the
+ * lobby socket, the match screen too: an invite accepted during a game against the computer ends in a match.
+ */
 const LobbyWatcher = () => {
 	const { state, actions } = useLobby()
 	const openMatch = useOpenMatch()
@@ -83,17 +83,33 @@ const LobbyWatcher = () => {
 			setAccepting(null)
 		}
 	}, [accepting, invitesIn, setAccepting])
-	return (
-		<>
-			{/* A new card is added as a new line, so only new invites are read out. Muted players get this cue too. */}
-			<div className="sr-only" role="status" aria-atomic="false">
-				{invitesIn.map((invite) => (
-					<p key={invite.inviteId}>{inviteAnnouncement(invite)}</p>
-				))}
-			</div>
-			{notice && <Alert message={noticeMessage(notice)} onDismiss={dismissNotice} />}
-		</>
-	)
+	return notice && <Alert message={noticeMessage(notice)} onDismiss={dismissNotice} />
+}
+
+/** The page for a route. The match screen fills the page, and so does the tutorial: no tab bar, their own way out. */
+const Screens = ({ route }: { route: Route }) => {
+	switch (route) {
+		case "match":
+			return <MatchScreen />
+		case "tutorial":
+			return <TutorialScreen />
+		case "landing":
+			return <Landing />
+		// Read, not played: no shell, and no lobby socket, so it works signed in or out.
+		case "rules":
+		case "privacy":
+			return (
+				<ReadingFrame route={route}>
+					{route === "rules" ? <RulesPage /> : <PrivacyPage />}
+				</ReadingFrame>
+			)
+		default:
+			return (
+				<Shell route={route}>
+					<Screen route={route} />
+				</Shell>
+			)
+	}
 }
 
 export const App = () => {
@@ -127,34 +143,17 @@ export const App = () => {
 		}
 	}, [route, navigate])
 
-	// The match screen fills the page and has its own way out.
-	if (route === "match") {
-		return <MatchScreen />
-	}
-	// A game like the match: the whole page, no tab bar, its own way out.
-	if (route === "tutorial") {
-		return (
-			<>
-				<LobbyWatcher />
-				<TutorialScreen />
-			</>
-		)
-	}
-	if (route === "landing") {
-		return <Landing />
-	}
-	// Read, not played: no shell, and no lobby socket, so it works signed in or out.
-	if (route === "rules" || route === "privacy") {
-		return (
-			<ReadingFrame route={route}>
-				{route === "rules" ? <RulesPage /> : <PrivacyPage />}
-			</ReadingFrame>
-		)
-	}
+	// Every other screen is signed in and holds the lobby socket. The invite dialog is mounted here, once, so it shows on
+	// all of them: the shell, the tutorial and the match screen (the server sees a game against the computer as `idle`).
 	return (
-		<Shell route={route}>
-			{lobbyRoutes.has(route) && <LobbyWatcher />}
-			<Screen route={route} />
-		</Shell>
+		<>
+			{!openRoutes.has(route) && (
+				<>
+					<LobbyWatcher />
+					<InviteDialog />
+				</>
+			)}
+			<Screens route={route} />
+		</>
 	)
 }

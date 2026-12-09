@@ -1,4 +1,4 @@
-import { ServerMsg } from "@damdaman/protocol"
+import { INVITE_ANSWER_MS, ServerMsg } from "@damdaman/protocol"
 import type {
 	InviteClosedReason,
 	InviteId,
@@ -9,20 +9,21 @@ import type {
 	Seat,
 	UserId,
 } from "@damdaman/protocol"
-import { Clock, Effect, Option } from "effect"
+import { Clock, Effect, Option, Predicate } from "effect"
+import { Friends } from "../services/friends.ts"
+import { cardOf, Profiles } from "../services/profiles.ts"
+import { InviteLimiter } from "../services/rate-limit.ts"
 import { RoomNs } from "../services/room-ns.ts"
 import { retryRpc } from "../services/rpc-retry.ts"
 import { UserNs } from "../services/user-ns.ts"
 import { UserStorage } from "../services/user-storage.ts"
 import type { InviteOutRow, StoredStatus } from "../services/user-storage.ts"
+import { NotFriends } from "./friends.ts"
 import { newInviteId, newRoomId, randomSeat } from "./ids.ts"
 import {
 	Busy,
 	checkSetup,
 	ACCEPT_RETRY_MS,
-	INVITE_ANSWER_MS,
-	INVITE_OPEN_MS,
-	InvalidTarget,
 	InviteClosed,
 	InviteTaken,
 	pruneIn,
@@ -116,7 +117,7 @@ const notifyInvitee = (invitee: UserId, inviteId: InviteId, reason: InviteClosed
 /** Expires the invite if it is still pending, and tells the invitee. The alarm and a failed delivery both end here. */
 const expireInvite = Effect.fn("user.expireInvite")(function* (inviteId: InviteId) {
 	const closed = yield* closeOut(inviteId, "expired")
-	if (Option.isSome(closed) && closed.value.to !== null) {
+	if (Option.isSome(closed)) {
 		yield* notifyInvitee(closed.value.to.userId, inviteId, "expired")
 	}
 })
@@ -145,41 +146,85 @@ const pendingRow = Effect.fn("user.pendingRow")(function* (inviteId: InviteId) {
 	return row
 })
 
-/** `invite:send { setup }`: `idle` to `inviting`, with one invite that has no invitee yet and expires in 10 minutes. */
+/**
+ * The friend's card. `NotFriends` when the two are not friends (so also for a send to yourself: a player has no row to
+ * themselves). A D1 failure is retried once, then dies.
+ */
+const friendCard = Effect.fn("user.friendCard")(
+	function* (memory: UserMemory, to: UserId) {
+		const friends = yield* Friends
+		if (!(yield* friends.areFriends(memory.userId, to))) {
+			return yield* new NotFriends()
+		}
+		return cardOf(to, yield* Profiles.use((profiles) => profiles.load(to)))
+	},
+	(effect) =>
+		effect.pipe(
+			Effect.retry({ times: 1, while: (error) => Predicate.isTagged(error, "D1Failed") }),
+			Effect.catchTag("D1Failed", Effect.die),
+		),
+)
+
+/**
+ * Hands the invite to the friend, after A is `inviting` ("Write the in-between state before you call another object").
+ * The friend's object being `Busy` closes the invite as `busy`. A delivery that fails for good expires it, and the friend
+ * is told in case the call arrived and only its answer was lost. A's tabs hear `invite:closed` either way.
+ */
+const deliver = Effect.fn("user.deliver")(
+	function* (to: UserId, invite: InviteIn) {
+		const users = yield* UserNs
+		yield* users.deliverInvite(to, invite).pipe(retryRpc)
+	},
+	(effect, _to, invite) =>
+		effect.pipe(
+			Effect.catchTags({
+				Busy: () => closeOut(invite.inviteId, "busy"),
+				RpcFailed: () => expireInvite(invite.inviteId),
+			}),
+		),
+)
+
+/**
+ * `invite:send { to, setup }`: `idle` to `inviting`, with one invite to a friend that expires in 30 seconds, and the
+ * friend's object is handed it. The cards are read first: the D1 calls can wait, and an event may change the status
+ * meanwhile. `BadSetup`, `RateLimited` and `NotFriends` change nothing.
+ */
 export const sendInvite = Effect.fn("user.sendInvite")(
-	function* (setup: MatchSetup) {
+	function* (memory: UserMemory, to: UserId, setup: MatchSetup) {
 		yield* checkSetup(setup)
+		yield* InviteLimiter.use((limiter) => limiter.check(memory.userId))
+		const me = yield* ownCard(memory)
+		const friend = yield* friendCard(memory, to)
 		const storage = yield* UserStorage
 		const current = yield* currentStatus()
 		const status = yield* Effect.fromResult(transition(current.status, "createInvite"))
 		const inviteId = yield* newInviteId.pipe(Effect.orDie)
 		const now = yield* Clock.currentTimeMillis
-		const expiresAt = now + INVITE_OPEN_MS
+		const expiresAt = now + INVITE_ANSWER_MS
 		// The deadline first: an invite that a crash left half written still expires.
 		yield* setDeadline(inviteId, expiresAt)
 		const rows = yield* storage.invitesOut
 		yield* storage.setInvitesOut(
-			pruneOut(now, [...rows, { inviteId, to: null, setup, expiresAt, status: "pending" }]),
+			pruneOut(now, [...rows, { inviteId, to: friend, setup, expiresAt, status: "pending" }]),
 		)
 		yield* storage.setStatus({ status, inviteId })
+		yield* deliver(to, { inviteId, from: me, setup, expiresAt })
 		yield* pushStatus()
 	},
 	(effect) => effect.pipe(Effect.catchTag("StorageFailed", Effect.die)),
 )
 
 /**
- * `invite:cancel { inviteId }`: the inviter closes a pending invite and goes `idle`. The invitee, if there is one, is
- * told. An invite that was accepted is not pending: the cancel does nothing and sends nothing, because `match:found`
- * has told the inviter already.
+ * `invite:cancel { inviteId }`: the inviter closes a pending invite and goes `idle`. The invitee is told. An invite that
+ * was accepted is not pending: the cancel does nothing and sends nothing, because `match:found` has told the inviter
+ * already.
  */
 export const cancelSent = Effect.fn("user.cancelSent")(
 	function* (inviteId: InviteId) {
 		yield* currentStatus()
 		const row = yield* pendingRow(inviteId)
 		yield* closeOut(inviteId, "cancelled")
-		if (row.to !== null) {
-			yield* notifyInvitee(row.to.userId, inviteId, "cancelled")
-		}
+		yield* notifyInvitee(row.to.userId, inviteId, "cancelled")
 	},
 	(effect) =>
 		effect.pipe(
@@ -187,65 +232,6 @@ export const cancelSent = Effect.fn("user.cancelSent")(
 				InviteTaken: () => Effect.void,
 				StorageFailed: Effect.die,
 			}),
-		),
-)
-
-/** The opener becomes the invitee, and the invite gets 60 seconds from now. */
-const bindInvitee = Effect.fn("user.bindInvitee")(function* (
-	row: InviteOutRow,
-	opener: PlayerCard,
-) {
-	const expiresAt = (yield* Clock.currentTimeMillis) + INVITE_ANSWER_MS
-	const bound: InviteOutRow = { ...row, to: opener, expiresAt }
-	// The deadline first, as `sendInvite` does: a crash between the two writes must not leave the old deadline.
-	yield* setDeadline(row.inviteId, expiresAt)
-	yield* updateOut(row.inviteId, () => bound)
-	return bound
-})
-
-/** The invite closes as `busy` because the opener could not take it. The answer is `InviteClosed`, with the reason the invite really has. */
-const busyClose = Effect.fn("user.busyClose")(function* (inviteId: InviteId) {
-	const closed = yield* closeOut(inviteId, "busy")
-	const row = yield* findOut(inviteId)
-	const reason = Option.isSome(closed) || row === undefined ? "busy" : reasonOf(row)
-	return yield* new InviteClosed({ inviteId, reason })
-})
-
-/**
- * `openInvite(inviteId, opener)`: the first player to open the link becomes the invitee, and `deliverInvite` hands
- * them the invite. The same opener again (a reload) delivers again. A delivery that fails for good expires the invite.
- */
-export const openInvite = Effect.fn("user.openInvite")(
-	function* (memory: UserMemory, inviteId: InviteId, opener: PlayerCard) {
-		// The card comes first. Its D1 call can wait, and an event may change the invite meanwhile.
-		const me = yield* ownCard(memory)
-		yield* currentStatus()
-		const row = yield* pendingRow(inviteId)
-		if (opener.userId === memory.userId) {
-			return yield* new InvalidTarget({ userId: opener.userId })
-		}
-		if (row.to !== null && row.to.userId !== opener.userId) {
-			return yield* new InviteTaken({ inviteId })
-		}
-		const open = row.to === null ? yield* bindInvitee(row, opener) : row
-		const users = yield* UserNs
-		yield* users
-			.deliverInvite(opener.userId, {
-				inviteId,
-				from: me,
-				setup: open.setup,
-				expiresAt: open.expiresAt,
-			})
-			.pipe(retryRpc)
-		yield* pushStatus()
-	},
-	(effect, _memory, inviteId) =>
-		effect.pipe(
-			Effect.catchTags({
-				Busy: () => busyClose(inviteId),
-				RpcFailed: (error) => expireInvite(inviteId).pipe(Effect.andThen(Effect.fail(error))),
-			}),
-			Effect.catchTag("StorageFailed", Effect.die),
 		),
 )
 
@@ -335,7 +321,7 @@ const replayAccepted = Effect.fn("user.replayAccepted")(function* (
 	me: PlayerCard,
 ) {
 	const { inviteId, to: invitee, match } = row
-	if (invitee === null || match === undefined || invitee.userId !== inviteeId) {
+	if (match === undefined || invitee.userId !== inviteeId) {
 		return yield* new InviteClosed({ inviteId, reason: "expired" })
 	}
 	const { roomId, firstSeat } = match
@@ -355,7 +341,7 @@ const replayAccepted = Effect.fn("user.replayAccepted")(function* (
  * moves first, before anything else: that is what makes this outcome win, so a cancel, an expiry or a second accept
  * that arrives while `Room.init` waits finds the row closed and does nothing. Then the room starts, and only then A is
  * `in_match` with the invitee as the opponent, so a lobby socket never hears of a room that does not exist. A repeat
- * replays the answer (`replayAccepted`). An invite that is closed, was never opened by this invitee, or is not waited
+ * replays the answer (`replayAccepted`). An invite that is closed, was not sent to this invitee, or is not waited
  * on by A is `InviteClosed`.
  */
 export const acceptInvite = Effect.fn("user.acceptInvite")(
@@ -368,7 +354,6 @@ export const acceptInvite = Effect.fn("user.acceptInvite")(
 		}
 		const row = yield* pendingRow(inviteId)
 		if (
-			row.to === null ||
 			row.to.userId !== inviteeId ||
 			current.status !== "inviting" ||
 			current.inviteId !== inviteId
@@ -434,7 +419,7 @@ export const declineInvite = Effect.fn("user.declineInvite")(
 	function* (inviteId: InviteId, invitee: UserId, reason: InviteClosedReason) {
 		yield* currentStatus()
 		const row = yield* findOut(inviteId)
-		if (row?.status === "pending" && row.to?.userId === invitee) {
+		if (row?.status === "pending" && row.to.userId === invitee) {
 			yield* closeOut(inviteId, reason)
 		}
 	},
@@ -649,8 +634,8 @@ export const declineReceived = Effect.fn("user.declineReceived")(
 
 /**
  * The alarm: each invite deadline at or before now whose invite is still pending with that `expiresAt` expires. A stale
- * claim expires. A user who is `accepting` and whose `retryAt` has come asks A again. A deadline that the open step
- * replaced, or whose invite closed, does nothing, so a late or repeated alarm is harmless. Then the alarm is set to the
+ * claim expires. A user who is `accepting` and whose `retryAt` has come asks A again. A deadline whose invite closed
+ * does nothing, so a late or repeated alarm is harmless. Then the alarm is set to the
  * next deadline.
  */
 export const alarm = Effect.fn("user.alarm")(

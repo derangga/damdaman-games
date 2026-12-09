@@ -10,7 +10,7 @@ import { alice, budi, messages, roomId, setup } from "./room-fakes.ts"
 import type { FakeSocket } from "./room-fakes.ts"
 import type { StoredValue } from "../src/services/user-storage.ts"
 import { fakeInviteLimiter } from "./rate-limit-fakes.ts"
-import { userHarness } from "./user-fakes.ts"
+import { memoryFriends, userHarness } from "./user-fakes.ts"
 
 const server = ServerMsg.cases
 const client = ClientMsg.cases
@@ -55,9 +55,9 @@ describe("the lobby socket", () => {
 	test("shows the invites stored, and inviteOut only while one is pending", async () => {
 		const out = {
 			inviteId,
-			to: null,
+			to: budiCard,
 			setup,
-			expiresAt: 1_700_000_600_000,
+			expiresAt: 1_700_000_060_000,
 		}
 		const from = { userId: budi, name: "Budi", avatarUrl: null, connected: false }
 		const invitesIn = [{ inviteId, from, setup, expiresAt: 1_700_000_060_000 }]
@@ -516,13 +516,17 @@ describe("invite:send rate limit", () => {
 		const inviteLimiter = fakeInviteLimiter(options)
 		const h = userHarness({
 			inviteLimiter,
-			profiles: { [alice]: { name: "Alice", avatarUrl: null } },
+			friends: memoryFriends([[alice, budi]]).layer,
+			profiles: {
+				[alice]: { name: "Alice", avatarUrl: null },
+				[budi]: { name: "Budi", avatarUrl: null },
+			},
 		})
 		const user = await h.build()
 		return { h, inviteLimiter, user, socket: await user.connect() }
 	}
 	const sendOne = (user: Awaited<ReturnType<typeof limited>>["user"], socket: FakeSocket) =>
-		user.send(socket, client["invite:send"].make({ setup }))
+		user.send(socket, client["invite:send"].make({ to: budi, setup }))
 
 	test("over the limit the sender hears RateLimited, nothing is stored, and the socket stays open", async () => {
 		const { h, user, socket, inviteLimiter } = await limited({ allow: 0 })

@@ -15,6 +15,8 @@ import { layerUser, UserMethods } from "../src/domain/user.ts"
 import { mmKey } from "../src/domain/matchmaker-key.ts"
 import type { MmKey } from "../src/domain/matchmaker-key.ts"
 import { Alarm } from "../src/services/alarm.ts"
+import { Friends } from "../src/services/friends.ts"
+import { D1Failed } from "../src/services/db.ts"
 import { MatchmakerNs } from "../src/services/matchmaker-ns.ts"
 import type { Profile } from "../src/services/profiles.ts"
 import { RpcFailed } from "../src/services/room-ns.ts"
@@ -67,6 +69,8 @@ export const userHarness = (
 		rooms?: Layer.Layer<RoomNs>
 		/** What counts `invite:send`. The default allows every send. */
 		inviteLimiter?: ReturnType<typeof fakeInviteLimiter>
+		/** Who is friends with whom. The default has no friends. */
+		friends?: Layer.Layer<Friends>
 		/** Objects that talk to each other share one clock. */
 		clock?: ReturnType<typeof testClock>
 	} = {},
@@ -87,6 +91,7 @@ export const userHarness = (
 		options.users ?? fakeUserNs().layer,
 		options.rooms ?? fakeRoomNs().layer,
 		(options.inviteLimiter ?? fakeInviteLimiter()).layer,
+		options.friends ?? memoryFriends([]).layer,
 	)
 	const run = <A, E>(effect: Effect.Effect<A, E>) => clock.runtime.runPromise(effect)
 	const runExit = <A, E>(effect: Effect.Effect<A, E>) => clock.runtime.runPromiseExit(effect)
@@ -110,10 +115,6 @@ export const userHarness = (
 			setProfile: (profile: Profile) => run(user.setProfile(profile)),
 			profile: () => run(user.profile),
 			profileExit: () => runExit(user.profile),
-			openInvite: (inviteId: InviteId, opener: PlayerCard) =>
-				run(user.openInvite(inviteId, opener)),
-			openInviteExit: (inviteId: InviteId, opener: PlayerCard) =>
-				runExit(user.openInvite(inviteId, opener)),
 			deliverInvite: (invite: InviteIn) => run(user.deliverInvite(invite)),
 			deliverInviteExit: (invite: InviteIn) => runExit(user.deliverInvite(invite)),
 			acceptInvite: (inviteId: InviteId, inviteeId: UserId) =>
@@ -147,6 +148,32 @@ export const cardOf = (userId: UserId): PlayerCard => ({
 	name: `Player ${userId.slice(3, 5)}`,
 	avatarUrl: null,
 	connected: true,
+})
+
+/**
+ * `Friends` from a list of pairs, in either order. The first `failFirst` checks fail like D1 would.
+ */
+export const memoryFriends = (
+	pairs: ReadonlyArray<readonly [UserId, UserId]>,
+	options: { failFirst?: number } = {},
+) => {
+	let failures = options.failFirst ?? 0
+	const checks: Array<readonly [UserId, UserId]> = []
+	const layer = Layer.succeed(Friends, {
+		areFriends: (a, b) =>
+			Effect.suspend(() => {
+				checks.push([a, b])
+				return failures-- > 0
+					? Effect.fail(new D1Failed({ message: "D1 is down" }))
+					: Effect.succeed(pairs.some(([x, y]) => (x === a && y === b) || (x === b && y === a)))
+			}),
+	})
+	return { layer, checks }
+}
+
+/** Everyone but yourself is a friend: for the worlds that wire several users together. */
+export const everyoneFriends = Layer.succeed(Friends, {
+	areFriends: (a, b) => Effect.succeed(a !== b),
 })
 
 /** `Alarm` that records each time it is set. A test fires the object's `alarm` by hand. */
@@ -221,7 +248,6 @@ export const fakeUserNs = (
 		moveRoom: (userId, oldId, newId) => attempt("moveRoom", userId, [oldId, newId]),
 		release: (userId, roomId) => attempt("release", userId, [roomId]),
 		setProfile: (userId, profile) => attempt("setProfile", userId, [profile]),
-		openInvite: (userId, inviteId, opener) => attempt("openInvite", userId, [inviteId, opener]),
 		deliverInvite: (userId, invite) => attempt("deliverInvite", userId, [invite]),
 		acceptInvite: (userId, inviteId, inviteeId) =>
 			attempt("acceptInvite", userId, [inviteId, inviteeId]).pipe(

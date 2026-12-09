@@ -10,6 +10,7 @@ import type {
 	PlayerCard,
 	PresetName,
 	RoomId,
+	UserId,
 	UserStatus,
 } from "@damdaman/protocol"
 import { Atom } from "effect/reactivity"
@@ -43,7 +44,7 @@ export type LobbyState = {
 export type LobbyActions = {
 	readonly joinQueue: (mode: Mode, preset: PresetName) => void
 	readonly leaveQueue: () => void
-	readonly sendInvite: (setup: MatchSetup) => void
+	readonly sendInvite: (to: UserId, setup: MatchSetup) => void
 	readonly cancelInvite: (inviteId: InviteId) => void
 	readonly acceptInvite: (inviteId: InviteId) => void
 	readonly declineInvite: (inviteId: InviteId) => void
@@ -141,7 +142,7 @@ export const connectLobby = (registry: AtomRegistry.AtomRegistry, source: LobbyS
 	const actions: LobbyActions = {
 		joinQueue: (mode, preset) => source.send(msg["queue:join"].make({ mode, preset })),
 		leaveQueue: () => source.send(msg["queue:leave"].make({})),
-		sendInvite: (setup) => source.send(msg["invite:send"].make({ setup })),
+		sendInvite: (to, setup) => source.send(msg["invite:send"].make({ to, setup })),
 		cancelInvite: (inviteId) => {
 			cancelling = inviteId
 			source.send(msg["invite:cancel"].make({ inviteId }))
@@ -194,7 +195,7 @@ export const disconnectLobby = (): void => {
 export const lobbyActions: LobbyActions = {
 	joinQueue: (mode, preset) => shared?.actions.joinQueue(mode, preset),
 	leaveQueue: () => shared?.actions.leaveQueue(),
-	sendInvite: (setup) => shared?.actions.sendInvite(setup),
+	sendInvite: (to, setup) => shared?.actions.sendInvite(to, setup),
 	cancelInvite: (inviteId) => shared?.actions.cancelInvite(inviteId),
 	acceptInvite: (inviteId) => shared?.actions.acceptInvite(inviteId),
 	declineInvite: (inviteId) => shared?.actions.declineInvite(inviteId),

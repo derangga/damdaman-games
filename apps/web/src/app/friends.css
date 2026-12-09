@@ -419,3 +419,7 @@
 		transform: none;
 	}
 }
+.friends-sheet-invite {
+	align-self: stretch;
+	margin-top: var(--space-3);
+}

@@ -64,7 +64,6 @@ const SECTIONS: ReadonlyArray<Section> = [
 			m.privacy_device_cookie,
 			m.privacy_device_settings,
 			m.privacy_device_language,
-			m.privacy_device_invite,
 			m.privacy_device_files,
 		],
 		after: [m.privacy_device_outro],

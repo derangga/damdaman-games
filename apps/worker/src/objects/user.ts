@@ -13,13 +13,14 @@ import { Effect, Layer, Schema } from "effect"
 import { SecureRandom } from "effect/crypto"
 import { Database } from "../database.ts"
 import { layerUser, UserMethods } from "../domain/user.ts"
-import { Busy, InvalidTarget, InviteClosed, InviteTaken } from "../domain/invite.ts"
+import { Busy, InviteClosed } from "../domain/invite.ts"
 import type { MmKey } from "../domain/matchmaker-key.ts"
 import { InMatch, StatusConflict } from "../domain/user-status.ts"
 import { matchmakerBinding, matchmakerNs, roomNs, userBinding, userNs } from "../namespaces.ts"
 import { layerAlarm } from "../services/alarm.ts"
 import { layerD1 } from "../services/db-d1.ts"
 import { MatchmakerNs } from "../services/matchmaker-ns.ts"
+import { layerDb as layerFriendsDb } from "../services/friends.ts"
 import { layerDb } from "../services/profiles.ts"
 import {
 	INVITE_LIMIT,
@@ -42,10 +43,6 @@ export interface UserRpc {
 	readonly moveRoom: (oldId: RoomId, newId: RoomId) => Effect.Effect<void>
 	readonly release: (roomId: RoomId) => Effect.Effect<void>
 	readonly setProfile: (profile: Profile) => Effect.Effect<void>
-	readonly openInvite: (
-		inviteId: InviteId,
-		opener: PlayerCard,
-	) => Effect.Effect<void, InviteClosed | InvalidTarget | InviteTaken | RpcFailed>
 	readonly deliverInvite: (invite: InviteIn) => Effect.Effect<void, Busy>
 	readonly acceptInvite: (
 		inviteId: InviteId,
@@ -67,7 +64,7 @@ export interface UserRpc {
 }
 
 export class User extends Cloudflare.DurableObject<User, UserRpc>()("User", {
-	errors: [StatusConflict, InviteClosed, InvalidTarget, InviteTaken, Busy, RpcFailed, InMatch],
+	errors: [StatusConflict, InviteClosed, Busy, RpcFailed, InMatch],
 }) {}
 
 export default User.make(
@@ -94,8 +91,10 @@ export default User.make(
 				Layer.succeed(UserNs, userNs(users)),
 				Layer.succeed(RoomNs, roomNs(rooms)),
 				// `raw` only reads the Worker env. Its RuntimeContext requirement is a type artifact, so the cast is safe.
-				// oxlint-disable-next-line typescript/no-unsafe-type-assertion
-				layerDb.pipe(Layer.provide(layerD1(d1.raw as Effect.Effect<D1Database>))),
+				Layer.mergeAll(layerDb, layerFriendsDb).pipe(
+					// oxlint-disable-next-line typescript/no-unsafe-type-assertion
+					Layer.provide(layerD1(d1.raw as Effect.Effect<D1Database>)),
+				),
 			)
 			// The Worker addresses the User by name, and the name is the user id.
 			const userId = yield* Schema.decodeUnknownEffect(UserId)(state.raw.id.name).pipe(Effect.orDie)

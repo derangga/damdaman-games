@@ -1,37 +1,10 @@
 import { expect, test } from "@playwright/test"
-import type { Browser, Page } from "@playwright/test"
-import { signIn } from "./helpers"
-
-const origin = "http://localhost:5173"
-
-/** The caller's id, from the route the screens call. */
-const idOf = async (page: Page) => {
-	const response = await page.context().request.get("/api/me")
-	expect(response.ok()).toBe(true)
-	const body: { userId: string } = await response.json()
-	return body.userId
-}
-
-/** Two signed-in players who are friends already, made through the routes the screens call. */
-const friends = async (browser: Browser) => {
-	const alice = await signIn(browser, "alice")
-	const budi = await signIn(browser, "budi")
-	const send = await alice.page.context().request.post("/api/friends/requests", {
-		data: { userId: await idOf(budi.page) },
-		headers: { origin },
-	})
-	expect(send.status()).toBe(204)
-	const accept = await budi.page
-		.context()
-		.request.post(`/api/friends/requests/${await idOf(alice.page)}/accept`, { headers: { origin } })
-	expect(accept.status()).toBe(204)
-	return { alice, budi }
-}
+import { signInFriends } from "./helpers"
 
 test("a friend shows online while their lobby is open, and offline within one poll after the page closes", async ({
 	browser,
 }) => {
-	const { alice, budi } = await friends(browser)
+	const { alice, budi } = await signInFriends(browser)
 
 	// The lobby panel lists Budi as online.
 	await alice.page.goto("/lobby")

@@ -9,8 +9,6 @@ import { detailLabel, opponentLabel } from "../history/format"
 import { OutcomeChip } from "../history/OutcomeChip"
 import { recentOf } from "../history/recent"
 import { useHistory } from "../history/use-history"
-import { openInvite } from "../lobby/api"
-import { takePendingInvite } from "../lobby/link"
 import { useLobby } from "../lobby/store"
 import type { Level } from "../match/bot"
 import { m } from "../paraglide/messages.js"
@@ -18,14 +16,13 @@ import { useAskNotifications } from "../pwa/notify"
 import { settingAtom } from "../settings/settings"
 import { Button } from "../ui/Button"
 import { acceptingAtom } from "./accepting"
-import { Alert } from "./Alert"
 import { DevPanel } from "./DevMatch"
 import { Avatar } from "./Avatar"
-import { InviteCard, InviteLinkCard } from "./InviteCards"
+import { InviteWaitingCard } from "./InviteCards"
 import { LevelButtons } from "./LevelButtons"
 import { Link } from "./Link"
 import { PresenceLabel } from "./Presence"
-import { can, connectionMessage, openMessage } from "./lobby-messages"
+import { can, connectionMessage } from "./lobby-messages"
 import { lastRoomAtom, useOpenComputer, useOpenMatch } from "./room"
 import { useNavigate } from "./router"
 import { SunButton } from "./SunButton"
@@ -258,6 +255,7 @@ const RecentMatches = () => {
  */
 const FriendsOnline = () => {
 	const { list } = useFriends()
+	const navigate = useNavigate()
 	if (list === null) {
 		return null
 	}
@@ -276,6 +274,13 @@ const FriendsOnline = () => {
 								<div className="lobby-friends-name">{friend.name}</div>
 								<PresenceLabel presence={friend.presence} />
 							</div>
+							{friend.invitable ? (
+								<Button.Slate onClick={() => navigate("setup", { search: `?to=${friend.userId}` })}>
+									{m.invite_to_play()}
+								</Button.Slate>
+							) : (
+								<span className="pill">{m.friends_busy()}</span>
+							)}
 						</li>
 					))}
 				</ul>
@@ -338,27 +343,16 @@ export const Lobby = () => {
 	useAskNotifications()
 	const navigate = useNavigate()
 	const [me, setMe] = useState<Me | null>(null)
-	// What happened when this page opened an invite link, until the player dismisses it.
-	const [opened, setOpened] = useState<string | null>(null)
-
 	useEffect(() => {
 		void fetchMe()
 			.then(setMe)
 			.catch(() => setMe(null))
 	}, [])
 
-	// A link opened before sign-in was kept by the landing page. Open it now that the player has a session.
-	useEffect(() => {
-		const link = takePendingInvite()
-		if (link !== null) {
-			void openInvite(link).then((result) => setOpened(openMessage(result)))
-		}
-	}, [])
-
 	const openMatch = useOpenMatch()
 	const openComputer = useOpenComputer()
 	const room = useAtomValue(lastRoomAtom)
-	const [accepting, setAccepting] = useAtom(acceptingAtom)
+	const accepting = useAtomValue(acceptingAtom)
 	const [tutorial, setTutorial] = useAtom(tutorialAtom)
 	const allowed = can(state.status, state.connection, accepting !== null)
 	const problem = connectionMessage(state.connection)
@@ -373,35 +367,17 @@ export const Lobby = () => {
 				</div>
 			</header>
 
-			{opened !== null && <Alert message={opened} onDismiss={() => setOpened(null)} />}
 			{problem !== null && (
 				<p className="lobby-connection" role="status">
 					{problem}
 				</p>
 			)}
 
-			{state.invitesIn.length > 0 && (
-				<ul className="lobby-list" aria-label={m.lobby_invites_for_you()}>
-					{state.invitesIn.map((invite) => (
-						<li key={invite.inviteId} className="lobby-arrive">
-							<InviteCard
-								invite={invite}
-								canAnswer={allowed.answer}
-								onAccept={(id) => {
-									setAccepting(id)
-									actions.acceptInvite(id)
-								}}
-								onDecline={actions.declineInvite}
-							/>
-						</li>
-					))}
-				</ul>
-			)}
-
+			{/* Keyed by the invite: each one starts its own ring. */}
 			{state.inviteOut !== null && (
-				<InviteLinkCard
+				<InviteWaitingCard
+					key={state.inviteOut.inviteId}
 					invite={state.inviteOut}
-					from={me?.userId ?? null}
 					canCancel={allowed.live}
 					onCancel={actions.cancelInvite}
 				/>

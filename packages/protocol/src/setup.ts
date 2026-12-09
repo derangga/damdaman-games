@@ -133,6 +133,9 @@ export type MatchView = typeof MatchView.Type
 export const UserStatus = Schema.Literals(["idle", "queued", "invited", "inviting", "in_match"])
 export type UserStatus = typeof UserStatus.Type
 
+/** An invite gets this long to be answered. The Worker sets `expiresAt` from it, and the client ring never starts above it. */
+export const INVITE_ANSWER_MS = 30_000
+
 export const InviteClosedReason = Schema.Literals([
 	"declined",
 	"expired",

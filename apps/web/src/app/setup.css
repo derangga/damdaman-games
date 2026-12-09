@@ -12,6 +12,16 @@
 	font-weight: 700;
 	text-align: center;
 }
+/* "Playing with <name>", under the title, in friend mode. */
+.setup-with {
+	margin: 0;
+	padding: var(--space-2) var(--space-3);
+	border-radius: var(--radius-md);
+	background: var(--color-sky-card);
+	font-weight: 700;
+	text-align: center;
+	overflow-wrap: anywhere;
+}
 .setup-back {
 	display: flex;
 	align-items: center;
@@ -205,9 +215,6 @@
 .setup-actions .gb-sun {
 	font-size: 20px;
 }
-.setup-actions .gb-paper {
-	font-size: var(--text-lg);
-}
 .option-error {
 	margin: 0;
 	color: var(--color-sun);
@@ -247,21 +254,14 @@
 	.choice-mode-10 .choice-picture {
 		height: 160px;
 	}
-	/* Find a match is first in the page, so the row reverses to put Invite on the left. */
 	.setup-actions {
-		flex-direction: row-reverse;
 		gap: var(--space-3);
 		margin-top: var(--space-3);
 	}
 	.setup-actions .gb {
 		min-height: 64px;
 	}
-	.setup-actions .gb-paper {
-		flex: 1;
-		font-size: 19px;
-	}
 	.setup-actions .gb-sun {
-		flex: 1.2;
 		font-size: 21px;
 	}
 }

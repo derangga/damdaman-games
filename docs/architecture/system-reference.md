@@ -80,9 +80,9 @@ type MatchStats = {
 
 type InviteOut = {
 	inviteId: InviteId
-	to: PlayerCard | null // null until someone opens the link
+	to: PlayerCard // the friend the invite is for
 	setup: MatchSetup
-	expiresAt: number // epoch ms: 10 minutes after the link is made, then 60 seconds after it is opened
+	expiresAt: number // epoch ms: 30 seconds after the send
 }
 
 type MatchSummary = {
@@ -121,30 +121,29 @@ All errors are tagged values with context.
 
 Domain errors are expected. The user sees a message.
 
-| Error            | Raised by                | Fields                                                                                                                            |
-| ---------------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
-| `IllegalTurn`    | Engine, through the Room | `reason`: `not_your_turn`, `not_your_stone`, `bad_path`, `must_capture`, `must_continue_jump`, `backward_step`, `king_step_count` |
-| `IllegalDam`     | Engine, through the Room | `reason`: `no_pending_dam`, `wrong_count`, `not_opponent_stone`                                                                   |
-| `StaleSeq`       | Room                     | `expected`, `got`                                                                                                                 |
-| `NotPlaying`     | Room                     | `status`                                                                                                                          |
-| `InitConflict`   | Room                     | `message`. `init` was called again with another setup, seats or first seat.                                                       |
-| `RematchClosed`  | Room                     | `message`. `room:rematch` when the room is not `ended`, or the window has closed. The sender gets it as the `error` message.      |
-| `StatusConflict` | User object              | `current` and `wanted`: a `UserStatus`, or `accepting`                                                                            |
-| `InviteClosed`   | User object              | `inviteId`, `reason: InviteClosedReason`                                                                                          |
-| `InvalidTarget`  | User object              | `userId`. The opener of an invite link is its own inviter.                                                                        |
-| `BadSetup`       | User object              | The setup in `invite:send` does not fit its mode. The sender gets the `error` message with `tag: "ParseError"`.                   |
-| `InviteTaken`    | User object              | `inviteId`. Someone else already opened this invite link.                                                                         |
-| `Busy`           | User object              | `userId`                                                                                                                          |
-| `NotSignedIn`    | Worker                   |                                                                                                                                   |
-| `BadOrigin`      | Worker                   | `origin`                                                                                                                          |
-| `UsernameTaken`  | Worker                   | Another user holds the username. `PATCH /api/me/username` answers it as 409.                                                      |
-| `NotFound`       | Worker                   | A friend request to a user who does not exist or to the caller, or an accept with no request. Answers 404.                        |
-| `AlreadyFriends` | Worker                   | A friend request to a player who is a friend already. Answers 409.                                                                |
-| `FriendLimit`    | Worker                   | A player has 200 friends, or 50 requests waiting: a send, or an accept on either side. Answers 409.                               |
-| `NotFriends`     | Worker                   | `GET /api/friends/:userId/stats` for a player who is not a friend. Answers 403.                                                   |
-| `RateLimited`    | Worker, User object      | Sign-in, sockets, `GET /api/users/search` and `POST /api/friends/requests` (429); the User object: `invite:send`.                 |
-| `OAuthFailed`    | Worker                   | `step`: `state_mismatch`, `token_exchange`, `profile`, `email_not_verified`, `denied`                                             |
-| `ParseError`     | Any boundary             | The Schema issue                                                                                                                  |
+| Error            | Raised by                | Fields                                                                                                                                                                                                |
+| ---------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `IllegalTurn`    | Engine, through the Room | `reason`: `not_your_turn`, `not_your_stone`, `bad_path`, `must_capture`, `must_continue_jump`, `backward_step`, `king_step_count`                                                                     |
+| `IllegalDam`     | Engine, through the Room | `reason`: `no_pending_dam`, `wrong_count`, `not_opponent_stone`                                                                                                                                       |
+| `StaleSeq`       | Room                     | `expected`, `got`                                                                                                                                                                                     |
+| `NotPlaying`     | Room                     | `status`                                                                                                                                                                                              |
+| `InitConflict`   | Room                     | `message`. `init` was called again with another setup, seats or first seat.                                                                                                                           |
+| `RematchClosed`  | Room                     | `message`. `room:rematch` when the room is not `ended`, or the window has closed. The sender gets it as the `error` message.                                                                          |
+| `StatusConflict` | User object              | `current` and `wanted`: a `UserStatus`, or `accepting`                                                                                                                                                |
+| `InviteClosed`   | User object              | `inviteId`, `reason: InviteClosedReason`                                                                                                                                                              |
+| `BadSetup`       | User object              | The setup in `invite:send` does not fit its mode. The sender gets the `error` message with `tag: "ParseError"`.                                                                                       |
+| `InviteTaken`    | User object              | `inviteId`. The invite is accepted already, so nobody else may take it. It stays inside the object.                                                                                                   |
+| `Busy`           | User object              | `userId`                                                                                                                                                                                              |
+| `NotSignedIn`    | Worker                   |                                                                                                                                                                                                       |
+| `BadOrigin`      | Worker                   | `origin`                                                                                                                                                                                              |
+| `UsernameTaken`  | Worker                   | Another user holds the username. `PATCH /api/me/username` answers it as 409.                                                                                                                          |
+| `NotFound`       | Worker                   | A friend request to a user who does not exist or to the caller, or an accept with no request. Answers 404.                                                                                            |
+| `AlreadyFriends` | Worker                   | A friend request to a player who is a friend already. Answers 409.                                                                                                                                    |
+| `FriendLimit`    | Worker                   | A player has 200 friends, or 50 requests waiting: a send, or an accept on either side. Answers 409.                                                                                                   |
+| `NotFriends`     | Worker, User object      | `GET /api/friends/:userId/stats` for a player who is not a friend (403). `invite:send` to a player who is not a friend, or to yourself: the sender gets the `error` message with `tag: "NotFriends"`. |
+| `RateLimited`    | Worker, User object      | Sign-in, sockets, `GET /api/users/search` and `POST /api/friends/requests` (429); the User object: `invite:send`.                                                                                     |
+| `OAuthFailed`    | Worker                   | `step`: `state_mismatch`, `token_exchange`, `profile`, `email_not_verified`, `denied`                                                                                                                 |
+| `ParseError`     | Any boundary             | The Schema issue                                                                                                                                                                                      |
 
 Platform errors are usually short-lived:
 
@@ -224,7 +223,7 @@ These laws hold for every input. Bend 2 proves them (see [Proofs with Bend 2](te
 | ------ | ------------------ | ------------------------ |
 | Lobby  | `queue:join`       | `mode`, `preset`         |
 | Lobby  | `queue:leave`      |                          |
-| Lobby  | `invite:send`      | `setup: MatchSetup`      |
+| Lobby  | `invite:send`      | `to: UserId`, `setup`    |
 | Lobby  | `invite:cancel`    | `inviteId`               |
 | Lobby  | `invite:accept`    | `inviteId`               |
 | Lobby  | `invite:decline`   | `inviteId`               |
@@ -240,25 +239,22 @@ These laws hold for every input. Bend 2 proves them (see [Proofs with Bend 2](te
 
 `path` and `points` hold at most 37 points, as many as the 16-stone board has. A longer array is a bad message.
 
-`invite:send` has no invitee. The client builds the invite link from the `inviteOut` in the reply: `${origin}/i/${userId}/${inviteId}`.
+`invite:send` names the friend. A `to` who is not a friend of the sender, and a `to` that is the sender, get an `error` message with `tag: "NotFriends"`, and nothing is stored or delivered. The reply to a send that works is `lobby:status` with `inviteOut.to` set to the friend's `PlayerCard`.
 
 ### HTTP API contract
 
-`DamdamanApi` in `packages/protocol/src/api.ts` declares the JSON routes with `effect/http-api`: `GET /api/me`, `PATCH /api/me/username`, `DELETE /api/me`, `POST /auth/logout`, `GET /api/history`, `GET /api/users/search`, the six `/api/friends` routes and `POST /api/invites/open`. `DevApi`, beside it, declares `POST /auth/dev` and `POST /api/dev/match`. The Worker implements both with `HttpApiBuilder`, and serves `DevApi` only under the local dev gate. The web client is derived from them with `HttpApiClient.make` (`apps/web/src/net/api.ts`), so it builds no URL and reads no status: it matches on the error's tag.
+`DamdamanApi` in `packages/protocol/src/api.ts` declares the JSON routes with `effect/http-api`: `GET /api/me`, `PATCH /api/me/username`, `DELETE /api/me`, `POST /auth/logout`, `GET /api/history`, `GET /api/users/search`, and the six `/api/friends` routes. `DevApi`, beside it, declares `POST /auth/dev` and `POST /api/dev/match`. The Worker implements both with `HttpApiBuilder`, and serves `DevApi` only under the local dev gate. The web client is derived from them with `HttpApiClient.make` (`apps/web/src/net/api.ts`), so it builds no URL and reads no status: it matches on the error's tag.
 
-An error is its encoded tagged struct, with the status declared on its class: `{ "_tag": "NotSignedIn" }` is 401, and `{ "_tag": "InviteClosed", "reason": "expired" }` is 404. A request that does not decode is 400 with an empty body. The `Session` middleware reads the session cookie and gives the handler the user, or answers `NotSignedIn`. It has no `HttpApiSecurity` scheme, because the cookie's name depends on the stage.
+An error is its encoded tagged struct, with the status declared on its class: `{ "_tag": "NotSignedIn" }` is 401, and `{ "_tag": "NotFound" }` is 404. A request that does not decode is 400 with an empty body. The `Session` middleware reads the session cookie and gives the handler the user, or answers `NotSignedIn`. It has no `HttpApiSecurity` scheme, because the cookie's name depends on the stage.
 
 | Error             | Status |
 | ----------------- | ------ |
 | `NotSignedIn`     | 401    |
 | `BadOrigin`       | 403    |
-| `InviteClosed`    | 404    |
 | `NotFound`        | 404    |
 | `NotFriends`      | 403    |
 | `AlreadyFriends`  | 409    |
 | `FriendLimit`     | 409    |
-| `InvalidTarget`   | 400    |
-| `InviteTaken`     | 409    |
 | `InMatch`         | 409    |
 | `UsernameTaken`   | 409    |
 | `RateLimited`     | 429    |
@@ -304,14 +300,6 @@ After a write changes something, the Worker calls `friendsChanged` on the other 
 
 [Delete account](system-design.md#delete-account) has the steps.
 
-### HTTP routes for invites
-
-| Route                    | Body                                     | Answers                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| ------------------------ | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `POST /api/invites/open` | `OpenInvite`: `from: UserId`, `inviteId` | 204. `InviteClosed` is 404 with `{ "_tag": "InviteClosed", "reason": ... }`: `reason` is `expired` for an unknown or pruned invite and `busy` when the opener is not `idle` or `invited`. `InvalidTarget` is 400. A body that does not decode is also 400, with an empty body, so the client tells it apart from `InvalidTarget`. `InviteTaken` is 409. A call to the inviter that still fails after the retries is 503, and so is a delivery to the opener that the inviter reports as failed (the Worker does not retry that one). |
-
-The player who opens an invite link calls this route after signing in. The Worker checks the session, then the Origin, loads the opener's `PlayerCard` from D1, and calls `openInvite` on the inviter's User object. `/i/:userId/:inviteId` itself is a web page route, not an API route.
-
 ### Server to client
 
 | Socket | Message              | Fields                                                                                                             |
@@ -352,7 +340,6 @@ The Room closes no socket for a rematch or a Back to lobby. It sends `room:moved
 | User       | `claim(roomId, key)`                      | Matchmaker                                    | Yes, for the same `roomId`. Answers with the user's own card.                                                      |
 | User       | `unclaim(roomId)`                         | Matchmaker                                    | Yes. Does nothing if the user is not in `roomId`, or was told.                                                     |
 | User       | `notifyMatch(roomId, opponent)`           | Matchmaker                                    | Yes. Saves the opponent, and sends `match:found` to every tab.                                                     |
-| User       | `openInvite(inviteId, opener)`            | Worker                                        | Yes, for the same opener. A repeat runs `deliverInvite` again.                                                     |
 | User       | `deliverInvite(invite)`                   | Inviter's User object                         | Yes, for the same `inviteId`                                                                                       |
 | User       | `declineInvite(inviteId, userId, reason)` | Invitee's User object                         | Yes. Does nothing if the invite is already closed.                                                                 |
 | User       | `closeInvite(inviteId, reason)`           | Inviter's User object                         | Yes. Does nothing if the invitee no longer holds the invite.                                                       |
@@ -387,7 +374,7 @@ Each object sets its one alarm to its earliest deadline.
 | Room  | History outbox                         | At once, then 10 s, 20 s, 40 s and so on, up to 1 h                                                                                          | The Room writes the summary to D1. A failed write is tried again.                                         |
 | Room  | Release                                | 10 s after the room closes, if the calls made at once failed                                                                                 | The Room calls `User.release` for both players until both calls have answered.                            |
 | Room  | Cleanup                                | 3 days after the room closes                                                                                                                 | The Room deletes all its storage. While D1 has no summary or a player is not released, it waits 1 h more. |
-| User  | Invite expiry, one for the open invite | 10 min unopened, then 60 s after it is opened                                                                                                | The invite expires. The inviter is told, and so is the invitee if there is one.                           |
+| User  | Invite expiry, one for the open invite | 30 s after the send                                                                                                                          | The invite expires. The inviter is told, and so is the invitee.                                           |
 | User  | Claim                                  | 30 s after `claimedAt`                                                                                                                       | A user who is `in_match` with no opponent saved goes to `idle`.                                           |
 | User  | Accept retry                           | 10 s after the accept, and again after each failed ask                                                                                       | A user who is `accepting` asks the inviter again, until the inviter answers.                              |
 
@@ -405,7 +392,6 @@ Outside data is decoded with `Schema` where it enters. Inside the system, the ty
 | HTTP query parameters                 | `RoomId`, `HistoryCursor`, `HistoryFilter` (`outcome`)                                                        | 400                                                                                                                                       |
 | Username search query                 | `Schema.String`, then the `Username` check after lowercasing                                                  | `null`, with no D1 read                                                                                                                   |
 | Username body                         | `Username` in `PATCH /api/me/username`                                                                        | 400                                                                                                                                       |
-| Open-invite request body              | `OpenInvite`                                                                                                  | 400                                                                                                                                       |
 | Dev sign-in body (local only)         | `DevSignInBody`                                                                                               | 400                                                                                                                                       |
 | Dev match body (local only)           | `DevMatchBody`                                                                                                | 400                                                                                                                                       |
 | Session cookie on a request           | `SessionToken`                                                                                                | `NotSignedIn`, 401                                                                                                                        |
@@ -613,7 +599,9 @@ Progress is the `tutorial` field of `Settings`. The lobby has one tutorial card,
 | `error`           | Sets an error notice with `tag` and `message`.                                                                                          |
 | Room messages     | Ignored.                                                                                                                                |
 
-The socket reconnects after 0.5, 1, 2, then every 4 s, and never gives up: the lobby stays open while the app is open. The schedule resets on a socket's first frame. A dropped connection that never sends a close frame (a phone network that drops an idle socket) is caught by a heartbeat: 30 s after the last frame the client sends a raw `ping` text frame, and the Durable Object's auto-response answers a raw `pong` without waking the object (`layerDurableObject` sets it for the User and the Room, so a room socket would get `pong` too). `pong` is dropped before `ServerMsg` decoding. With no frame 10 s after a ping, the client closes the socket and reconnects, and the new socket's first `lobby:status` brings the lobby up to date. When the page becomes visible, an open socket pings at once and a pending retry runs at once. It stops for good on close code 1008, on 4029 (the connection becomes `limited`, and the lobby asks the player to wait a minute and reload), and when a socket that never opened is followed by a 401 from `/api/me` (a browser does not show the status of a refused upgrade). `useLobby()` opens the socket in an effect when the first lobby screen mounts, and leaves it open when the screen unmounts, so a match does not close it. A lobby screen that mounts after the socket stopped for good, or after `disconnectLobby()`, opens a new one. Sign-out calls `disconnectLobby()`, which closes the socket and clears the state. `openInvite` in `lobby/api.ts` calls `invites.open` on the derived client and maps its answer by tag: success is delivered, `InviteClosed` is closed with its reason, `InviteTaken` is taken, `InvalidTarget` is your own invite, `NotSignedIn` is signed out. Any other error, a body that does not decode (a malformed link's empty 400 included), or a network error is unavailable.
+`app/InviteDialog.tsx` is mounted once in `App`, for every screen that holds the lobby socket (the shell, the tutorial and the match screen). It is a native `<dialog>` that shows the oldest invite in `invitesIn`, with the inviter's name, the setup in one line, a `TimerRing`, Decline and Accept. The ring (`useCountdown`) reads `expiresAt` minus the device clock once when the invite arrives, caps it at 30 seconds, and then runs on `performance.now()`. Escape declines. It enters from `opacity: 0` and `scale(0.95)` in 200 ms, and leaves in 150 ms; with reduced motion it only fades. The sender's waiting card (`app/InviteCards.tsx`) shows the friend's name, the same ring and Cancel. Setup reads `/setup?to=<userId>` and takes the friend's card from the friends list: "Playing with name", and the main button is "Send invite". An id that is not a friend shows a short problem and the usual Setup.
+
+The socket reconnects after 0.5, 1, 2, then every 4 s, and never gives up: the lobby stays open while the app is open. The schedule resets on a socket's first frame. A dropped connection that never sends a close frame (a phone network that drops an idle socket) is caught by a heartbeat: 30 s after the last frame the client sends a raw `ping` text frame, and the Durable Object's auto-response answers a raw `pong` without waking the object (`layerDurableObject` sets it for the User and the Room, so a room socket would get `pong` too). `pong` is dropped before `ServerMsg` decoding. With no frame 10 s after a ping, the client closes the socket and reconnects, and the new socket's first `lobby:status` brings the lobby up to date. When the page becomes visible, an open socket pings at once and a pending retry runs at once. It stops for good on close code 1008, on 4029 (the connection becomes `limited`, and the lobby asks the player to wait a minute and reload), and when a socket that never opened is followed by a 401 from `/api/me` (a browser does not show the status of a refused upgrade). `useLobby()` opens the socket in an effect when the first lobby screen mounts, and leaves it open when the screen unmounts, so a match does not close it. A lobby screen that mounts after the socket stopped for good, or after `disconnectLobby()`, opens a new one. Sign-out calls `disconnectLobby()`, which closes the socket and clears the state.
 
 ### Resources and cleanup
 

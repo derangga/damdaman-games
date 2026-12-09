@@ -63,7 +63,6 @@ const app = (steps: { check?: Step; close?: Step } = {}) => {
 		acceptInvite: () => never,
 		declineInvite: () => never,
 		closeInvite: () => never,
-		openInvite: () => never,
 		checkClosable: (userId) => call("checkClosable", steps.check, userId),
 		friendsChanged: () => never,
 		presence: () => never,

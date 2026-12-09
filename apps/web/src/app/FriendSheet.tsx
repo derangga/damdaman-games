@@ -6,6 +6,8 @@ import { m } from "../paraglide/messages.js"
 import { Button } from "../ui/Button"
 import { Avatar } from "./Avatar"
 import { PresenceLabel } from "./Presence"
+import { useNavigate } from "./router"
+import { SunButton } from "./SunButton"
 import "./friends.css"
 
 type Stats = Api.FriendStats
@@ -63,6 +65,7 @@ const Body = ({
 	onRemove: (userId: UserId) => Promise<WriteResult>
 	onClose: () => void
 }) => {
+	const navigate = useNavigate()
 	const [state, setState] = useState<StatsState>({ kind: "loading" })
 	const [attempt, setAttempt] = useState(0)
 	const [confirming, setConfirming] = useState(false)
@@ -154,6 +157,13 @@ const Body = ({
 						<span className="pill">{m.friends_busy()}</span>
 					)}
 				</p>
+				{friend.invitable && (
+					<div className="friends-sheet-invite">
+						<SunButton onClick={() => navigate("setup", { search: `?to=${friend.userId}` })}>
+							{m.invite_to_play()}
+						</SunButton>
+					</div>
+				)}
 			</div>
 			{state.kind === "failed" ? (
 				<div className="friends-note" role="alert">
@@ -210,7 +220,8 @@ const Body = ({
  * inside, and focus returns to the row that opened it. It stays in the page while closed, with the last friend in it,
  * so the exit can play: `target` going to null closes it, and `onClose` runs for every way it closes (Escape, the
  * close button and the backdrop). `target.opens` changes at each opening, so the body starts over. The sheet rises
- * from the bottom on a phone and fades in on a wide screen. Slice 4 adds its invite button.
+ * from the bottom on a phone and fades in on a wide screen. A friend who can take an invite has "Invite to play",
+ * which opens Setup for that friend.
  */
 export const FriendSheet = ({
 	target,
