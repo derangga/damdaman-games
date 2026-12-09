@@ -278,7 +278,7 @@ The sessions go first, so a tab whose socket the User object closes cannot open 
 
 The client opens two sockets:
 
-- The lobby socket, `/ws/lobby`, goes to the user's User object. It stays open while the app is open.
+- The lobby socket, `/ws/lobby`, goes to the user's User object. It stays open while the app is open. It carries no traffic during a match, so the client pings it every 30 s and reconnects when no frame answers in 10 s. `layerDurableObject` sets the Hibernation API auto-response (`ping` to `pong`) on every upgrade, so the ping never reaches `webSocketMessage` and never counts as a bad message.
 - The room socket, `/ws/room?id=rm_…`, goes to the Room. It stays open on the match and result screens.
 
 ```

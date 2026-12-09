@@ -30,10 +30,20 @@ export const layerDurableObject = (native: NativeDurableObjectState) => {
 		)
 	return Layer.succeed(Sockets, {
 		upgrade: (seat) =>
-			acceptWebSocketPair(
-				{ acceptWebSocket: (ws, tags) => Effect.sync(() => state.acceptWebSocket(ws.ws, tags)) },
-				Option.toArray(seat),
-			).pipe(Effect.map(([response, socket]) => ({ response, socket }))),
+			Effect.sync(() =>
+				// The runtime answers a client heartbeat `ping` without waking the object or reaching `webSocketMessage`.
+				state.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong")),
+			).pipe(
+				Effect.andThen(
+					acceptWebSocketPair(
+						{
+							acceptWebSocket: (ws, tags) => Effect.sync(() => state.acceptWebSocket(ws.ws, tags)),
+						},
+						Option.toArray(seat),
+					),
+				),
+				Effect.map(([response, socket]) => ({ response, socket })),
+			),
 		bySeat: open,
 		all: open(),
 		seatOf: (socket) =>

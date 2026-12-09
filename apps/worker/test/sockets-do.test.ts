@@ -1,7 +1,7 @@
-import { describe, expect, test } from "bun:test"
+import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { ServerMsg } from "@damdaman/protocol"
 import type { NativeDurableObjectState } from "alchemy/Workers/Workerd/DurableObjectState"
-import { Effect } from "effect"
+import { Effect, Option } from "effect"
 import { Sockets } from "../src/services/sockets.ts"
 import { layerDurableObject } from "../src/services/sockets-do.ts"
 
@@ -60,5 +60,43 @@ describe("Sockets on the Hibernation API", () => {
 		)
 		expect(all.map((socket) => socket.ws)).toEqual([lobby, seated])
 		expect(seatA.map((socket) => socket.ws)).toEqual([seated])
+	})
+
+	describe("upgrade", () => {
+		// bun has neither workerd global, so each test stands in for them.
+		const globals: Record<string, unknown> = globalThis
+		const saved = { pair: globals.WebSocketPair, rrp: globals.WebSocketRequestResponsePair }
+		beforeEach(() => {
+			globals.WebSocketPair = class {
+				constructor() {
+					return [{}, {}]
+				}
+			}
+			globals.WebSocketRequestResponsePair = class {
+				constructor(
+					readonly request: string,
+					readonly response: string,
+				) {}
+			}
+		})
+		afterEach(() => {
+			globals.WebSocketPair = saved.pair
+			globals.WebSocketRequestResponsePair = saved.rrp
+		})
+
+		test("answers a heartbeat ping with pong before it accepts the socket", async () => {
+			const calls: Array<unknown> = []
+			const state = {
+				setWebSocketAutoResponse: (pair: { request: string; response: string }) => calls.push(pair),
+				acceptWebSocket: () => calls.push("accept"),
+			}
+			await Effect.runPromise(
+				Effect.gen(function* () {
+					const sockets = yield* Sockets
+					yield* sockets.upgrade(Option.none())
+				}).pipe(Effect.provide(layerDurableObject(state as unknown as NativeDurableObjectState))),
+			)
+			expect(calls).toEqual([{ request: "ping", response: "pong" }, "accept"])
+		})
 	})
 })

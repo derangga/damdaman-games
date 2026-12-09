@@ -11,6 +11,7 @@ export type LobbySocketDeps = {
 	clearTimeout: (handle: number) => void
 	/** A browser hides the status of a refused upgrade. After a socket that never opened, this says whether the session is still good. */
 	signedIn: () => Promise<boolean>
+	document: Pick<Document, "visibilityState" | "addEventListener" | "removeEventListener">
 }
 
 export const browserDeps = (): LobbySocketDeps => ({
@@ -19,6 +20,7 @@ export const browserDeps = (): LobbySocketDeps => ({
 	setTimeout: (run, ms) => window.setTimeout(run, ms),
 	clearTimeout: (handle) => window.clearTimeout(handle),
 	signedIn,
+	document,
 })
 
 /** False only when the Worker says `NotSignedIn`. A network error or any other failure is not a sign-out: the retry decides. */
@@ -54,6 +56,10 @@ const CLOSE_BAD_MESSAGES = 1008
 /** "Socket close codes": too many upgrades. Every retry counts against the limit, so none is made. */
 const CLOSE_RATE_LIMITED = 4029
 const OPEN = 1
+/** A phone can lose the connection with no close event, and the push that ends a match goes with it. A ping finds that out. */
+export const PING_MS = 30_000
+/** How long a ping may go unanswered before the socket is treated as dropped. Keeps reconnects far under the upgrade limit. */
+export const PONG_TIMEOUT_MS = 10_000
 
 const decodeFrame = Schema.decodeUnknownExit(Schema.fromJsonString(ServerMsg))
 const encodeMsg = Schema.encodeSync(Schema.fromJsonString(ClientMsg))
@@ -71,6 +77,8 @@ export const lobbySource = (deps: LobbySocketDeps = browserDeps()): LobbySource 
 
 	let socket: WebSocket | null = null
 	let timer: number | null = null
+	let pingTimer: number | null = null
+	let pongTimer: number | null = null
 	let attempt = 0 // failed tries since the last frame
 	let active = false
 
@@ -87,27 +95,74 @@ export const lobbySource = (deps: LobbySocketDeps = browserDeps()): LobbySource 
 		attempt += 1
 	}
 
+	const clearPing = () => {
+		if (pingTimer !== null) {
+			deps.clearTimeout(pingTimer)
+		}
+		if (pongTimer !== null) {
+			deps.clearTimeout(pongTimer)
+		}
+		pingTimer = null
+		pongTimer = null
+	}
+	/** Any frame proves the socket is alive: the next ping is due PING_MS after it. */
+	const heardFrame = () => {
+		clearPing()
+		pingTimer = deps.setTimeout(sendPing, PING_MS)
+	}
+	function sendPing() {
+		pingTimer = null
+		if (socket?.readyState !== OPEN || pongTimer !== null) {
+			return
+		}
+		socket.send("ping")
+		pongTimer = deps.setTimeout(onSilent, PONG_TIMEOUT_MS)
+	}
+	/** No frame after a ping: drop the socket by hand, as onclose would after a heard socket. */
+	function onSilent() {
+		clearPing()
+		if (socket) {
+			socket.onmessage = null
+			socket.onclose = null
+			socket.close()
+			socket = null
+		}
+		setConnection("connecting")
+		retry()
+	}
+
 	function connect() {
 		timer = null
 		const ws = new deps.WebSocket(url)
 		socket = ws
+		// A socket stuck connecting on a dead network gets the same deadline as a ping: its first frame clears it.
+		clearPing()
+		pongTimer = deps.setTimeout(onSilent, PONG_TIMEOUT_MS)
 		let heard = false
-		ws.onmessage = (event: MessageEvent<string>) => {
-			const decoded = decodeFrame(event.data)
-			if (Exit.isFailure(decoded)) {
-				// oxlint-disable-next-line no-console -- a developer trace, like the room socket's
-				return console.warn("The lobby sent a frame that does not decode", event.data)
-			}
+		const alive = () => {
 			// The first frame, not the open: the User object may accept a socket and then fail.
 			if (!heard) {
 				heard = true
 				attempt = 0
 				setConnection("live")
 			}
+			heardFrame()
+		}
+		ws.onmessage = (event: MessageEvent<string>) => {
+			if (event.data === "pong") {
+				return alive() // the heartbeat answer is not a ServerMsg
+			}
+			const decoded = decodeFrame(event.data)
+			if (Exit.isFailure(decoded)) {
+				// oxlint-disable-next-line no-console -- a developer trace, like the room socket's
+				return console.warn("The lobby sent a frame that does not decode", event.data)
+			}
+			alive()
 			emit({ kind: "message", msg: decoded.value })
 		}
 		ws.onclose = (event) => {
 			socket = null
+			clearPing()
 			if (event.code === CLOSE_BAD_MESSAGES) {
 				return stop()
 			}
@@ -123,14 +178,35 @@ export const lobbySource = (deps: LobbySocketDeps = browserDeps()): LobbySource 
 		}
 	}
 
+	const onVisibility = () => {
+		if (deps.document.visibilityState !== "visible") {
+			return
+		}
+		if (socket?.readyState === OPEN) {
+			if (pongTimer === null) {
+				clearPing()
+				sendPing()
+			}
+			return
+		}
+		// A retry is waiting: the page is back, so connect now instead of at its delay.
+		if (active && socket === null && timer !== null) {
+			deps.clearTimeout(timer)
+			connect()
+		}
+	}
+
 	const open = () => {
+		deps.document.addEventListener("visibilitychange", onVisibility)
 		active = true
 		attempt = 0
 		setConnection("connecting")
 		connect()
 	}
 	const close = () => {
+		deps.document.removeEventListener("visibilitychange", onVisibility)
 		active = false
+		clearPing()
 		if (timer !== null) {
 			deps.clearTimeout(timer)
 		}
