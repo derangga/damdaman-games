@@ -22,6 +22,9 @@ export const currentTab = (route: Route): Tab | null => {
 		case "history":
 			return "history"
 		case "settings":
+		case "settingsAccount":
+		case "settingsBoard":
+		case "settingsSound":
 			return "settings"
 		default:
 			return null

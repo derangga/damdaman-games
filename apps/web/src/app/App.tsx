@@ -24,6 +24,9 @@ import { RulesPage } from "./RulesPage"
 import { routeAtom, screens, useNavigate, useRouteSync } from "./router"
 import type { Route } from "./router"
 import { Settings } from "./Settings"
+import { SettingsAccount } from "./SettingsAccount"
+import { SettingsBoard } from "./SettingsBoard"
+import { SettingsSound } from "./SettingsSound"
 import { Setup } from "./Setup"
 import { Shell } from "./Shell"
 import { TutorialScreen } from "./TutorialScreen"
@@ -39,6 +42,15 @@ const Screen = (props: { route: Route }) => (
 		</Match>
 		<Match when={props.route === "settings"}>
 			<Settings />
+		</Match>
+		<Match when={props.route === "settingsAccount"}>
+			<SettingsAccount />
+		</Match>
+		<Match when={props.route === "settingsBoard"}>
+			<SettingsBoard />
+		</Match>
+		<Match when={props.route === "settingsSound"}>
+			<SettingsSound />
 		</Match>
 		<Match when={props.route === "friends"}>
 			<Friends />

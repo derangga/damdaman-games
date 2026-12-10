@@ -9,6 +9,12 @@ describe("the app shell", () => {
 		expect(currentTab("settings")).toBe("settings")
 	})
 
+	test("the screens under Settings keep the Settings tab", () => {
+		expect(currentTab("settingsAccount")).toBe("settings")
+		expect(currentTab("settingsBoard")).toBe("settings")
+		expect(currentTab("settingsSound")).toBe("settings")
+	})
+
 	test("match setup counts as Play", () => {
 		expect(currentTab("setup")).toBe("play")
 	})

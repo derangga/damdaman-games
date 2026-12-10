@@ -176,11 +176,13 @@ const Search = (props: {
 						}}
 					/>
 					<Button.Slate
+						aria-label={m.friends_search_button()}
+						title={m.friends_search_button()}
+						aria-busy={state().kind === "busy" ? "true" : "false"}
 						disabled={query() === "" || state().kind === "busy"}
 						onClick={() => void submit()}
 					>
-						<SearchIcon />
-						{state().kind === "busy" ? m.friends_searching() : m.friends_search_button()}
+						<SearchIcon size={22} />
 					</Button.Slate>
 				</div>
 				{/* Live, so a screen reader hears "no player" and the format error. */}

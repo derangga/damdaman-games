@@ -15,6 +15,13 @@ export const screens = {
 	friends: { path: "/friends", title: m.nav_friends },
 	history: { path: "/history", title: m.nav_history },
 	settings: { path: "/settings", title: m.nav_settings },
+	settingsAccount: { path: "/settings/account", title: m.settings_account },
+	settingsBoard: { path: "/settings/board", title: m.title_settings_board },
+	settingsSound: {
+		path: "/settings/sound",
+		// A browser with no Notification API shows no notification block there, so the name drops it.
+		title: () => ("Notification" in globalThis ? m.title_settings_sound() : m.settings_sound()),
+	},
 	rules: { path: "/rules", title: m.title_rules },
 	privacy: { path: "/privacy", title: m.title_privacy },
 } as const
@@ -134,17 +141,20 @@ export const useNavigate = () => {
 }
 
 /**
- * Leaves a match or the tutorial for the lobby, so Back never returns to the game that was left. When the entry
- * before it is the lobby, that entry is the way out. Otherwise (a page opened cold, or Setup or History before it) the
- * game's entry becomes the lobby: a Back would then show the screen before, never the game.
+ * Goes back up to `parent`. When the entry before this one is `parent`, that entry is the way out. Otherwise (a page
+ * opened cold, or some other screen before it) this entry becomes `parent`: a Back would then show the screen before,
+ * never the one that was left.
  */
-export const useLeaveToLobby = () => {
+export const useBackTo = (parent: Route) => {
 	const navigate = useNavigate()
 	return () => {
-		if (entryState()?.from === "lobby") {
+		if (entryState()?.from === parent) {
 			window.history.back()
 		} else {
-			navigate("lobby", { replace: true })
+			navigate(parent, { replace: true })
 		}
 	}
 }
+
+/** Leaves a match or the tutorial, so Back never returns to the game that was left. */
+export const useLeaveToLobby = () => useBackTo("lobby")

@@ -97,6 +97,17 @@ test("the Settings language block switches the shell and settings to Indonesian 
 	await expect(page.getByRole("heading", { name: "Pengaturan", level: 1 })).toBeVisible()
 	await expectNoEnglish(page)
 	await expect(page.getByRole("link", { name: "Riwayat" }).first()).toBeVisible()
+	for (const [row, title] of [
+		[/^Akun/, "Akun"],
+		[/Papan dan bidak/, "Papan dan bidak"],
+		[/Suara dan notifikasi/, "Suara dan notifikasi"],
+	] as const) {
+		await page.getByRole("link", { name: row }).click()
+		await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible()
+		await expectNoEnglish(page)
+		await page.getByRole("link", { name: "Kembali" }).click()
+		await expect(page).toHaveURL(/\/settings$/)
+	}
 	await page.reload()
 	await expect(html(page)).toHaveAttribute("lang", "id")
 	await expect(page.getByRole("heading", { name: "Pengaturan", level: 1 })).toBeVisible()

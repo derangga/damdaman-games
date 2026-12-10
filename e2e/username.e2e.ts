@@ -8,7 +8,7 @@ const freshName = () => `e_${Math.random().toString(36).slice(2, 10)}`
 
 test("a dev sign-in has a username from its name, and Settings changes it", async ({ browser }) => {
 	const { name, page } = await signIn(browser, "alice")
-	await page.goto("/settings")
+	await page.goto("/settings/account")
 	const field = page.getByLabel("Username")
 	await expect(field).toHaveValue(usernameOf(name))
 	await expect(page.getByText("Friends find you by this exact name.")).toBeVisible()
@@ -26,6 +26,11 @@ test("a dev sign-in has a username from its name, and Settings changes it", asyn
 	// The server kept it.
 	await page.reload()
 	await expect(page.getByLabel("Username")).toHaveValue(next)
+
+	// Back on a screen opened cold goes up to Settings, which shows the new name on the player's card.
+	await page.getByRole("link", { name: "Back" }).click()
+	await expect(page).toHaveURL(/\/settings$/)
+	await expect(page.getByRole("link", { name: `@${next}` })).toBeVisible()
 })
 
 test("a name that is too short shows the format error, and a name another player holds shows the server's answer", async ({
@@ -34,12 +39,12 @@ test("a name that is too short shows the format error, and a name another player
 	const first = await signIn(browser, "carol")
 	const second = await signIn(browser, "dewi")
 	const taken = freshName()
-	await first.page.goto("/settings")
+	await first.page.goto("/settings/account")
 	await first.page.getByLabel("Username").fill(taken)
 	await first.page.getByRole("button", { name: "Save", exact: true }).click()
 	await expect(first.page.getByText("Saved", { exact: true })).toBeVisible()
 
-	await second.page.goto("/settings")
+	await second.page.goto("/settings/account")
 	const field = second.page.getByLabel("Username")
 	await field.fill("a!")
 	await field.blur()

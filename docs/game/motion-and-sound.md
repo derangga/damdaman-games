@@ -77,7 +77,7 @@ The result headline and the score card rise 8 px as they fade in, for a win, a l
 
 ## Screen changes
 
-Screen changes use the browser's view transitions (`apps/web/src/app/screen-motion.ts` and `navigation.css`). A browser without them changes the screen at once. The header and the tab bar stay still, above the pages, and only the page moves. Each screen's page is its own layer, so the old page fades out in 100 ms where the player left it, scrolled or not, and never morphs into the new one. The new page starts 40 ms later, when the old one is over 90% gone, so two pages of text never show through each other. The direction comes from how deep each screen sits: Landing is 0. Lobby, History and Settings are 1. Setup is 2. The match, Rules and Privacy are 3, so Rules and Privacy open deeper than every screen that links to them, and Back from them drops. The tutorial sits at 2. Like the match, it opens with no view transition, because its board canvas must not mount inside one.
+Screen changes use the browser's view transitions (`apps/web/src/app/screen-motion.ts` and `navigation.css`). A browser without them changes the screen at once. The header and the tab bar stay still, above the pages, and only the page moves. Each screen's page is its own layer, so the old page fades out in 100 ms where the player left it, scrolled or not, and never morphs into the new one. The new page starts 40 ms later, when the old one is over 90% gone, so two pages of text never show through each other. The direction comes from how deep each screen sits: Landing is 0. Lobby, History and Settings are 1. Setup, and the three screens under Settings (Account, Board and stones, Sound and notifications), are 2. The match, Rules and Privacy are 3, so Rules and Privacy open deeper than every screen that links to them, and Back from them drops. The tutorial sits at 2. Like the match, it opens with no view transition, because its board canvas must not mount inside one.
 
 The router puts the scroll back itself on Back and Forward (`history.scrollRestoration` is manual while the app runs). The browser would scroll the old screen before the transition captures it, so the old page would jump before it fades. A new screen starts at the top, and the scroll moves only after the old screen is captured. A reload keeps the browser's own restore.
 
@@ -111,7 +111,7 @@ Reduce motion means less movement, not none. Changes that explain the game stay,
 
 ### Audio settings
 
-- Settings has two sliders, Sound effects (default 80%) and Music (default 40%), and one Mute everything switch.
+- The Sound and notifications screen in Settings has two sliders, Sound effects (default 80%) and Music (default 40%), and one Mute everything switch.
 - All sounds are decoded once into `AudioBuffer`s when the audio unlocks.
 - Mobile browsers need a tap before any sound can play. The first tap anywhere unlocks the audio context, and signing out closes it.
 - Effects, music and mute are three gains on one graph. Music has its own volume and no music yet.

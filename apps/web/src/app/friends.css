@@ -75,10 +75,12 @@
 .friends-input[aria-invalid="true"] {
 	border-color: #ffb4a6;
 }
+/* Icon only: a square as tall as the field. */
 .friends-search .gb {
+	flex: none;
+	width: 48px;
 	min-height: 48px;
-	padding: 0 18px;
-	font-size: 16px;
+	padding: 0;
 }
 /* One line that is the hint or the answer, so the card never changes height. */
 .friends-note {

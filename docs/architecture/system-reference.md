@@ -544,6 +544,8 @@ The page says what the code stores today: the email, display name and avatar URL
 
 ### Settings
 
+`/settings` (`app/Settings.tsx`) is a menu: the player's card, a row to Board and stones, a row to Sound and notifications, the language and the About links. The card opens `/settings/account` (`app/SettingsAccount.tsx`: username, Sign out, Delete account). The rows open `/settings/board` (`app/SettingsBoard.tsx`) and `/settings/sound` (`app/SettingsSound.tsx`). Back on any of the three goes to `/settings`, even when the page was opened cold.
+
 `settings/settings.ts` keeps what a player chose on this device. Nothing here goes over the network, and the opponent never sees it. The `Settings` schema is saved as JSON under the `localStorage` key `damdaman:settings`, written at once on every change. The language is not in `Settings`: Paraglide keeps it in its own `localStorage` key, `PARAGLIDE_LOCALE`, saved only when the player picks a language. A language the browser merely asked for is never saved (`locale.ts`).
 
 | Field           | Type                                                          | Default  |
@@ -558,7 +560,7 @@ The page says what the code stores today: the email, display name and avatar URL
 
 Reading falls back one field at a time: a missing key, a wrong type, a number outside 0 to 1 or an unknown theme gives that field's default and keeps the others. Text that is not a JSON object gives every default. A browser that throws on `localStorage` (private mode) gives the defaults, and a write that throws keeps the choice in `settingsAtom` until the page closes. The old build saved only `damdaman:muted`; when no settings are saved yet, that value is read once into `muted`, and the first change saves the whole `Settings`. `mutedAtom`, `effectsVolumeAtom` and `musicVolumeAtom` are views of `settingsAtom` that write through to it, so `AudioLevels` and the invite sound read the same source.
 
-The match screen reads the settings once when `BoardView` makes its renderer: it sets the stone style and the theme, which `pickTheme` draws at random when `randomTheme` is on, so a match keeps one theme. The settings screen has its own renderer for a live preview of a fixed position, and changes its theme (with the 200 ms crossfade) and stone style as the player chooses.
+The match screen reads the settings once when `BoardView` makes its renderer: it sets the stone style and the theme, which `pickTheme` draws at random when `randomTheme` is on, so a match keeps one theme. The Board and stones screen (`/settings/board`) has its own renderer for a live preview of a fixed position, and changes its theme (with the 200 ms crossfade) and stone style as the player chooses.
 
 ### Tutorial
 

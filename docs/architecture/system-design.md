@@ -242,7 +242,7 @@ The user is found by provider and provider user id, never by email alone. If the
 
 ### Sign out
 
-`POST /auth/logout` signs the player out. The Sign out button in Settings asks first, in a modal dialog whose focus starts on "Stay signed in", so a stray tap or Enter keeps the session. The cookie is `SameSite=Lax`, so a cross-site page cannot send it with a POST.
+`POST /auth/logout` signs the player out. The Sign out button on the Account screen in Settings asks first, in a modal dialog whose focus starts on "Stay signed in", so a stray tap or Enter keeps the session. The cookie is `SameSite=Lax`, so a cross-site page cannot send it with a POST.
 
 ```
 -> POST /auth/logout
@@ -255,7 +255,7 @@ A request with no cookie, or with a cookie that is not a token, still gets 204 a
 
 ### Delete account
 
-`DELETE /api/me` deletes the signed-in player's account. The Delete account row in Settings asks first, in a modal dialog whose focus starts on Cancel. [The decision record](../decisions/account-deletion.md) explains the choices, and [Account deletion](database-design.md#account-deletion) lists what each store loses.
+`DELETE /api/me` deletes the signed-in player's account. The Delete account row on the Account screen in Settings asks first, in a modal dialog whose focus starts on Cancel. [The decision record](../decisions/account-deletion.md) explains the choices, and [Account deletion](database-design.md#account-deletion) lists what each store loses.
 
 ```
 -> DELETE /api/me

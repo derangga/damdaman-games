@@ -19,6 +19,13 @@ describe("how a screen change moves", () => {
 		expect(motionOf("match", "lobby")).toBe("back")
 	})
 
+	test("a screen under Settings opens deeper, and the way back moves back", () => {
+		for (const to of ["settingsAccount", "settingsBoard", "settingsSound"] as const) {
+			expect(motionOf("settings", to)).toBe("forward")
+			expect(motionOf(to, "settings")).toBe("back")
+		}
+	})
+
 	test("the rules and the privacy page open deeper than every screen that links to them", () => {
 		for (const from of ["landing", "setup", "settings"] as const) {
 			expect(motionOf(from, "rules")).toBe("forward")

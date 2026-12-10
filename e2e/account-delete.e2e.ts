@@ -19,6 +19,8 @@ test("a player who deletes the account lands on the landing page, and the oppone
 
 	await gone.page.getByRole("link", { name: "Settings" }).first().click()
 	await expect(gone.page).toHaveURL(/\/settings$/)
+	await gone.page.getByRole("link", { name: /^Account/ }).click()
+	await expect(gone.page).toHaveURL(/\/settings\/account$/)
 	const trigger = gone.page.getByRole("button", { name: "Delete account" })
 	await trigger.click()
 	const dialog = gone.page.getByRole("dialog")
@@ -28,7 +30,7 @@ test("a player who deletes the account lands on the landing page, and the oppone
 	await dialog.getByRole("button", { name: "Cancel" }).click()
 	await expect(dialog).toBeHidden()
 	await expect(trigger).toBeFocused()
-	await expect(gone.page).toHaveURL(/\/settings$/)
+	await expect(gone.page).toHaveURL(/\/settings\/account$/)
 
 	await trigger.click()
 	await dialog.getByRole("button", { name: "Delete", exact: true }).click()

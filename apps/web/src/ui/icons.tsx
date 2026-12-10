@@ -67,3 +67,29 @@ export const PlayIcon = (props: IconProps) => (
 		/>
 	</svg>
 )
+
+export const ChevronLeftIcon = (props: IconProps) => (
+	<Line size={props.size}>
+		<path d="M15 5l-7 7 7 7" />
+	</Line>
+)
+
+export const ChevronRightIcon = (props: IconProps) => (
+	<Line size={props.size}>
+		<path d="m9 5 7 7-7 7" />
+	</Line>
+)
+
+export const BoardIcon = (props: IconProps) => (
+	<Line size={props.size}>
+		<rect x="4" y="4" width="16" height="16" rx="3" />
+		<path d="M12 4v16M4 12h16M5.5 5.5l13 13M18.5 5.5l-13 13" />
+	</Line>
+)
+
+export const SpeakerIcon = (props: IconProps) => (
+	<Line size={props.size}>
+		<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" />
+		<path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" />
+	</Line>
+)

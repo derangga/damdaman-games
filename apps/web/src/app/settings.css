@@ -1,4 +1,4 @@
-/* The settings screen, from docs/design/screens/Settings.dc.html and Settings-desktop.dc.html. Phone first: the preview sits above one column; on a desktop the preview stays beside the choices. */
+/* Settings and the screens under it: a menu with the player at the top, then Account, Board and stones, and Sound. The controls come from docs/design/screens/Settings.dc.html and Settings-desktop.dc.html. Phone first: one column. On a desktop, Board and stones keeps the preview beside the choices. */
 .settings {
 	box-sizing: border-box;
 	display: flex;
@@ -24,6 +24,95 @@
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-3);
+}
+
+/* A screen under Settings: Back at the left, the title centred. The empty third column keeps it centred. */
+.settings-sub-header {
+	display: grid;
+	grid-template-columns: 44px 1fr 44px;
+	align-items: center;
+}
+.settings-back {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 44px;
+	height: 44px;
+	border-radius: 14px;
+	background: var(--color-sky-card);
+	touch-action: manipulation;
+}
+
+/* The menu: the player's card, then one card of rows. Each row is a link to its screen. */
+.settings-menu {
+	margin: 0;
+	padding: 0;
+	overflow: hidden;
+	list-style: none;
+	border-radius: var(--radius-xl);
+	background: var(--color-sky-card);
+}
+.settings-menu li + li {
+	border-top: 1px solid rgb(168 203 251 / 0.25);
+}
+.settings-row {
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	min-height: 68px;
+	padding: var(--space-3) 14px;
+	text-decoration: none;
+	touch-action: manipulation;
+	transition:
+		transform var(--dur-press) var(--ease-out),
+		background-color var(--dur-ui) ease;
+}
+.settings-row:active {
+	transform: scale(0.98);
+}
+/* Inside the card, so the card's rounded clip does not cut the ring off. */
+.settings-menu .settings-row:focus-visible {
+	outline-offset: -3px;
+}
+.settings-row > svg {
+	flex: none;
+	color: var(--color-text-muted);
+}
+.settings-profile {
+	border-radius: var(--radius-xl);
+	background: var(--color-sky-card);
+}
+.settings-profile .avatar {
+	flex: none;
+	width: 48px;
+	height: 48px;
+	font-size: var(--text-md);
+}
+.settings-row-icon {
+	display: grid;
+	flex: none;
+	place-items: center;
+	width: 40px;
+	height: 40px;
+	border-radius: var(--radius-sm);
+	background: var(--color-sky-deep);
+}
+.settings-row-text {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-width: 0;
+}
+.settings-row-name {
+	font-size: 18px;
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+.settings-row-detail {
+	font-size: var(--text-sm);
+	color: var(--color-text-muted);
+	overflow-wrap: anywhere;
 }
 
 /* The board preview */
@@ -373,14 +462,13 @@
 	}
 }
 
-/* A section: its heading shows from 900px up. Phone screen readers still get the name from the hidden heading. */
+/* A section with a heading. */
 .settings-block {
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-3);
 }
 .settings-heading {
-	display: none;
 	margin: 0;
 	padding: 0;
 	font-size: 18px;
@@ -400,8 +488,11 @@
 .settings-about a {
 	display: flex;
 	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-3);
 	min-height: 48px;
 	font-weight: 600;
+	text-decoration: none;
 }
 .settings-account {
 	display: flex;
@@ -434,10 +525,12 @@
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
-.settings-account .gb {
+/* Sign out, as wide as the cards around it. */
+.settings-signout {
+	display: grid;
+}
+.settings-signout .gb {
 	min-height: 48px;
-	margin: 0 0 0 auto;
-	padding: 0 18px;
 	font-size: 16px;
 }
 /* The username: its own card under the account row. The input is a plain 48px field, the same height as the buttons. */
@@ -492,7 +585,7 @@
 .settings-username .settings-username-problem {
 	color: #ffb4a6;
 }
-.settings-block > p {
+.settings > p {
 	margin: 0;
 }
 /* Its own row below Sign out, named and explained like the account row. A light red, since --color-kite is under 3:1 on the slate button. */
@@ -533,6 +626,11 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
+	/* A row changes its background, not its text colour as other links do. */
+	.settings a.settings-row:hover {
+		background: var(--color-sky-deep);
+		color: var(--color-text);
+	}
 	.settings-theme:not(:has(input:checked)):hover {
 		background: var(--color-sky-deep);
 	}
@@ -543,13 +641,22 @@
 @media (prefers-reduced-motion: reduce) {
 	.settings-track,
 	.settings-track::after,
-	.settings-username-input {
+	.settings-username-input,
+	.settings-row {
 		transition: none;
+	}
+	.settings-row:active {
+		transform: none;
 	}
 }
 
 @media (min-width: 900px) {
 	.settings {
+		gap: var(--space-4);
+		max-width: 720px;
+		padding: var(--space-7);
+	}
+	.settings-board {
 		display: grid;
 		grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
 		grid-template-areas: "title title" "main preview";
@@ -558,8 +665,12 @@
 		max-width: 1200px;
 		padding: var(--space-6) var(--space-7);
 	}
-	.settings h1 {
+	.settings-sub-header {
+		display: flex;
 		grid-area: title;
+		gap: var(--space-4);
+	}
+	.settings h1 {
 		justify-content: flex-start;
 		height: auto;
 		font-size: var(--text-3xl);
@@ -582,9 +693,6 @@
 	}
 	.settings-thumb .settings-thumb-board {
 		top: -70px;
-	}
-	.settings-heading {
-		display: block;
 	}
 	.settings-group legend {
 		font-size: 18px;

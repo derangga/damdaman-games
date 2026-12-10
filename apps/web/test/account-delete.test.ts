@@ -14,7 +14,7 @@ Object.defineProperty(globalThis, "window", {
 })
 const { deleteAccount, markAccountDeleted, takeAccountDeleted } = await import("../src/auth/api")
 const { Landing } = await import("../src/app/Landing")
-const { Settings } = await import("../src/app/Settings")
+const { SettingsAccount } = await import("../src/app/SettingsAccount")
 
 let stub: ReturnType<typeof stubFetch>
 afterEach(() => stub?.restore())
@@ -72,7 +72,7 @@ describe("the account-deleted notice", () => {
 
 describe("the Delete account dialog", () => {
 	const settings = (locale: (typeof LOCALES)[number]) =>
-		inLocale(locale, () => renderToString(within(AtomRegistry.make(), h(Settings))))
+		inLocale(locale, () => renderToString(within(AtomRegistry.make(), h(SettingsAccount))))
 
 	test("Delete account sits below Sign out, and its dialog keeps the safe choice first", () => {
 		const html = settings("en")
