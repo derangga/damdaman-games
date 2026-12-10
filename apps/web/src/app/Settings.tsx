@@ -3,10 +3,10 @@ import { Username } from "@damdaman/protocol"
 import { useAtom } from "@effect/atom-solid"
 import { THEME_IDS } from "@damdaman/renderer"
 import type { BoardTheme, StoneStyle } from "@damdaman/renderer"
-import { createEffect, createSignal, For, onSettled, Show } from "solid-js"
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js"
 import { closeAudio } from "../audio/engine"
-import { deleteAccount, fetchMe, logout, markAccountDeleted, setUsername } from "../auth/api"
-import type { Me } from "../auth/api"
+import { deleteAccount, logout, markAccountDeleted, setUsername } from "../auth/api"
+import { useMe } from "../auth/use-me"
 import { disconnectLobby } from "../lobby/store"
 import { m } from "../paraglide/messages.js"
 import { notificationPermission } from "../pwa/notify"
@@ -177,11 +177,13 @@ const UsernameField = (props: {
 	username: string | null
 	onSaved: (username: Username) => void
 }) => {
-	const [draft, setDraft] = createSignal(() => props.username ?? "")
+	// A memo, so a refreshed profile with the same name does not reset what the player is typing.
+	const saved = createMemo(() => props.username ?? "")
+	const [draft, setDraft] = createSignal(() => saved())
 	const [shown, setShown] = createSignal(false)
 	const [state, setState] = createSignal<UsernameState>("idle")
 	const valid = () => isUsername(draft())
-	const changed = () => draft() !== (props.username ?? "")
+	const changed = () => draft() !== saved()
 	const formatError = () => shown() && draft() !== "" && !valid()
 	const problem = () => formatError() || state() === "taken" || state() === "failed"
 
@@ -255,25 +257,8 @@ export const Settings = () => {
 	const [busy, setBusy] = createSignal(false)
 	const [failed, setFailed] = createSignal(false)
 
-	// The name beside Sign out. A failed fetch leaves just the button.
-	const [me, setMe] = createSignal<Me | null>(null)
-	onSettled(() => {
-		let live = true
-		void fetchMe()
-			.then((value) => {
-				if (live) {
-					setMe(value)
-				}
-			})
-			.catch(() => {
-				if (live) {
-					setMe(null)
-				}
-			})
-		return () => {
-			live = false
-		}
-	})
+	// The name beside Sign out. With none to show, there is just the button.
+	const { me, saveUsername } = useMe()
 
 	// Sign out and Delete account ask first, so a stray tap does not end the session or the account.
 	let signOutDialog: HTMLDialogElement | undefined
@@ -457,12 +442,7 @@ export const Settings = () => {
 						</Button.Slate>
 					</div>
 					<Show when={me()}>
-						{(current) => (
-							<UsernameField
-								username={current().username}
-								onSaved={(username) => setMe((previous) => previous && { ...previous, username })}
-							/>
-						)}
+						{(current) => <UsernameField username={current().username} onSaved={saveUsername} />}
 					</Show>
 					<Show when={failed()}>
 						<p ref={(node) => (alertText = node)} tabindex={-1} role="alert">

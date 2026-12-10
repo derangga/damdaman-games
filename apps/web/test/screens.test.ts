@@ -29,6 +29,8 @@ import { en, id } from "./message-files"
 const location = { pathname: "/", search: "", href: "http://x/", origin: "http://x" }
 Object.defineProperty(globalThis, "window", { value: { location }, configurable: true })
 const { lobbyAtom } = await import("../src/lobby/store")
+const { meCache } = await import("../src/auth/cache")
+const { friendsCache } = await import("../src/friends/cache")
 const { lastRoomAtom } = await import("../src/app/room")
 const { Alert } = await import("../src/app/Alert")
 const { History, HistoryTotals, HistoryView } = await import("../src/app/History")
@@ -625,6 +627,32 @@ describe("the screens under Indonesian", () => {
 		const shown = shownBy(inLocale("en", () => renderToString(within(lobbyWith({}), h(Lobby)))))
 		expect(shown).toContain("Play vs computer")
 		expect(shown).toContain("Learn in 3 minutes")
+	})
+
+	test("the lobby shows the cached profile and friends on its first render, and neither once cleared", () => {
+		const lobby = () =>
+			shownBy(inLocale("en", () => renderToString(within(lobbyWith({}), h(Lobby)))))
+		meCache.save({
+			userId: userId("a"),
+			name: "Sekar",
+			avatarUrl: null,
+			provider: null,
+			username: null,
+		})
+		friendsCache.save({
+			friends: [{ ...card("b", "Dimas"), username: "dimas", presence: "online", invitable: true }],
+			incoming: [],
+			outgoing: [],
+		})
+		try {
+			expect(lobby()).toContain("Sekar")
+			expect(lobby()).toContain("Dimas")
+		} finally {
+			meCache.clear()
+			friendsCache.clear()
+		}
+		expect(lobby()).not.toContain("Sekar")
+		expect(lobby()).not.toContain("Dimas")
 	})
 
 	test("/match?vs=computer is the computer game, and /match alone is the one-device game", () => {

@@ -4,6 +4,7 @@ import { useNavigate } from "../app/router"
 import { useLobby } from "../lobby/store"
 import { acceptRequest, deleteRequest, fetchFriends, removeFriend, sendRequest } from "./api"
 import type { WriteResult } from "./api"
+import { friendsCache } from "./cache"
 import { startPoll } from "./presence"
 
 /** What a write that did not work tells the player. `gone` and `already` need nothing: the fetch after the write shows how things stand. */
@@ -15,19 +16,22 @@ const problemOf = (result: WriteResult): FriendsProblem | null =>
 /**
  * The player's friends and requests. The lists load on mount and again when the lobby socket says they changed
  * (`friendsVersion`), so the screen follows the other side without a reload. A write fetches the lists once it is
- * done: the Worker only tells the other player. `list` is null until the first answer, and stays on the last one
- * after a failed fetch. Presence is pulled: the lists load again every `POLL_MS` while the screen is on, and when the
- * window gets focus. The Friends screen and the lobby panel never show together, so one poll runs at a time.
+ * done: the Worker only tells the other player. `list` starts on the last one any screen saw, is null until the
+ * first answer otherwise, and stays on the last one after a failed fetch. Presence is pulled: the lists load again
+ * every `POLL_MS` while the screen is on, and when the window gets focus. The Friends screen and the lobby panel never
+ * show together, so one poll runs at a time.
  */
 export const useFriends = () => {
 	const navigate = useNavigate()
 	const lobby = useLobby()
-	const [list, setList] = createSignal<Api.FriendsList | null>(null)
+	const [list, setList] = createSignal<Api.FriendsList | null>(friendsCache.get())
 	const [failed, setFailed] = createSignal(false)
 	const [pending, setPending] = createSignal<ReadonlySet<UserId>>(new Set())
 	const [problem, setProblem] = createSignal<FriendsProblem | null>(null)
 	// A newer fetch, or an unmount, makes the answer of an older one stale.
 	let latest = 0
+	// A write that finishes after the unmount still loads. Its answer must not refill the cache after a sign-out.
+	let unmounted = false
 	const dropAnswers = () => {
 		latest++
 	}
@@ -35,7 +39,7 @@ export const useFriends = () => {
 	const load = () => {
 		const mine = ++latest
 		void fetchFriends().then((result) => {
-			if (mine !== latest) {
+			if (unmounted || mine !== latest) {
 				return
 			}
 			if (result.kind === "signedOut") {
@@ -45,6 +49,7 @@ export const useFriends = () => {
 				setFailed(true)
 			} else {
 				setFailed(false)
+				friendsCache.save(result.list)
 				setList(result.list)
 			}
 		})
@@ -57,7 +62,13 @@ export const useFriends = () => {
 		return dropAnswers
 	})
 
-	onSettled(() => startPoll(load))
+	onSettled(() => {
+		const stopPoll = startPoll(load)
+		return () => {
+			unmounted = true
+			stopPoll()
+		}
+	})
 
 	/** Runs a write for `userId`: its buttons are disabled meanwhile, the lists are fetched after it, and a refusal shows. */
 	const act = async (userId: UserId, write: (userId: UserId) => Promise<WriteResult>) => {

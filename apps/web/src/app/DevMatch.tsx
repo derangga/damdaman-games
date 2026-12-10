@@ -1,16 +1,12 @@
-import { createSignal, onSettled, Show } from "solid-js"
-import { fetchMe, startDevMatch } from "../auth/api"
+import { createSignal, Show } from "solid-js"
+import { startDevMatch } from "../auth/api"
 import type { Me } from "../auth/api"
+import { useMe } from "../auth/use-me"
 import { useNavigate } from "./router"
 
 /** Local dev only, on the lobby: the signed-in user's id and the form that starts a dev match. */
 export const DevPanel = () => {
-	const [me, setMe] = createSignal<Me | null>(null)
-	onSettled(() => {
-		void fetchMe()
-			.then(setMe)
-			.catch(() => setMe(null))
-	})
+	const { me } = useMe()
 	return <Show when={me()}>{(user) => <DevMatch me={user()} />}</Show>
 }
 

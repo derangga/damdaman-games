@@ -1,8 +1,7 @@
 import type { UserStatus } from "@damdaman/protocol"
 import { useAtom, useAtomValue } from "@effect/atom-solid"
-import { createMemo, createSignal, For, Match, onSettled, Show, Switch } from "solid-js"
-import { fetchMe } from "../auth/api"
-import type { Me } from "../auth/api"
+import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js"
+import { useMe } from "../auth/use-me"
 import { onlineForPanel } from "../friends/presence"
 import { useFriends } from "../friends/use-friends"
 import { detailLabel, opponentLabel } from "../history/format"
@@ -246,8 +245,9 @@ const RecentMatches = () => {
 
 /**
  * "Friends online": up to `PANEL_LIMIT` friends who are online or in a match, online first, and a link to the Friends
- * tab. It shows nothing until the first list arrives, so it never flashes empty. With nobody online it keeps the
- * heading, says so, and keeps the link. The list is fetched again every 20 seconds while the lobby is on screen.
+ * tab. It shows the last list at once, and nothing before there is one, so it never flashes empty. With nobody online
+ * it keeps the heading, says so, and keeps the link. The list is fetched again every 20 seconds while the lobby is on
+ * screen.
  */
 const FriendsOnline = () => {
 	const friends = useFriends()
@@ -344,12 +344,7 @@ export const Lobby = () => {
 	const lobby = useLobby()
 	useAskNotifications()
 	const navigate = useNavigate()
-	const [me, setMe] = createSignal<Me | null>(null)
-	onSettled(() => {
-		void fetchMe()
-			.then(setMe)
-			.catch(() => setMe(null))
-	})
+	const { me } = useMe()
 
 	const openMatch = useOpenMatch()
 	const openComputer = useOpenComputer()

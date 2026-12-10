@@ -1,7 +1,6 @@
-import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js"
+import { createEffect, createMemo, createSignal, For, Show } from "solid-js"
 import type { Element } from "solid-js"
-import { fetchMe } from "../auth/api"
-import type { Me } from "../auth/api"
+import { useMe } from "../auth/use-me"
 import { m } from "../paraglide/messages.js"
 import { Avatar } from "./Avatar"
 import { Link } from "./Link"
@@ -113,12 +112,7 @@ const TabLinks = (props: { route: Route; class: string }) => {
 
 /** From 900px up: the wordmark, the three links and the player. */
 const HeaderBar = (props: { route: Route }) => {
-	const [me, setMe] = createSignal<Me | null>(null)
-	onSettled(() => {
-		void fetchMe()
-			.then(setMe)
-			.catch(() => setMe(null))
-	})
+	const { me } = useMe()
 	return (
 		<header class="shell-header">
 			<Link to="lobby" class="shell-wordmark">
