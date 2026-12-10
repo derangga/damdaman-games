@@ -69,7 +69,7 @@ damdaman-games/
 │   │       ├── app/          routes and screens: landing, lobby, setup, match, friends (Friends.tsx, FriendSheet.tsx, Presence.tsx), history, settings, rules, privacy
 │   │       ├── friends/      the friend lists: API calls (api.ts), the load and write hook with its poll (use-friends.ts), presence sorting and the poll's timer (presence.ts) and the search card's relation (relation.ts)
 │   │       ├── ui/           shared components: Button, PlayerCard, TimerRing, LanguageSwitch, Dialog, Toast
-│   │       ├── net/          lobby and room sockets, decoding, reconnect, seq check (room-socket.ts)
+│   │       ├── net/          lobby and room sockets, decoding, reconnect, seq check (room-socket.ts), AsyncData for data loaded again
 │   │       ├── match/        the match store: server view, local path, animation queue
 │   │       ├── audio/        Web Audio setup, ZzFX sounds, sound map
 │   │       └── settings/     theme, stone style, volume, saved in localStorage

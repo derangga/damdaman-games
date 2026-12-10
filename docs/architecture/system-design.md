@@ -945,6 +945,8 @@ Leaving a match or the tutorial must not leave it behind the lobby in the browse
 
 The `nextCursor` is set only when a match follows the page, so the last page has `nextCursor: null` and the client never loads an empty page. The history screen shows its empty state when the first page is empty. Choosing a filter pill loads the first page again with that `outcome`, and an answer for an earlier filter is dropped. The totals do not depend on the filter, so the card keeps its numbers while the list reloads.
 
+The client keeps the last first page of each filter in memory (`apps/web/src/history/cache.ts`), shared by History and the lobby's recent matches. A screen that has a cached page shows it at once. A page that arrived less than 30 seconds ago (`STALE_MS`) counts as up to date, so nothing is asked for. An older one is loaded again in the background. A match that ends marks every cached page as old, so History shows the new match on its next visit. The answer replaces the list in place, and rows keyed by room keep their DOM. Only the first visit with nothing cached shows "Loading". If the background load fails, the old list stays with a note and a Retry button. "Load more" waits until the list is up to date, because the new first page replaces the list and its cursor. Every visit to the landing page clears the cache, because every way a session ends goes there. A page reload also clears it.
+
 ## Error policy
 
 The flows above each say how a step fails. This table collects the decisions in one place.

@@ -12,6 +12,7 @@ import type {
 } from "@damdaman/protocol"
 import { AtomRegistry } from "effect/reactivity"
 import { renderToString } from "@solidjs/web"
+import { AsyncData } from "../src/net/async-data"
 import { defaultSetup, localSource } from "../src/match/local-source"
 import type { LobbyState } from "../src/lobby/store"
 import { connectMatch, serverAtom } from "../src/match/store"
@@ -236,61 +237,54 @@ const screens: ReadonlyArray<readonly [string, () => View]> = [
 			}),
 	],
 	["History, loading", () => h(History)],
-	[
-		"History, list",
-		() =>
-			h(HistoryView, {
-				entries,
-				filter: null,
-				hasMore: true,
-				busy: false,
-				failed: true,
-				now,
-				onMore: noop,
-				onPlay: noop,
-			}),
-	],
-	[
-		"History, busy and loading",
-		() =>
-			h(HistoryView, {
-				entries: null,
-				filter: null,
-				hasMore: false,
-				busy: true,
-				failed: false,
-				now,
-				onMore: noop,
-				onPlay: noop,
-			}),
-	],
-	[
-		"History, failed",
-		() =>
-			h(HistoryView, {
-				entries: null,
-				filter: null,
-				hasMore: false,
-				busy: false,
-				failed: true,
-				now,
-				onMore: noop,
-				onPlay: noop,
-			}),
-	],
+	...(
+		[
+			[
+				"list, and a later page failed",
+				AsyncData.Success({ data: { entries, nextCursor: null } }),
+				"failed",
+			],
+			["refreshing", AsyncData.Refreshing({ data: { entries, nextCursor: null } }), "idle"],
+			[
+				"stale",
+				AsyncData.Stale({ data: { entries, nextCursor: null }, error: "unavailable" as const }),
+				"idle",
+			],
+			["loading", AsyncData.Loading(), "idle"],
+			["failed", AsyncData.Failure({ error: "unavailable" as const }), "idle"],
+		] as const
+	).map(
+		([name, list, more]) =>
+			[
+				`History, ${name}`,
+				() =>
+					h(HistoryView, {
+						list,
+						filter: null,
+						hasMore: true,
+						canLoadMore: true,
+						moreStatus: more,
+						now,
+						onMore: noop,
+						onRetry: noop,
+						onPlay: noop,
+					}),
+			] as const,
+	),
 	...([null, "win", "loss", "draw"] as const).map(
 		(filter) =>
 			[
 				`History, empty under ${filter ?? "all"}`,
 				() =>
 					h(HistoryView, {
-						entries: [],
+						list: AsyncData.Success({ data: { entries: [], nextCursor: null } }),
 						filter,
 						hasMore: false,
-						busy: false,
-						failed: false,
+						canLoadMore: false,
+						moreStatus: "idle",
 						now,
 						onMore: noop,
+						onRetry: noop,
 						onPlay: noop,
 					}),
 			] as const,

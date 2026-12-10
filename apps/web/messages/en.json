@@ -348,6 +348,7 @@
 	"history_col_played": "Played",
 	"history_failed": "We could not load your history. Check your connection, then try again.",
 	"history_retry": "Try again",
+	"history_stale": "We could not refresh your history, so this list may be out of date.",
 	"history_loading": "Loading your matches...",
 	"history_empty_all": "No matches yet",
 	"history_empty_win": "No wins yet.",

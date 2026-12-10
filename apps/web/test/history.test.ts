@@ -3,14 +3,20 @@ import { Api, HistoryPage } from "@damdaman/protocol"
 import type { HistoryCursor, HistoryEntry, RoomId, UserId } from "@damdaman/protocol"
 import { Schema } from "effect"
 import { fetchHistory } from "../src/history/api"
+import { historyCache, STALE_MS } from "../src/history/cache"
 import {
+	canLoadMore,
 	createGate,
-	loadFailed,
-	loading,
-	pageArrived,
+	firstArrived,
+	firstFailed,
+	moreArrived,
+	moreFailed,
+	moreLoading,
+	reloading,
 	startFeed,
 	withFilter,
 } from "../src/history/feed"
+import type { Feed } from "../src/history/feed"
 import {
 	detailLabel,
 	emptyTitle,
@@ -21,6 +27,7 @@ import {
 	whenLabel,
 } from "../src/history/format"
 import { phaseOf } from "../src/history/phase"
+import { AsyncData, dataOf, fail, revalidate } from "../src/net/async-data"
 import { failure, stubFetch } from "./fake-fetch"
 import { inLocale, LOCALES } from "./locale"
 
@@ -57,18 +64,21 @@ const pageOf = (
 const wire = (page: HistoryPage) => Response.json(Schema.encodeSync(HistoryPage)(page))
 
 describe("the history screen", () => {
+	const data = (entries: ReadonlyArray<HistoryEntry>) => ({ entries, nextCursor: null })
+
 	test("a first page with no matches is the empty state", () => {
-		expect(phaseOf([], false)).toBe("empty")
+		expect(phaseOf(AsyncData.Success({ data: data([]) }))).toBe("empty")
 	})
 
 	test("nothing arrived yet is loading, and a failed first load is not the empty state", () => {
-		expect(phaseOf(null, false)).toBe("loading")
-		expect(phaseOf(null, true)).toBe("failed")
+		expect(phaseOf(AsyncData.Loading())).toBe("loading")
+		expect(phaseOf(AsyncData.Failure({ error: "unavailable" }))).toBe("failed")
 	})
 
-	test("a list stays a list when a later page fails or the last page was empty", () => {
-		expect(phaseOf([entry(0)], true)).toBe("list")
-		expect(phaseOf([entry(0)], false)).toBe("list")
+	test("a list stays a list while it loads again and after that load failed", () => {
+		expect(phaseOf(AsyncData.Refreshing({ data: data([entry(0)]) }))).toBe("list")
+		expect(phaseOf(AsyncData.Stale({ data: data([entry(0)]), error: "unavailable" }))).toBe("list")
+		expect(phaseOf(AsyncData.Success({ data: data([entry(0)]) }))).toBe("list")
 	})
 
 	test("a deleted opponent shows by name", () => {
@@ -189,39 +199,167 @@ describe("the filters", () => {
 	})
 })
 
-describe("the history feed", () => {
-	test("a new filter drops the list but keeps the totals, and starts loading", () => {
-		const all = pageArrived(startFeed(null), null, pageOf([entry(0), entry(1)], cursorOf(5)))
-		const wins = withFilter(all, "win")
-		expect(wins).toMatchObject({
-			filter: "win",
-			entries: null,
-			nextCursor: null,
-			totals,
-			busy: true,
-			failed: false,
-		})
-		expect(phaseOf(wins.entries, wins.failed)).toBe("loading")
+describe("async data", () => {
+	const loaded = AsyncData.Success({ data: 1 })
+
+	test("loading again keeps the data, and a failure with none loads from scratch", () => {
+		expect(revalidate(loaded)).toEqual(AsyncData.Refreshing({ data: 1 }))
+		expect(revalidate(AsyncData.Stale({ data: 1, error: "x" }))).toEqual(
+			AsyncData.Refreshing({ data: 1 }),
+		)
+		expect(revalidate(AsyncData.Failure({ error: "x" }))).toEqual(AsyncData.Loading())
 	})
 
-	test("totals show only after the first answer", () => {
-		expect(startFeed(null).totals).toBeNull()
-		expect(pageArrived(startFeed(null), null, pageOf([], null)).totals).toEqual(totals)
+	test("a load in flight is not started again", () => {
+		const refreshing = AsyncData.Refreshing({ data: 1 })
+		expect(revalidate(refreshing)).toBe(refreshing)
+		const loading = AsyncData.Loading()
+		expect(revalidate(loading)).toBe(loading)
+	})
+
+	test("a failure keeps the data it had as stale, and with none it is a failure", () => {
+		expect(fail(AsyncData.Refreshing({ data: 1 }), "x")).toEqual(
+			AsyncData.Stale({ data: 1, error: "x" }),
+		)
+		expect(fail(AsyncData.Loading(), "x")).toEqual(AsyncData.Failure({ error: "x" }))
+	})
+
+	test("only loading and failure have no data", () => {
+		expect(dataOf(AsyncData.Loading())).toBeNull()
+		expect(dataOf(AsyncData.Failure({ error: "x" }))).toBeNull()
+		expect(dataOf(AsyncData.Stale({ data: 1, error: "x" }))).toBe(1)
+		expect(dataOf(loaded)).toBe(1)
+	})
+})
+
+describe("the history feed", () => {
+	const entriesOf = (feed: Feed) => dataOf(feed.list)?.entries ?? null
+	const fresh = () => startFeed(null, null, null)
+	const older = (page: HistoryPage) => ({ page, fresh: false })
+
+	test("with nothing seen before, the feed is loading, and totals show only after the first answer", () => {
+		expect(fresh().list).toEqual(AsyncData.Loading())
+		expect(fresh().totals).toBeNull()
+		expect(firstArrived(fresh(), pageOf([], null)).totals).toEqual(totals)
+	})
+
+	test("a first page seen before shows at once, with its totals, while it loads again", () => {
+		const feed = startFeed(null, older(pageOf([entry(0)], cursorOf(1))), null)
+		expect(feed.list).toEqual(
+			AsyncData.Refreshing({ data: { entries: [entry(0)], nextCursor: cursorOf(1) } }),
+		)
+		expect(feed.totals).toEqual(totals)
+		expect(phaseOf(feed.list)).toBe("list")
+	})
+
+	test("a fresh cached page shows as up to date, and an older one shows while it loads again", () => {
+		const page = pageOf([entry(0)], null)
+		expect(AsyncData.$is("Success")(startFeed(null, { page, fresh: true }, null).list)).toBe(true)
+		expect(AsyncData.$is("Refreshing")(startFeed(null, { page, fresh: false }, null).list)).toBe(
+			true,
+		)
+	})
+
+	test("the newest totals win over a cached page's older ones", () => {
+		const before = { win: 1, loss: 0, draw: 0 }
+		const feed = startFeed(null, older({ ...pageOf([entry(0)], null), totals: before }), totals)
+		expect(feed.totals).toEqual(totals)
+		expect(startFeed(null, older({ ...pageOf([], null), totals: before }), null).totals).toEqual(
+			before,
+		)
+	})
+
+	test("a new filter never shows the old rows, keeps the totals, and shows its own last page if any", () => {
+		const all = firstArrived(fresh(), pageOf([entry(0), entry(1)], cursorOf(5)))
+		const wins = withFilter(all, "win", null)
+		expect(wins).toMatchObject({ filter: "win", list: AsyncData.Loading(), totals, more: "idle" })
+		const seen = withFilter(all, "win", older(pageOf([entry(2)], null)))
+		expect(entriesOf(seen)).toEqual([entry(2)])
+		expect(AsyncData.$is("Refreshing")(seen.list)).toBe(true)
 	})
 
 	test("the first page replaces the list and a later page adds to it", () => {
-		const first = pageArrived(startFeed(null), null, pageOf([entry(0)], cursorOf(1)))
-		const again = pageArrived(first, null, pageOf([entry(1)], null))
-		expect(again.entries).toEqual([entry(1)])
-		const more = pageArrived(first, cursorOf(1), pageOf([entry(1)], null))
-		expect(more.entries).toEqual([entry(0), entry(1)])
-		expect(more.nextCursor).toBeNull()
+		const first = firstArrived(fresh(), pageOf([entry(0)], cursorOf(1)))
+		expect(entriesOf(firstArrived(first, pageOf([entry(1)], null)))).toEqual([entry(1)])
+		const more = moreArrived(moreLoading(first), pageOf([entry(1)], null))
+		expect(entriesOf(more)).toEqual([entry(0), entry(1)])
+		expect(dataOf(more.list)?.nextCursor).toBeNull()
+		expect(more.more).toBe("idle")
+	})
+
+	test("a failed refresh keeps the list as stale, and trying again keeps it while it loads", () => {
+		const stale = firstFailed(startFeed(null, older(pageOf([entry(0)], null)), null))
+		expect(stale.list).toEqual(
+			AsyncData.Stale({ data: { entries: [entry(0)], nextCursor: null }, error: "unavailable" }),
+		)
+		expect(phaseOf(stale.list)).toBe("list")
+		expect(AsyncData.$is("Refreshing")(reloading(stale).list)).toBe(true)
 	})
 
 	test("a failed first load for a filter is failed, not empty, and trying again loads", () => {
-		const failed = loadFailed(withFilter(startFeed(null), "draw"))
-		expect(phaseOf(failed.entries, failed.failed)).toBe("failed")
-		expect(loading(failed)).toMatchObject({ busy: true, failed: false })
+		const failed = firstFailed(withFilter(fresh(), "draw", null))
+		expect(phaseOf(failed.list)).toBe("failed")
+		expect(reloading(failed).list).toEqual(AsyncData.Loading())
+	})
+
+	test("load more waits for an up-to-date list, a next page and no other page in flight", () => {
+		const cached = startFeed(null, older(pageOf([entry(0)], cursorOf(1))), null)
+		expect(canLoadMore(cached)).toBe(false)
+		const first = firstArrived(cached, pageOf([entry(0)], cursorOf(1)))
+		expect(canLoadMore(first)).toBe(true)
+		expect(canLoadMore(moreLoading(first))).toBe(false)
+		expect(canLoadMore(moreFailed(moreLoading(first)))).toBe(true)
+		expect(canLoadMore(firstFailed(reloading(first)))).toBe(false)
+		expect(canLoadMore(firstArrived(fresh(), pageOf([entry(0)], null)))).toBe(false)
+	})
+
+	test("a failed later page keeps the list as it is", () => {
+		const first = firstArrived(fresh(), pageOf([entry(0)], cursorOf(1)))
+		const failed = moreFailed(moreLoading(first))
+		expect(failed.more).toBe("failed")
+		expect(failed.list).toEqual(first.list)
+	})
+})
+
+describe("the history cache", () => {
+	afterEach(() => historyCache.clear())
+
+	test("keeps the first page per filter and the latest totals, and clearing forgets both", () => {
+		historyCache.save(null, pageOf([entry(0)], null), 0)
+		historyCache.save(
+			"win",
+			{ ...pageOf([entry(1)], null), totals: { win: 13, loss: 5, draw: 2 } },
+			0,
+		)
+		expect(historyCache.get(null, 0)?.page.matches).toEqual([entry(0)])
+		expect(historyCache.get("win", 0)?.page.matches).toEqual([entry(1)])
+		expect(historyCache.get("loss", 0)).toBeNull()
+		expect(historyCache.totals()).toEqual({ win: 13, loss: 5, draw: 2 })
+		historyCache.clear()
+		expect(historyCache.get(null, 0)).toBeNull()
+		expect(historyCache.totals()).toBeNull()
+	})
+
+	test("a page is fresh for STALE_MS after it arrived, and a match that ended makes every page stale", () => {
+		const saved = 1_000_000
+		historyCache.save(null, pageOf([entry(0)], null), saved)
+		historyCache.save("win", pageOf([entry(0)], null), saved)
+		expect(historyCache.get(null, saved + STALE_MS - 1)?.fresh).toBe(true)
+		expect(historyCache.get(null, saved + STALE_MS)?.fresh).toBe(false)
+		historyCache.markStale()
+		expect(historyCache.get(null, saved)).toMatchObject({
+			fresh: false,
+			page: { matches: [entry(0)] },
+		})
+		expect(historyCache.get("win", saved)?.fresh).toBe(false)
+	})
+
+	test("the first page saved after a match ended counts as old, since it may miss the match, and the next one is fresh", () => {
+		historyCache.markStale()
+		historyCache.save(null, pageOf([], null), 0)
+		expect(historyCache.get(null, 0)?.fresh).toBe(false)
+		historyCache.save(null, pageOf([entry(0)], null), 0)
+		expect(historyCache.get(null, 0)?.fresh).toBe(true)
 	})
 })
 
@@ -229,16 +367,16 @@ describe("the latest request", () => {
 	/** The hook's loop: every request takes a number, and its answer lands on the feed only if it is still the latest. */
 	const run = (answerOrder: ReadonlyArray<"all" | "wins">) => {
 		const gate = createGate()
-		let feed = startFeed(null)
+		let feed = startFeed(null, null, null)
 		const allRequest = gate.next()
-		feed = withFilter(feed, "win")
+		feed = withFilter(feed, "win", null)
 		const winsRequest = gate.next()
 		const answers = {
 			all: () =>
 				gate.isLatest(allRequest) &&
-				(feed = pageArrived(feed, null, pageOf([entry(0, { outcome: "loss" })], null))),
+				(feed = firstArrived(feed, pageOf([entry(0, { outcome: "loss" })], null))),
 			wins: () =>
-				gate.isLatest(winsRequest) && (feed = pageArrived(feed, null, pageOf([entry(1)], null))),
+				gate.isLatest(winsRequest) && (feed = firstArrived(feed, pageOf([entry(1)], null))),
 		}
 		for (const which of answerOrder) {
 			answers[which]()
@@ -250,9 +388,10 @@ describe("the latest request", () => {
 		for (const order of [["all", "wins"], ["wins", "all"], ["all"]] as const) {
 			const feed = run(order)
 			expect(feed.filter).toBe("win")
-			expect(feed.entries === null || feed.entries.every((e) => e.outcome === "win")).toBe(true)
+			const rows = dataOf(feed.list)?.entries ?? []
+			expect(rows.every((e) => e.outcome === "win")).toBe(true)
 		}
-		expect(run(["wins", "all"]).entries).toEqual([entry(1)])
+		expect(dataOf(run(["wins", "all"]).list)?.entries).toEqual([entry(1)])
 	})
 
 	test("a request made after the unmount cleanup is stale too", () => {

@@ -1,6 +1,7 @@
 import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-solid"
 import { createEffect, createMemo, Match, Show, Switch } from "solid-js"
 import { fetchMe } from "../auth/api"
+import { historyCache } from "../history/cache"
 import { useLobby } from "../lobby/store"
 import { acceptingAtom } from "./accepting"
 import { Alert } from "./Alert"
@@ -153,6 +154,8 @@ export const App = () => {
 			firstSearch = ""
 			return
 		}
+		// Every way a session ends (sign out, delete, a 401 anywhere) lands here, so the next player never sees these matches.
+		historyCache.clear()
 		// Set by the cleanup when the player moves on while we wait.
 		let stale = false
 		void fetchMe()

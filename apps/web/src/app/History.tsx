@@ -9,9 +9,11 @@ import {
 	rulesLabel,
 	whenLabel,
 } from "../history/format"
+import type { HistoryData } from "../history/feed"
 import { OutcomeChip, OutcomeIcon } from "../history/OutcomeChip"
 import { phaseOf } from "../history/phase"
 import { useHistory } from "../history/use-history"
+import { AsyncData, dataOf } from "../net/async-data"
 import { m } from "../paraglide/messages.js"
 import { Button } from "../ui/Button"
 import { Avatar } from "./Avatar"
@@ -77,16 +79,24 @@ const HistoryFilters = (props: {
 	</div>
 )
 
-/** The phone rows. */
-const HistoryList = (props: { entries: ReadonlyArray<HistoryEntry>; now: number }) => (
-	<ul class="history-list" aria-label={m.history_list_label()}>
-		<For each={props.entries}>
+/** The phone rows. Keyed by room, so a refresh with the same matches keeps every row as it is. */
+const HistoryList = (props: {
+	entries: ReadonlyArray<HistoryEntry>
+	now: number
+	busy: boolean
+}) => (
+	<ul
+		class="history-list"
+		aria-label={m.history_list_label()}
+		aria-busy={props.busy ? "true" : "false"}
+	>
+		<For each={props.entries} keyed={(entry) => entry.roomId}>
 			{(entry) => (
 				<li class="history-row">
-					<OutcomeChip outcome={entry.outcome} />
+					<OutcomeChip outcome={entry().outcome} />
 					<div class="history-text">
-						<div class="history-opponent">{opponentLabel(entry)}</div>
-						<div class="history-detail">{detailLabel(entry, props.now)}</div>
+						<div class="history-opponent">{opponentLabel(entry())}</div>
+						<div class="history-detail">{detailLabel(entry(), props.now)}</div>
 					</div>
 				</li>
 			)}
@@ -95,9 +105,17 @@ const HistoryList = (props: { entries: ReadonlyArray<HistoryEntry>; now: number 
 )
 
 /** The desktop table. CSS shows one of the list and the table, and `display: none` keeps the other out of the accessibility tree. */
-const HistoryTable = (props: { entries: ReadonlyArray<HistoryEntry>; now: number }) => (
+const HistoryTable = (props: {
+	entries: ReadonlyArray<HistoryEntry>
+	now: number
+	busy: boolean
+}) => (
 	<div class="history-panel">
-		<table class="history-table" aria-label={m.history_list_label()}>
+		<table
+			class="history-table"
+			aria-label={m.history_list_label()}
+			aria-busy={props.busy ? "true" : "false"}
+		>
 			<thead>
 				<tr>
 					<th scope="col">{m.history_col_result()}</th>
@@ -108,21 +126,21 @@ const HistoryTable = (props: { entries: ReadonlyArray<HistoryEntry>; now: number
 				</tr>
 			</thead>
 			<tbody>
-				<For each={props.entries}>
+				<For each={props.entries} keyed={(entry) => entry.roomId}>
 					{(entry) => (
 						<tr>
 							<td>
-								<OutcomeChip outcome={entry.outcome} />
+								<OutcomeChip outcome={entry().outcome} />
 							</td>
 							<td>
 								<span class="history-who">
-									<Avatar name={opponentName(entry)} seat="B" />
-									{opponentName(entry)}
+									<Avatar name={opponentName(entry())} seat="B" />
+									{opponentName(entry())}
 								</span>
 							</td>
-							<td>{rulesLabel(entry)}</td>
-							<td>{entry.turns}</td>
-							<td>{whenLabel(entry.endedAt, props.now)}</td>
+							<td>{rulesLabel(entry())}</td>
+							<td>{entry().turns}</td>
+							<td>{whenLabel(entry().endedAt, props.now)}</td>
 						</tr>
 					)}
 				</For>
@@ -131,57 +149,69 @@ const HistoryTable = (props: { entries: ReadonlyArray<HistoryEntry>; now: number
 	</div>
 )
 
-/** `entries` is null until the first page arrives. */
+/**
+ * The list for one filter. While a fresh first page loads, or after that load failed, the last list stays on screen,
+ * so the screen says "Loading" only on the first visit.
+ */
 export const HistoryView = (props: {
-	entries: ReadonlyArray<HistoryEntry> | null
+	list: AsyncData<HistoryData, "unavailable">
 	filter: HistoryFilter | null
 	hasMore: boolean
-	busy: boolean
-	failed: boolean
+	canLoadMore: boolean
+	moreStatus: "idle" | "loading" | "failed"
 	now: number
 	onMore: () => void
+	onRetry: () => void
 	onPlay: () => void
 }) => {
-	const phase = () => phaseOf(props.entries, props.failed)
+	const phase = () => phaseOf(props.list)
+	const entries = () => dataOf(props.list)?.entries ?? []
+	const refreshing = () => AsyncData.$is("Refreshing")(props.list)
 	return (
-		<Switch>
-			<Match when={phase() === "failed"}>
+		<>
+			<Show when={AsyncData.$is("Stale")(props.list)}>
 				<section class="history-note" role="alert">
-					<p>{m.history_failed()}</p>
-					<Button.Slate disabled={props.busy} onClick={() => props.onMore()}>
-						{m.history_retry()}
-					</Button.Slate>
+					<p>{m.history_stale()}</p>
+					<Button.Slate onClick={() => props.onRetry()}>{m.history_retry()}</Button.Slate>
 				</section>
-			</Match>
-			<Match when={phase() === "loading"}>
-				<p class="history-note" role="status">
-					{m.history_loading()}
-				</p>
-			</Match>
-			<Match when={phase() === "empty"}>
-				<section class="history-note history-empty">
-					<div class="history-empty-title">{emptyTitle(props.filter)}</div>
-					<Show when={props.filter === null}>
-						<p>{m.history_empty_hint()}</p>
-						<Button.Slate onClick={() => props.onPlay()}>{m.history_play()}</Button.Slate>
-					</Show>
-				</section>
-			</Match>
-			<Match when={phase() === "list"}>
-				<HistoryList entries={props.entries ?? []} now={props.now} />
-				<HistoryTable entries={props.entries ?? []} now={props.now} />
-				<Show when={props.failed}>
-					<p class="history-note" role="alert">
-						{m.history_more_failed()}
+			</Show>
+			<Switch>
+				<Match when={phase() === "failed"}>
+					<section class="history-note" role="alert">
+						<p>{m.history_failed()}</p>
+						<Button.Slate onClick={() => props.onRetry()}>{m.history_retry()}</Button.Slate>
+					</section>
+				</Match>
+				<Match when={phase() === "loading"}>
+					<p class="history-note" role="status">
+						{m.history_loading()}
 					</p>
-				</Show>
-				<Show when={props.hasMore}>
-					<Button.Slate disabled={props.busy} onClick={() => props.onMore()}>
-						{props.busy ? m.history_busy() : m.history_more()}
-					</Button.Slate>
-				</Show>
-			</Match>
-		</Switch>
+				</Match>
+				<Match when={phase() === "empty"}>
+					<section class="history-note history-empty">
+						<div class="history-empty-title">{emptyTitle(props.filter)}</div>
+						<Show when={props.filter === null}>
+							<p>{m.history_empty_hint()}</p>
+							<Button.Slate onClick={() => props.onPlay()}>{m.history_play()}</Button.Slate>
+						</Show>
+					</section>
+				</Match>
+				<Match when={phase() === "list"}>
+					<HistoryList entries={entries()} now={props.now} busy={refreshing()} />
+					<HistoryTable entries={entries()} now={props.now} busy={refreshing()} />
+					<Show when={props.moreStatus === "failed"}>
+						<p class="history-note" role="alert">
+							{m.history_more_failed()}
+						</p>
+					</Show>
+					<Show when={props.hasMore}>
+						<Button.Slate disabled={!props.canLoadMore} onClick={() => props.onMore()}>
+							{props.moreStatus === "loading" ? m.history_busy() : m.history_more()}
+						</Button.Slate>
+					</Show>
+				</Match>
+			</Switch>
+		</>
 	)
 }
 
@@ -198,13 +228,14 @@ export const History = () => {
 			</div>
 			<HistoryFilters filter={history.filter()} onFilter={history.setFilter} />
 			<HistoryView
-				entries={history.entries()}
+				list={history.list()}
 				filter={history.filter()}
 				hasMore={history.hasMore()}
-				busy={history.busy()}
-				failed={history.failed()}
+				canLoadMore={history.canLoadMore()}
+				moreStatus={history.moreStatus()}
 				now={now()}
-				onMore={history.more}
+				onMore={history.loadMore}
+				onRetry={history.retry}
 				onPlay={() => navigate("setup")}
 			/>
 		</div>

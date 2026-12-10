@@ -1,12 +1,17 @@
-import type { HistoryEntry } from "@damdaman/protocol"
+import { AsyncData } from "../net/async-data"
+import type { HistoryData } from "./feed"
 
-/** What the screen shows. `entries` is null until the first page arrives, so only a first page that came back empty is "empty". */
+const shown = ({ data }: { readonly data: HistoryData }) =>
+	data.entries.length === 0 ? "empty" : "list"
+
+/** What the screen shows. A refresh in flight or one that failed keeps the list there, so only a first load shows "loading" or "failed". */
 export const phaseOf = (
-	entries: ReadonlyArray<HistoryEntry> | null,
-	failed: boolean,
-): "loading" | "failed" | "empty" | "list" => {
-	if (entries === null) {
-		return failed ? "failed" : "loading"
-	}
-	return entries.length === 0 ? "empty" : "list"
-}
+	list: AsyncData<HistoryData, unknown>,
+): "loading" | "failed" | "empty" | "list" =>
+	AsyncData.$match(list, {
+		Loading: () => "loading" as const,
+		Failure: () => "failed" as const,
+		Refreshing: shown,
+		Success: shown,
+		Stale: shown,
+	})

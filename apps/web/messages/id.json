@@ -344,6 +344,7 @@
 	"history_col_played": "Dimainkan",
 	"history_failed": "Kami tidak bisa memuat riwayat kamu. Periksa koneksi kamu, lalu coba lagi.",
 	"history_retry": "Coba lagi",
+	"history_stale": "Kami tidak bisa memperbarui riwayat kamu, jadi daftar ini mungkin belum terbaru.",
 	"history_loading": "Memuat pertandingan kamu...",
 	"history_empty_all": "Belum ada pertandingan",
 	"history_empty_win": "Belum ada kemenangan.",

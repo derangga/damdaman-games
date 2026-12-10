@@ -6,6 +6,7 @@ import { playSound } from "../audio/engine"
 import type { Play } from "../audio/engine"
 import { panOf } from "../audio/pan"
 import { semitones } from "../audio/pitch"
+import { historyCache } from "../history/cache"
 import { moveEntry } from "./moves"
 import type { MoveEntry } from "./moves"
 import { MatchEvent } from "./types"
@@ -171,6 +172,10 @@ export const connectMatch = (
 
 	const onEvent = MatchEvent.$match({
 		snapshot: ({ view }) => {
+			// A match that ended while the player was away sends no `ended`, only a snapshot of the ended room.
+			if (view.status === "ended" || view.status === "closed") {
+				historyCache.markStale()
+			}
 			registry.set(serverAtom, view)
 			registry.set(settledAtom, view)
 			registry.set(localAtom, emptyLocal)
@@ -195,6 +200,8 @@ export const connectMatch = (
 			registry.update(awayAtom, (away) => ({ ...away, [seat]: reconnectDeadline }))
 		},
 		ended: ({ view, result }) => {
+			// The cached history pages miss this match now, so History loads again on its next visit.
+			historyCache.markStale()
 			registry.set(roomResultAtom, result)
 			showNow(view)
 		},
