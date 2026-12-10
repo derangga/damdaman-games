@@ -13,6 +13,7 @@ import { PRESET_LABELS, PRESET_LINES, PRESET_ORDER } from "../presets"
 import { DAM_PENALTIES, KINGS, MODES, PROMOTIONS } from "../rule-choices"
 import { settingsAtom } from "../settings/settings"
 import { MiniBoard } from "../ui/MiniBoard"
+import { Toggle } from "../ui/Toggle"
 import { acceptingAtom } from "./accepting"
 import { can, connectionMessage } from "./lobby-messages"
 import { Link } from "./Link"
@@ -124,15 +125,33 @@ const ModeCard = (props: {
 	)
 }
 
-const Toggle = (props: { label: string; checked: boolean; onChange: (value: boolean) => void }) => (
-	<label class="option">
-		<input
-			type="checkbox"
-			checked={props.checked}
-			onChange={(event) => props.onChange(event.currentTarget.checked)}
-		/>
-		{props.label}
-	</label>
+/** One option with a few values, all in sight. Native radios under a legend, so arrow keys and screen readers just work. */
+const Chips = <V extends string | number>(props: {
+	legend: string
+	name: string
+	choices: ReadonlyArray<{ value: V; label: () => string }>
+	value: V
+	onChange: (value: V) => void
+	disabled?: boolean
+}) => (
+	<fieldset class="chips" disabled={props.disabled ?? false}>
+		<legend>{props.legend}</legend>
+		<div class="chips-row">
+			<For each={props.choices}>
+				{(choice) => (
+					<label class="chip">
+						<input
+							type="radio"
+							name={props.name}
+							checked={props.value === choice.value}
+							onChange={() => props.onChange(choice.value)}
+						/>
+						{choice.label()}
+					</label>
+				)}
+			</For>
+		</div>
+	</fieldset>
 )
 
 /** Every option of the rules, for an invite. Rules the player leaves alone stay as the chosen preset set them. */
@@ -146,80 +165,65 @@ export const CustomOptions = (props: {
 }) => (
 	<fieldset class="custom">
 		<legend>{m.setup_custom_legend()}</legend>
-		<Toggle
-			label={m.setup_opt_backward()}
-			checked={props.rules.backwardMove}
-			onChange={(backwardMove) => props.onChange({ ...props.rules, backwardMove })}
-		/>
-		<Toggle
-			label={m.setup_opt_must_capture()}
-			checked={props.rules.mustCapture}
-			onChange={(mustCapture) => props.onChange({ ...props.rules, mustCapture })}
-		/>
-		<Toggle
-			label={m.setup_opt_must_jump()}
-			checked={props.rules.mustContinueJump}
-			onChange={(mustContinueJump) => props.onChange({ ...props.rules, mustContinueJump })}
-		/>
-		<label class="option">
-			{m.setup_opt_dam_penalty()}
-			<select
+		{/* A fieldset cannot hold its own background: the legend would sit on its top edge. */}
+		<div class="custom-card">
+			<div>
+				<Toggle
+					label={m.setup_opt_backward()}
+					checked={props.rules.backwardMove}
+					onChange={(backwardMove) => props.onChange({ ...props.rules, backwardMove })}
+				/>
+				<Toggle
+					label={m.setup_opt_must_capture()}
+					checked={props.rules.mustCapture}
+					onChange={(mustCapture) => props.onChange({ ...props.rules, mustCapture })}
+				/>
+				<Toggle
+					label={m.setup_opt_must_jump()}
+					checked={props.rules.mustContinueJump}
+					onChange={(mustContinueJump) => props.onChange({ ...props.rules, mustContinueJump })}
+				/>
+			</div>
+			<Chips
+				legend={m.setup_opt_dam_penalty()}
+				name="dam-penalty"
+				choices={DAM_PENALTIES}
 				value={props.rules.damPenalty}
-				onChange={(event) => {
-					const picked = DAM_PENALTIES.find((c) => String(c.value) === event.currentTarget.value)
-					if (picked) {
-						props.onChange({ ...props.rules, damPenalty: picked.value })
-					}
-				}}
-			>
-				<For each={DAM_PENALTIES}>{(c) => <option value={c.value}>{c.label()}</option>}</For>
-			</select>
-		</label>
-		<label class="option">
-			{m.setup_opt_king()}
-			<select
+				onChange={(damPenalty) => props.onChange({ ...props.rules, damPenalty })}
+			/>
+			<Chips
+				legend={m.setup_opt_king()}
+				name="king"
+				choices={KINGS}
 				value={props.rules.king}
-				onChange={(event) => {
-					const picked = KINGS.find((c) => c.value === event.currentTarget.value)
-					if (picked) {
-						props.onChange({ ...props.rules, king: picked.value })
-					}
-				}}
-			>
-				<For each={KINGS}>{(c) => <option value={c.value}>{c.label()}</option>}</For>
-			</select>
-		</label>
-		<label class="option">
-			{m.setup_opt_promotion()}
-			<select
+				onChange={(king) => props.onChange({ ...props.rules, king })}
+			/>
+			{/* The 10-stone board has no apex. */}
+			<Chips
+				legend={m.setup_opt_promotion()}
+				name="promotion"
+				choices={PROMOTIONS}
 				value={props.mode === 10 ? "farRow" : props.rules.promotionTarget}
 				disabled={props.mode === 10}
-				onChange={(event) => {
-					const picked = PROMOTIONS.find((c) => c.value === event.currentTarget.value)
-					if (picked) {
-						props.onChange({ ...props.rules, promotionTarget: picked.value })
-					}
-				}}
-			>
-				<For each={PROMOTIONS}>{(c) => <option value={c.value}>{c.label()}</option>}</For>
-			</select>
-		</label>
-		<label class="option">
-			{m.setup_opt_draw_after()}
-			<input
-				type="text"
-				inputmode="numeric"
-				value={props.draw}
-				aria-invalid={drawOf(props.draw) === null ? "true" : "false"}
-				aria-describedby={drawOf(props.draw) === null ? "draw-error" : undefined}
-				onInput={(event) => props.onDrawChange(event.currentTarget.value)}
+				onChange={(promotionTarget) => props.onChange({ ...props.rules, promotionTarget })}
 			/>
-		</label>
-		<Show when={drawOf(props.draw) === null}>
-			<p id="draw-error" class="option-error">
-				{m.setup_draw_error()}
-			</p>
-		</Show>
+			<label class="option">
+				{m.setup_opt_draw_after()}
+				<input
+					type="text"
+					inputmode="numeric"
+					value={props.draw}
+					aria-invalid={drawOf(props.draw) === null ? "true" : "false"}
+					aria-describedby={drawOf(props.draw) === null ? "draw-error" : undefined}
+					onInput={(event) => props.onDrawChange(event.currentTarget.value)}
+				/>
+			</label>
+			<Show when={drawOf(props.draw) === null}>
+				<p id="draw-error" class="option-error">
+					{m.setup_draw_error()}
+				</p>
+			</Show>
+		</div>
 	</fieldset>
 )
 
@@ -361,10 +365,6 @@ export const Setup = () => {
 						/>
 					</fieldset>
 
-					<Link to="rules" class="setup-rules-link">
-						{m.rules_link()}
-					</Link>
-
 					<Show when={choices().choice === "custom"}>
 						<CustomOptions
 							mode={choices().mode}
@@ -374,6 +374,10 @@ export const Setup = () => {
 							onDrawChange={(text) => change({ draw: text })}
 						/>
 					</Show>
+
+					<Link to="rules" class="setup-rules-link">
+						{m.rules_link()}
+					</Link>
 
 					<Show when={problem()}>
 						{(text) => (
@@ -392,20 +396,31 @@ export const Setup = () => {
 						<Show
 							when={withFriend()}
 							fallback={
-								<SunButton
-									disabled={choices().choice === "custom" || !allowed().queue}
-									onClick={() => {
-										const { choice, mode } = choices()
-										if (choice !== "custom") {
-											playSound("click")
-											lobby.actions.joinQueue(mode, choice)
-											navigate("lobby")
-										}
-									}}
+								// Custom rules cannot be queued, so the way on is to pick a friend. The choices are kept.
+								<Show
+									when={choices().choice !== "custom"}
+									fallback={
+										<SunButton onClick={() => navigate("friends")}>
+											<SendIcon />
+											{m.setup_invite_friend()}
+										</SunButton>
+									}
 								>
-									<FindIcon />
-									{m.setup_find()}
-								</SunButton>
+									<SunButton
+										disabled={!allowed().queue}
+										onClick={() => {
+											const { choice, mode } = choices()
+											if (choice !== "custom") {
+												playSound("click")
+												lobby.actions.joinQueue(mode, choice)
+												navigate("lobby")
+											}
+										}}
+									>
+										<FindIcon />
+										{m.setup_find()}
+									</SunButton>
+								</Show>
 							}
 						>
 							<SunButton

@@ -18,23 +18,3 @@ export const SubHeader = (props: { route: Route }) => {
 		</header>
 	)
 }
-
-export const Switch = (props: {
-	label: string
-	checked: boolean
-	onChange: (value: boolean) => void
-	disabled?: boolean
-}) => (
-	<label class="settings-switch">
-		{props.label}
-		<input
-			type="checkbox"
-			role="switch"
-			aria-checked={props.checked ? "true" : "false"}
-			checked={props.checked}
-			disabled={props.disabled ?? false}
-			onChange={(event) => props.onChange(event.currentTarget.checked)}
-		/>
-		<span class="settings-track" aria-hidden="true" />
-	</label>
-)

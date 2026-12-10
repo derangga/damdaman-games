@@ -73,7 +73,9 @@ export const GameEndBanner = (props: {
 	you?: Seat
 }) => (
 	<div class="banner" role="status">
-		<Message result={props.outcome} view={props.view} you={props.you} />
+		<div class="banner-text">
+			<Message result={props.outcome} view={props.view} you={props.you} />
+		</div>
 		<Button.Play label={m.result_play_again()} onClick={() => props.onAgain()} />
 	</div>
 )

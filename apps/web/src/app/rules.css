@@ -75,17 +75,20 @@
 }
 .rules-boards {
 	display: flex;
+	align-items: center;
 	justify-content: center;
 	gap: var(--space-4);
 }
+/* Each board has a natural width. On a narrow phone two boards shrink by the same factor and keep their shapes. */
 .rules-board {
-	height: 180px;
+	min-width: 0;
 }
 .rules-board-16 {
+	flex: 0 1 135px;
 	aspect-ratio: 255 / 455;
-	height: 240px;
 }
 .rules-board-10 {
+	flex: 0 1 180px;
 	aspect-ratio: 1;
 }
 .rules-figure figcaption {

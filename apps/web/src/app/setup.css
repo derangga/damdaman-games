@@ -48,7 +48,7 @@
 	border: 0;
 }
 .setup-group legend,
-.custom legend {
+.custom > legend {
 	padding: 0;
 	margin-bottom: var(--space-2);
 	font-size: 15px;
@@ -159,10 +159,90 @@
 	}
 }
 
-.custom {
-	padding: 10px 14px;
+.custom-card {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+	padding: var(--space-3) 14px 14px;
 	border-radius: var(--radius-lg);
 	background: var(--color-sky-card);
+}
+.chips {
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+.chips legend {
+	padding: 0;
+	margin-bottom: var(--space-2);
+	font-weight: 600;
+}
+/* Equal columns, so a long label never moves its neighbours. */
+.chips-row {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--space-2);
+}
+/* Of three values the first, the long one, takes its own row, so none is left alone. */
+.chips-row > :first-child:nth-last-child(3) {
+	grid-column: 1 / -1;
+}
+.chip {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	box-sizing: border-box;
+	min-height: 44px;
+	padding: var(--space-1) var(--space-2);
+	border: 1px solid var(--color-line);
+	border-radius: var(--radius-sm);
+	font-size: var(--text-sm);
+	font-weight: 600;
+	text-align: center;
+	cursor: pointer;
+	touch-action: manipulation;
+	transition: transform var(--dur-press) var(--ease-out);
+}
+.chip input {
+	position: absolute;
+	opacity: 0;
+	inset: 0;
+	margin: 0;
+	cursor: pointer;
+}
+.chip:has(input:checked) {
+	border-color: var(--color-paper);
+	background: var(--color-paper);
+	color: var(--color-navy);
+}
+.chip:has(input:focus-visible) {
+	outline: 3px solid var(--color-sun);
+	outline-offset: 2px;
+}
+.chips:not(:disabled) .chip:active {
+	transform: scale(0.97);
+}
+.chips:disabled .chip {
+	opacity: 0.55;
+}
+.chips:disabled .chip,
+.chips:disabled input {
+	cursor: default;
+}
+@media (prefers-reduced-motion: reduce) {
+	.chip {
+		transition: none;
+	}
+	.chips:not(:disabled) .chip:active {
+		transform: none;
+	}
+}
+@media (hover: hover) and (pointer: fine) {
+	.chips:not(:disabled) .chip:not(:has(input:checked)):hover {
+		background: var(--color-sky-deep);
+	}
 }
 .option {
 	display: flex;
@@ -170,34 +250,21 @@
 	justify-content: space-between;
 	gap: var(--space-3);
 	min-height: 44px;
+	font-weight: 600;
 }
-.option input[type="checkbox"] {
-	order: -1;
-	width: 24px;
-	height: 24px;
-	accent-color: var(--color-sun);
-}
-.option:has(input[type="checkbox"]) {
-	justify-content: flex-start;
-}
-.option select,
 .option input[type="text"] {
+	box-sizing: border-box;
+	width: 88px;
 	min-height: 44px;
-	max-width: 55%;
 	padding: 0 var(--space-3);
 	border: 1px solid var(--color-line);
 	border-radius: var(--radius-sm);
 	background: var(--color-sky-deep);
 	color: var(--color-text);
 	font: inherit;
-	font-size: var(--text-sm);
-}
-.option input[type="text"] {
-	width: 88px;
-	box-sizing: border-box;
+	font-size: var(--text-md);
 	text-align: right;
 }
-.option select:focus-visible,
 .option input:focus-visible {
 	outline: 3px solid var(--color-sun);
 	outline-offset: 2px;
@@ -242,11 +309,21 @@
 		align-items: start;
 		gap: var(--space-7);
 	}
-	.setup-group legend {
+	.setup-group legend,
+	.custom > legend {
 		font-size: var(--text-lg);
 	}
 	.setup-modes {
 		gap: var(--space-4);
+	}
+	/* Wide enough for every value on one row. */
+	.chips-row {
+		grid-template-columns: none;
+		grid-auto-flow: column;
+		grid-auto-columns: minmax(0, 1fr);
+	}
+	.chips-row > :first-child:nth-last-child(3) {
+		grid-column: auto;
 	}
 	.choice-mode-16 .choice-picture {
 		height: 220px;

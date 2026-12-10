@@ -152,7 +152,7 @@
 	}
 }
 
-/* The lesson's end in the match buttons' slot: the same 60 px buttons, filling the row. */
+/* The lesson's end in the match buttons' slot: buttons of the same height, filling the row. */
 .lesson-done-buttons > .gb {
 	flex: 1;
 }

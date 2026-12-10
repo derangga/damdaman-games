@@ -5,7 +5,8 @@ import { notificationPermission } from "../pwa/notify"
 import { settingsAtom } from "../settings/settings"
 import type { Settings } from "../settings/settings"
 import { Button } from "../ui/Button"
-import { SubHeader, Switch } from "./settings-parts"
+import { Toggle } from "../ui/Toggle"
+import { SubHeader } from "./settings-parts"
 import "./settings.css"
 
 const Slider = (props: {
@@ -47,7 +48,7 @@ const Notifications = (props: { enabled: boolean; onChange: (value: boolean) => 
 					{m.settings_notifications()}
 				</h2>
 				<div class="settings-card">
-					<Switch
+					<Toggle
 						label={m.settings_notify_invites()}
 						checked={props.enabled && permission() !== "denied"}
 						disabled={permission() === "denied"}
@@ -95,7 +96,7 @@ export const SettingsSound = () => {
 					value={settings().musicVolume}
 					onChange={(musicVolume) => change({ musicVolume })}
 				/>
-				<Switch
+				<Toggle
 					label={m.settings_mute()}
 					checked={settings().muted}
 					onChange={(muted) => change({ muted })}

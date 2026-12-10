@@ -7,7 +7,8 @@ import { BoardPreview } from "../settings/BoardPreview"
 import { settingsAtom } from "../settings/settings"
 import type { Settings } from "../settings/settings"
 import { MiniBoard } from "../ui/MiniBoard"
-import { SubHeader, Switch } from "./settings-parts"
+import { Toggle } from "../ui/Toggle"
+import { SubHeader } from "./settings-parts"
 import "./settings.css"
 
 const STONE_STYLES: ReadonlyArray<StoneStyle> = ["glossy", "paper", "random"]
@@ -79,7 +80,7 @@ export const SettingsBoard = () => {
 						</For>
 					</div>
 				</fieldset>
-				<Switch
+				<Toggle
 					label={m.settings_random_theme()}
 					checked={settings().randomTheme}
 					onChange={(randomTheme) => change({ randomTheme })}

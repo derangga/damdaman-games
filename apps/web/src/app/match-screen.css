@@ -252,6 +252,99 @@
 .match-actions {
 	grid-area: actions;
 }
+/* Phone: height is what limits the board, so the cards and the buttons stay small. */
+@media (max-width: 899px) {
+	.match .card {
+		padding-block: var(--space-1);
+	}
+	.match .avatar {
+		width: 32px;
+		height: 32px;
+	}
+	.match .ring {
+		width: 35px;
+		height: 35px;
+	}
+	.match .card-skeleton {
+		height: 45px;
+	}
+	.match .actions-skeleton {
+		height: 53px;
+	}
+	.match .match-actions {
+		position: relative;
+	}
+	.match .actions {
+		gap: 0;
+	}
+	/* The tutorial too: its buttons are the match's buttons, so they are the same size. */
+	.match .actions .gb,
+	.tutorial .actions .gb {
+		min-height: 48px;
+	}
+	/* Whose turn it is shows on the cards, so that line is only for screen readers. */
+	.match .status[data-tone="quiet"] {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		min-height: 0;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+	/*
+	 * A problem or a DAM instruction floats over the player's own card, so the board never moves. It hangs from
+	 * `.match-actions`, so it also stays clear of a draw offer or a still-there check above the buttons.
+	 */
+	.match .status:not([data-tone="quiet"]) {
+		position: absolute;
+		bottom: calc(100% + var(--space-2));
+		inset-inline: 0;
+		z-index: 1;
+		box-sizing: border-box;
+		min-height: 45px;
+		padding: var(--space-1) var(--space-3);
+		border-radius: var(--radius-lg);
+		background: var(--color-navy);
+		box-shadow: 0 0 0 2px var(--color-sun);
+		font-size: var(--text-sm);
+		pointer-events: none;
+	}
+	/* With a clock on the card, the message stops short of it: the time must stay in sight. */
+	.match:has(.card-slot[data-slot="bottom"] .ring) .status:not([data-tone="quiet"]) {
+		inset-inline-end: calc(35px + var(--space-3) + var(--space-2));
+	}
+	/* The end of the game takes the buttons' exact height, so the board keeps its size. */
+	.match .banner {
+		flex-direction: row;
+		align-items: center;
+		gap: var(--space-3);
+		height: 53px;
+		padding: 0;
+		background: none;
+		box-shadow: none;
+		text-align: left;
+	}
+	.match .banner-text {
+		flex: 1;
+		min-width: 0;
+		gap: 0;
+	}
+	.match .banner h2 {
+		font-size: var(--text-lg);
+		line-height: 22px;
+	}
+	.match .banner p {
+		margin: 0;
+		font-size: 12px;
+		line-height: 15px;
+	}
+	.match .banner .gb {
+		flex: none;
+		min-height: 48px;
+		padding: 0 var(--space-4);
+	}
+}
 @media (min-width: 900px) {
 	.match {
 		padding: 0 var(--space-6) var(--space-5);

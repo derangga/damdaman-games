@@ -139,10 +139,10 @@ const connectionText = (connection: Connection) => {
 	}
 }
 
-/** The word on a player's card once the game is decided, or while it waits to start. */
-const seatLabel = (result: MatchResult | Over | null, seat: Seat) => {
+/** The word on a player's card: whose turn it is while no clock shows, or the result once the game is decided. */
+const seatLabel = (result: MatchResult | Over | null, seat: Seat, toMove: boolean) => {
 	if (result === null) {
-		return m.match_seat_waiting()
+		return toMove ? m.match_seat_to_move() : m.match_seat_waiting()
 	}
 	if (result.kind === "win") {
 		return result.winner === seat ? m.match_seat_winner() : null
@@ -402,7 +402,11 @@ const LiveMatch = (props: {
 								}
 								clock={ended() ? null : (clocks()?.[card.seat] ?? null)}
 								active={!ended() && s().game.turn === card.seat}
-								label={seatLabel(result(), card.seat)}
+								label={seatLabel(
+									result(),
+									card.seat,
+									s().status === "playing" && s().game.turn === card.seat,
+								)}
 								away={s().seats[card.seat].connected ? null : { deadline: away()[card.seat] }}
 							/>
 						</div>

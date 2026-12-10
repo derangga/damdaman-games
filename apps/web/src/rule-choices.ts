@@ -3,7 +3,7 @@ import { m } from "./paraglide/messages.js"
 
 /**
  * The values a player can pick for each option, in the order Setup lists them, with the message that names each.
- * Setup draws its selects from these lists and the rules page lists them, so the two cannot differ.
+ * Setup draws its chips from these lists and the rules page lists them, so the two cannot differ.
  * A `label` is a message: call it when the text is drawn.
  */
 type Choice<V> = { value: V; label: () => string }
