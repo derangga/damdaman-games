@@ -21,6 +21,7 @@ import { ReadingFrame } from "./ReadingFrame"
 import { lastRoomAtom, useOpenMatch } from "./room"
 import { PrivacyPage } from "./PrivacyPage"
 import { RulesPage } from "./RulesPage"
+import { standalone } from "./screen-motion"
 import { routeAtom, screens, useNavigate, useRouteSync } from "./router"
 import type { Route } from "./router"
 import { Settings } from "./Settings"
@@ -63,9 +64,6 @@ const Screen = (props: { route: Route }) => (
 
 /** The screens that need no session: no lobby socket, and no invite dialog. */
 const openRoutes = new Set<Route>(["landing", "rules", "privacy"])
-
-/** The screens that fill the page, with no shell around them. Every other route is a shell route. */
-const standalone = new Set<Route>(["match", "tutorial", "landing", "rules", "privacy"])
 
 /**
  * Goes to the match when the lobby finds one, and shows what the lobby has to say. It runs on every screen that has the

@@ -1,7 +1,8 @@
 /*
- * Screen changes, from docs/game/motion-and-sound.md. The router sets <html data-nav> to the kind of change
- * and starts a view transition. The header and the tab bar stay still, the current tab's paper slides to the new tab
- * (shell.css), and only the page moves. A browser without view transitions changes the screen at once.
+ * Screen changes, from docs/game/motion-and-sound.md. Between two shell screens, the header and the tab bar stay live,
+ * the current tab's paper slides to the new tab (shell.css), and only the new page animates in. Into or out of the
+ * shell, the router sets <html data-nav> to the kind of change and starts a view transition. A browser without view
+ * transitions makes those changes at once.
  */
 .shell-header {
 	view-transition-name: shell-header;
@@ -39,31 +40,19 @@
 }
 
 /*
- * The header and the tab bar are the same on both screens, except the current tab, whose clip slides in the live page.
- * So they show the live new picture alone: an old picture fading out on top would show the clip in two places.
+ * A view transition only runs into or out of the shell, so the bars are on one side of it and fade with the page.
  * They paint over the pages: a page only the new screen has is stacked last, and would cover the tab bar as it arrives.
  */
 ::view-transition-group(shell-header),
 ::view-transition-group(shell-tabs) {
 	z-index: 1;
-	animation-name: none;
 }
 ::view-transition-old(shell-header),
 ::view-transition-old(shell-tabs) {
-	display: none;
+	animation: screen-out 100ms var(--ease-out) both;
 }
 ::view-transition-new(shell-header),
 ::view-transition-new(shell-tabs) {
-	animation: none;
-}
-/* Into or out of the shell, as Landing to Lobby, the bars fade with the page. */
-::view-transition-old(shell-header):only-child,
-::view-transition-old(shell-tabs):only-child {
-	display: block;
-	animation: screen-out 100ms var(--ease-out) both;
-}
-::view-transition-new(shell-header):only-child,
-::view-transition-new(shell-tabs):only-child {
 	animation: screen-in 200ms var(--ease-out) both;
 }
 
@@ -86,6 +75,17 @@
 :root[data-nav="back"]::view-transition-new(*.page) {
 	animation: screen-drop 200ms var(--ease-out) 40ms both;
 }
+/* Between two shell screens, with the same motions. No fill, so the page keeps no layer of its own afterwards. */
+:root[data-enter="fade"] .shell-main > * {
+	animation: screen-in var(--dur-ui) var(--ease-out);
+}
+:root[data-enter="forward"] .shell-main > * {
+	animation: screen-rise 200ms var(--ease-out);
+}
+:root[data-enter="back"] .shell-main > * {
+	animation: screen-drop 200ms var(--ease-out);
+}
+
 @keyframes screen-out {
 	to {
 		opacity: 0;

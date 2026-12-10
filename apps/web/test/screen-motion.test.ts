@@ -1,10 +1,17 @@
 import { describe, expect, test } from "bun:test"
-import { motionOf } from "../src/app/screen-motion"
+import { motionOf, staysInShell } from "../src/app/screen-motion"
 
 describe("how a screen change moves", () => {
 	test("tabs beside each other fade", () => {
 		expect(motionOf("lobby", "history")).toBe("fade")
 		expect(motionOf("settings", "lobby")).toBe("fade")
+	})
+
+	test("only a change between two shell screens keeps the tab bar out of a view transition", () => {
+		expect(staysInShell("lobby", "history")).toBe(true)
+		expect(staysInShell("settings", "settingsAccount")).toBe(true)
+		expect(staysInShell("landing", "lobby")).toBe(false)
+		expect(staysInShell("settings", "rules")).toBe(false)
 	})
 
 	test("the tutorial comes in like the match: a board must not mount inside a view transition", () => {

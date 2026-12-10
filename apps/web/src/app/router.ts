@@ -100,6 +100,7 @@ export const useRouteSync = () => {
 		}
 		// A swipe back on iOS already slid the page across. A second animation would play it twice.
 		if (event.hasUAVisualTransition) {
+			delete document.documentElement.dataset.enter
 			update()
 			return
 		}
