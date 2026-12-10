@@ -2,13 +2,18 @@ import { UserId } from "@damdaman/protocol"
 import type { Api, RoomId, Username } from "@damdaman/protocol"
 import { Effect, Schema } from "effect"
 import { runApi, runDevApi } from "../net/api"
+import { markSignedIn } from "./hint"
 
 export type Me = Api.Me
 
-/** The signed-in user. Any failure, a 401 included, counts as signed out. */
+/**
+ * The signed-in user. Any failure, a 401 included, counts as signed out. A success marks the sign-in hint. A null
+ * leaves it, because null is also offline.
+ */
 export const fetchMe = (): Promise<Me | null> =>
 	runApi((client) =>
 		client.auth.me().pipe(
+			Effect.tap(() => Effect.sync(markSignedIn)),
 			Effect.catchTags({
 				NotSignedIn: () => Effect.succeed(null),
 				D1Failed: () => Effect.succeed(null),

@@ -2,6 +2,7 @@ import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-solid"
 import { createEffect, createMemo, Match, Show, Switch } from "solid-js"
 import { fetchMe } from "../auth/api"
 import { meCache } from "../auth/cache"
+import { clearSignedInHint } from "../auth/hint"
 import { friendsCache } from "../friends/cache"
 import { historyCache } from "../history/cache"
 import { useLobby } from "../lobby/store"
@@ -170,6 +171,8 @@ export const App = () => {
 		historyCache.clear()
 		meCache.clear()
 		friendsCache.clear()
+		// The `fetchMe` below marks it again when the session is still alive.
+		clearSignedInHint()
 		// Set by the cleanup when the player moves on while we wait.
 		let stale = false
 		void fetchMe()

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { landingRedirect } from "../src/app/redirect"
+import { bootRedirect, landingRedirect } from "../src/app/redirect"
 import { signInMessage, signInProblemOf } from "../src/auth/signin"
 
 const known = [
@@ -61,5 +61,18 @@ describe("landing redirect", () => {
 		expect(landingRedirect({ route: "landing", signedIn: false, search: "" })).toBeNull()
 		expect(landingRedirect({ route: "settings", signedIn: true, search: "" })).toBeNull()
 		expect(landingRedirect({ route: "match", signedIn: true, search: "" })).toBeNull()
+	})
+})
+
+describe("boot redirect", () => {
+	test("a cold load of / with the sign-in hint starts on the lobby", () => {
+		expect(bootRedirect({ path: "/", search: "", hinted: true })).toBe("lobby")
+	})
+
+	test("no hint, a sign-in error, or another path keeps the address", () => {
+		expect(bootRedirect({ path: "/", search: "", hinted: false })).toBeNull()
+		expect(bootRedirect({ path: "/", search: "?signin_error=denied", hinted: true })).toBeNull()
+		expect(bootRedirect({ path: "/rules", search: "", hinted: true })).toBeNull()
+		expect(bootRedirect({ path: "/friends", search: "", hinted: true })).toBeNull()
 	})
 })

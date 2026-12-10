@@ -3,7 +3,9 @@ import { Option, Schema } from "effect"
 import { Atom } from "effect/reactivity"
 import type { AtomRegistry } from "effect/reactivity"
 import { flush, onSettled, useContext } from "solid-js"
+import { readSignedInHint } from "../auth/hint"
 import { m } from "../paraglide/messages.js"
+import { bootRedirect } from "./redirect"
 import { changeScreen } from "./screen-motion"
 
 export const screens = {
@@ -66,6 +68,18 @@ export const writeEntry = (url: string, replace: boolean) => {
 		from: replace ? (current?.from ?? null) : routeOf(window.location.pathname),
 	}
 	window.history[replace ? "replaceState" : "pushState"](state, "", url)
+}
+
+// A player this browser last saw signed in opens `/` on the lobby, before the first paint. Done before the atom reads
+// the address, so the two agree. A stale hint costs one lobby fetch: its `signedOut` answer goes to the landing page.
+if (
+	bootRedirect({
+		path: window.location.pathname,
+		search: window.location.search,
+		hinted: readSignedInHint(),
+	}) === "lobby"
+) {
+	writeEntry(screens.lobby.path, true)
 }
 
 export const routeAtom = Atom.make<Route>(routeOf(window.location.pathname))
