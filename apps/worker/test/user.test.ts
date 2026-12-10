@@ -73,6 +73,51 @@ describe("the lobby socket", () => {
 		expect(messages(await closed.user.connect())).toMatchObject([{ inviteOut: null }])
 	})
 
+	test("ignores a link invite stored before invites went to friends", async () => {
+		const link = { inviteId, to: null, setup, expiresAt: claimedAt }
+		const closed = await started([
+			["invitesOut", [{ ...link, status: "expired", reason: "expired" }]],
+		])
+		expect(messages(await closed.user.connect())).toMatchObject([
+			{ status: "idle", inviteOut: null },
+		])
+		// Still pending at the deploy: nothing can answer or cancel it, so the user must not stay `inviting`.
+		const pending = await started([
+			["status", { status: "inviting", inviteId }],
+			["invitesOut", [{ ...link, status: "pending" }]],
+		])
+		expect(messages(await pending.user.connect())).toMatchObject([
+			{ status: "idle", inviteOut: null },
+		])
+	})
+
+	test("a user who was waiting on a link invite can queue again", async () => {
+		const link = { inviteId, to: null, setup, expiresAt: claimedAt, status: "pending" }
+		const { h, user } = await started([
+			["status", { status: "inviting", inviteId }],
+			["invitesOut", [link]],
+			["deadlines", [{ inviteId, at: claimedAt }]],
+		])
+		await user.alarm()
+		expect(h.kv.map.get("deadlines")).toEqual([])
+		await user.send(await user.connect(), client["queue:join"].make({ mode: 16, preset: "klasik" }))
+		expect(h.kv.map.get("status")).toMatchObject({ status: "queued" })
+	})
+
+	test("keeps a friend invite stored beside a link invite, and the next write drops the link", async () => {
+		const linkId = `iv_${"b".repeat(26)}` as InviteId
+		const link = { inviteId: linkId, to: null, setup, expiresAt: claimedAt, status: "expired" }
+		const out = { inviteId, to: budiCard, setup, expiresAt: claimedAt + 30_000 }
+		const { h, user } = await started([
+			["status", { status: "inviting", inviteId }],
+			["invitesOut", [link, { ...out, status: "pending" }]],
+		])
+		const socket = await user.connect()
+		expect(messages(socket)).toMatchObject([{ status: "inviting", inviteOut: out }])
+		await user.send(socket, client["invite:cancel"].make({ inviteId }))
+		expect(h.kv.map.get("invitesOut")).toMatchObject([{ inviteId, status: "cancelled" }])
+	})
+
 	test("takes one socket for each tab, and none replaces another", async () => {
 		const { h, user } = await started()
 		const first = await user.connect()

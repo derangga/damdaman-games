@@ -63,6 +63,10 @@ const StoredProfile = Schema.Struct({
 const Invites = Schema.Array(InviteIn)
 const InvitesOut = Schema.Array(InviteOutRow)
 const Deadlines = Schema.Array(Deadline)
+/** `invitesOut` as storage may hold it: a link invite, from before invites went to friends, can have `to: null`. */
+const StoredInvitesOut = Schema.Array(
+	Schema.Struct({ ...InviteOutRow.fields, to: Schema.NullOr(PlayerCard) }),
+)
 
 /**
  * The User object's key-value storage, one typed accessor for each key ("User storage"). Every read decodes with a
@@ -72,7 +76,7 @@ const Deadlines = Schema.Array(Deadline)
 export class UserStorage extends Context.Service<
 	UserStorage,
 	{
-		/** `idle` for a user that was never written. */
+		/** `idle` for a user that was never written, or one still `inviting` on an old link invite. */
 		readonly status: Effect.Effect<StoredStatus, StorageFailed>
 		readonly setStatus: (status: StoredStatus) => Effect.Effect<void, StorageFailed>
 		readonly invitesIn: Effect.Effect<ReadonlyArray<InviteIn>, StorageFailed>
@@ -140,14 +144,30 @@ export const kvAccess = (kv: Kv) => ({
 
 export const layerKv = (kv: Kv) => {
 	const { read, write } = kvAccess(kv)
+	const storedStatus = read("status", StoredStatus).pipe(
+		Effect.map(Option.getOrElse((): StoredStatus => ({ status: "idle" }))),
+	)
+	const storedInvitesOut = read("invitesOut", StoredInvitesOut).pipe(
+		Effect.map(Option.getOrElse((): typeof StoredInvitesOut.Type => [])),
+	)
 	return Layer.succeed(UserStorage, {
-		status: read("status", StoredStatus).pipe(
-			Effect.map(Option.getOrElse((): StoredStatus => ({ status: "idle" }))),
-		),
+		// A user still `inviting` on a link invite reads as `idle`: nothing can answer or cancel that invite now.
+		status: Effect.gen(function* () {
+			const stored = yield* storedStatus
+			if (stored.status !== "inviting") {
+				return stored
+			}
+			const waitsOnLinkInvite = (yield* storedInvitesOut).some(
+				(row) => row.inviteId === stored.inviteId && row.to === null,
+			)
+			return waitsOnLinkInvite ? { status: "idle" as const } : stored
+		}),
 		setStatus: (status) => write("status", StoredStatus, status),
 		invitesIn: read("invitesIn", Invites).pipe(Effect.map(Option.getOrElse(() => []))),
 		setInvitesIn: (invites) => write("invitesIn", Invites, invites),
-		invitesOut: read("invitesOut", InvitesOut).pipe(Effect.map(Option.getOrElse(() => []))),
+		invitesOut: storedInvitesOut.pipe(
+			Effect.map((rows) => rows.filter((row): row is InviteOutRow => row.to !== null)),
+		),
 		setInvitesOut: (invites) => write("invitesOut", InvitesOut, invites),
 		deadlines: read("deadlines", Deadlines).pipe(Effect.map(Option.getOrElse(() => []))),
 		setDeadlines: (deadlines) => write("deadlines", Deadlines, deadlines),
