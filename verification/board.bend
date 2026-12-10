@@ -1,8 +1,8 @@
 import Base
 
 # Spike model of the 37-point Dam-daman board.
-# A point is the number 10*y + x, so 0,0 is 0, 2,8 is 82. The lines are the
-# ones in docs/research/build-research.md, "Board geometry".
+# A point is the number 10*y + x, so 0,0 is 0, 2,8 is 82. The lines match
+# the ones in packages/engine/src/board.ts.
 
 def lines() -> List<&2, List<&2, U32>>:
   [

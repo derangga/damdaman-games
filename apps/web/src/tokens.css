@@ -1,4 +1,4 @@
-/* Phase 0 visual direction: docs/design/visual-direction/Tokens.dc.html and docs/game/motion-and-sound.md */
+/* Design tokens. Motion timings follow docs/game/motion-and-sound.md. */
 :root {
 	--color-sky: #1e66e0;
 	--color-sky-card: #1652b8;

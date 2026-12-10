@@ -1,4 +1,4 @@
-/* The result screen of an online match. Phone first, from Result.dc.html. From 900px, two columns as in Result-desktop.dc.html. */
+/* The result screen of an online match. Phone first. From 900px, two columns. */
 .result {
 	box-sizing: border-box;
 	min-height: 100dvh;

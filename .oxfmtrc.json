@@ -3,8 +3,6 @@
 	"useTabs": true,
 	"semi": false,
 	"ignorePatterns": [
-		"docs/**/*.dc.html",
-		"docs/**/canvas.json",
 		"bun.lock",
 		"flake.lock",
 		"flake.nix",

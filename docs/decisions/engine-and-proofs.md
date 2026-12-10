@@ -10,7 +10,7 @@ The other option was the engine written in Bend 2 and compiled to JavaScript, so
 
 ## What the spike built
 
-- `verification/board.bend`: the 37 points, the 20 lines from [build-research.md](../research/build-research.md#board-geometry), and `neighbours`.
+- `verification/board.bend`: the 37 points, the 20 lines from `packages/engine/src/board.ts`, and `neighbours`.
 - `verification/LAWS.bend` and `PROOF.bend`: the laws, and a proof for each. `bend verification/PROOF.bend` is the check.
 - `verification/moves.bend`: `legalSteps` and `applyStep` for single steps with the default options. Captures, kings and multi-jumps are not modelled, so this is not a measure of a full `legalTurns`.
 - `verification/spike/bench.ts`: calls the compiled model from TypeScript.

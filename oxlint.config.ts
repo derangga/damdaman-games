@@ -9,8 +9,6 @@ export default defineConfig({
 		...cloudflare.ignorePatterns,
 		"**/dist/**",
 		"apps/web/src/paraglide/**",
-		"docs/**/*.dc.html",
-		"docs/**/canvas.json",
 		"verification/spike/model.mjs",
 		"verification/build",
 		".agents/**",

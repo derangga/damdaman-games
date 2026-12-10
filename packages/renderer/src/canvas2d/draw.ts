@@ -9,7 +9,7 @@ import type { ResolvedStyle } from "../shared/style"
 
 type Ctx = Ctx2D
 
-// Hints, path and stones, from docs/design/visual-direction (Main and Stones). The board is in board-art.ts.
+// Hints, path and stones. The board is in board-art.ts.
 const INK = "#14110B"
 // A crown on a stone of radius 1, centred on the stone.
 const CROWN: ReadonlyArray<readonly [number, number]> = [

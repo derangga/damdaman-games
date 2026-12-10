@@ -1,7 +1,7 @@
 import type { BoardTheme } from "../renderer"
 
-// Every size is in grid steps, so a theme looks the same on both boards. Colours and textures are measured from
-// docs/design/visual-direction (Main, Theme-kite, -cement, -teak, -sand, -terrazzo), whose frame is 72 px a step.
+// Every size is in grid steps, so a theme looks the same on both boards. Colours and textures were measured from
+// design artboards whose frame is 72 px a step.
 
 /** A second stroke next to a line: the lit lower edge of a groove, or a highlight on brass. */
 export type LineLight = { color: string; width: number; dx: number; dy: number; over: boolean }

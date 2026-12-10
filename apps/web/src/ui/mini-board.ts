@@ -1,7 +1,7 @@
 import { board, customRules, initialState, pointId } from "@damdaman/engine"
 import type { Mode, PointId, Seat } from "@damdaman/engine"
 
-// Units of the artboards in docs/design/screens (Landing, Setup): one grid step is 50, the frame sits 2 from the edge.
+// Units of the Landing and Setup artboards: one grid step is 50, the frame sits 2 from the edge.
 export const STEP = 50
 const OFFSET = 28 // the first point, measured from the viewBox edge
 export const FRAME = 2

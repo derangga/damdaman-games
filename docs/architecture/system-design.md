@@ -12,11 +12,7 @@ The design is split across five docs:
 | [Local development](../guides/local-development.md) | Run the whole game on your machine                                              |
 | [System reference](system-reference.md)             | Look up types, messages, timers and services                                    |
 
-This design builds on three earlier docs:
-
-- [The rules sheet](../game/rules.md). If this doc and the rules sheet disagree, the rules sheet wins.
-- [The Phase 0 decisions](../decisions/phase-0-decisions.md): timers, flow and look.
-- [The build research](../research/build-research.md): the Cloudflare services, Effect and the board geometry.
+The rules are in [the rules sheet](../game/rules.md). The code is the source of truth: when this doc and the code disagree, the code wins and this doc needs fixing.
 
 ## How to read the call graphs
 

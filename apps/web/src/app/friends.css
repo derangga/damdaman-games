@@ -1,4 +1,4 @@
-/* The Friends tab and the friend sheet. No design file exists for them: they follow the History and Settings screens (docs/design/screens), with the Settings username field and its confirm dialog. */
+/* The Friends tab and the friend sheet. They follow the History and Settings screens, with the Settings username field and its confirm dialog. */
 .friends {
 	box-sizing: border-box;
 	display: flex;

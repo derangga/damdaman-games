@@ -1,4 +1,4 @@
-/* Settings and the screens under it: a menu with the player at the top, then Account, Board and stones, and Sound. The controls come from docs/design/screens/Settings.dc.html and Settings-desktop.dc.html. Phone first: one column. On a desktop, Board and stones keeps the preview beside the choices. */
+/* Settings and the screens under it: a menu with the player at the top, then Account, Board and stones, and Sound. Phone first: one column. On a desktop, Board and stones keeps the preview beside the choices. */
 .settings {
 	box-sizing: border-box;
 	display: flex;

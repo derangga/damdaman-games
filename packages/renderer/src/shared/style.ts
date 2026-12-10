@@ -4,7 +4,7 @@ import type { StoneStyle } from "../renderer"
 export type ResolvedStyle = "glossy" | "paper"
 
 /**
- * How the two styles differ, from docs/design/visual-direction/Stones.dc.html. Glossy has a soft shadow in a darker
+ * How the two styles differ. Glossy has a soft shadow in a darker
  * shade of the stone, 0.2 radii below it, and a highlight. Paper has a navy cut-out shadow, 0.18 radii down and right,
  * and a flat face with a white seam on the opponent's stone. The crown is the same in both.
  */

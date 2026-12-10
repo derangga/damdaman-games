@@ -1,4 +1,4 @@
-/* App shell, from docs/design/screens/Lobby.dc.html (tab bar) and Lobby-desktop.dc.html (header). */
+/* App shell: the tab bar on phones, the header on desktops. */
 .shell {
 	display: flex;
 	flex-direction: column;

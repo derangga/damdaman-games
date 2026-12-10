@@ -1,4 +1,4 @@
-/* The history screen, from docs/design/screens/History.dc.html and History-desktop.dc.html. The totals come with every page and the filter is a query, both counted in D1 (#68). The Replay link and the row chevron are left out: no replay feature exists. */
+/* The history screen. The totals come with every page and the filter is a query, both counted in D1 (#68). The Replay link and the row chevron are left out: no replay feature exists. */
 .history {
 	box-sizing: border-box;
 	display: flex;

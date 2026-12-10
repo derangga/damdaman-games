@@ -3,7 +3,7 @@ import { For, Show } from "solid-js"
 import "../app/history.css"
 import { OUTCOME_LABELS } from "./format"
 
-/** Icons from docs/design/screens/History.dc.html. A match that never finished has none. */
+/** Outcome icons. A match that never finished has none. */
 const PATHS = {
 	win: {
 		width: 2.2,

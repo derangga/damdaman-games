@@ -1,4 +1,4 @@
-/* The match screen's layout. Phone first: one column of cards, board and buttons. Desktop: Match-desktop.dc.html. */
+/* The match screen's layout. Phone first: one column of cards, board and buttons. From 900px, three columns: the player cards, the board, then the actions. */
 .match {
 	box-sizing: border-box;
 	height: 100dvh;
