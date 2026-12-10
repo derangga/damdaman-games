@@ -46,8 +46,7 @@ export const standalone: ReadonlySet<Route> = new Set([
 
 /**
  * A change from one shell screen to another gets no view transition, so the tab bar stays a live element: the browser
- * never takes a picture of it, or places it in the transition's own layer, while its indicator slides. Players on
- * Chrome for Android saw the bar jump and the indicator glitch on tab changes.
+ * never takes a picture of it, or places it in the transition's own layer, while its indicator slides.
  */
 export const staysInShell = (from: Route, to: Route) => !standalone.has(from) && !standalone.has(to)
 

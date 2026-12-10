@@ -6,20 +6,24 @@
 }
 .shell-main {
 	flex: 1;
+	/* Room for the phone tab bar: 52px tabs, 6px padding each side, and its gap from the edge. */
+	padding-bottom: calc(52px + 2 * 6px + var(--space-3) + env(safe-area-inset-bottom));
 }
 .shell-header {
 	display: none;
 }
 
 /* Phone: the bar stays at the foot of the screen. Rules start with a class so they beat the bare `nav` rules in tokens.css.
-   A stuck sticky box ignores its margin, so `bottom` repeats the gap: a long page holds the bar where a short one does. */
+   Fixed, not sticky: while Chrome on Android slides its toolbar in, the page keeps its old height for a moment, and only
+   a fixed box moves up with the toolbar. A sticky bar on a short page ends up behind it. */
 .shell-tabs {
-	position: sticky;
+	position: fixed;
+	right: var(--space-4);
 	bottom: calc(var(--space-3) + env(safe-area-inset-bottom));
+	left: var(--space-4);
 	z-index: 1;
 	flex-wrap: nowrap;
 	gap: 6px;
-	margin: 0 var(--space-4) calc(var(--space-3) + env(safe-area-inset-bottom));
 	padding: 6px;
 	border-radius: var(--radius-xl);
 	background: var(--color-sky-deep);
@@ -46,7 +50,7 @@ a.shell-tab:active {
 	transform: scale(0.97);
 }
 /* The current tab: a copy of the bar, all paper and navy, clipped to that tab (Shell.tsx). The clip slides on a change. */
-/* The bar on phones is sticky, which already places the copy. */
+/* The bar on phones is fixed, which already places the copy. */
 .shell-links {
 	position: relative;
 }
@@ -70,6 +74,9 @@ a.shell-tab:active {
 }
 
 @media (min-width: 900px) {
+	.shell-main {
+		padding-bottom: 0;
+	}
 	.shell-tabs {
 		display: none;
 	}

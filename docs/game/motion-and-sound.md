@@ -79,7 +79,7 @@ The result headline and the score card rise 8 px as they fade in, for a win, a l
 
 ## Screen changes
 
-Screen changes are in `apps/web/src/app/screen-motion.ts` and `navigation.css`. Between two screens that have the header and the tab bar, the bars stay still and only the new page animates in. The old page goes at once. These changes use no view transition, so the tab bar is never part of one while its indicator slides. With one, players on Chrome for Android saw the bar jump and the indicator glitch.
+Screen changes are in `apps/web/src/app/screen-motion.ts` and `navigation.css`. Between two screens that have the header and the tab bar, the bars stay still and only the new page animates in. The old page goes at once. These changes use no view transition, so the tab bar is never part of one while its indicator slides.
 
 Into or out of the shell, the change uses the browser's view transitions. A browser without them changes the screen at once. Each screen's page is its own layer, so the old page fades out in 100 ms where the player left it, scrolled or not, and never morphs into the new one. The new page starts 40 ms later, when the old one is over 90% gone, so two pages of text never show through each other. The direction comes from how deep each screen sits: Landing is 0. Lobby, History and Settings are 1. Setup, and the three screens under Settings (Account, Board and stones, Sound and notifications), are 2. The match, Rules and Privacy are 3, so Rules and Privacy open deeper than every screen that links to them, and Back from them drops. The tutorial sits at 2. Like the match, it opens with no view transition, because its board canvas must not mount inside one.
 
