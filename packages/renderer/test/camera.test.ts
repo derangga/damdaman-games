@@ -13,7 +13,6 @@ const sizes = [
 const boards = [board16, board10]
 const seats = ["A", "B"] as const
 
-/** The CSS pixel a world point on the board plane lands on. */
 const project = (
 	viewProj: Float32Array,
 	size: { width: number; height: number },
@@ -91,7 +90,6 @@ describe("rayPick", () => {
 		const l = layout(board16, size, "B")
 		const { invViewProj } = camera(size)
 		const p = toScreen(l, "0,4")!
-		// Left of the board's edge point nothing is nearer than it.
 		expect(rayPick(invViewProj, l, p.x - l.scale * 0.51, p.y, size)).toBeNull()
 		expect(rayPick(invViewProj, l, p.x - l.scale * 0.49, p.y, size)).toBe("0,4")
 		expect(rayPick(invViewProj, l, 0, 0, size)).toBeNull()

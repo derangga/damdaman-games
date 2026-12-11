@@ -1,20 +1,11 @@
-/*
- * Screen changes, from docs/game/motion-and-sound.md. Between two shell screens, the header and the tab bar stay live,
- * the current tab's paper slides to the new tab (shell.css), and only the new page animates in. Into or out of the
- * shell, the router sets <html data-nav> to the kind of change and starts a view transition. A browser without view
- * transitions makes those changes at once.
- */
+/* Screen changes are described in docs/game/motion-and-sound.md. */
 .shell-header {
 	view-transition-name: shell-header;
 }
 .shell-tabs {
 	view-transition-name: shell-tabs;
 }
-/*
- * Each screen's page is its own layer, named per screen (page-lobby, page-rules...), so the old page and the new one
- * never morph into each other: the old one fades out where it was, scrolled or not, and the new one arrives on top.
- * The match's way in is no view transition (screen-motion.ts), so its layer only ever leaves.
- */
+/* One layer per screen, so the old page and the new one never morph into each other. */
 .landing {
 	view-transition-name: page-landing;
 }
@@ -39,10 +30,7 @@
 	animation-timing-function: var(--ease-out);
 }
 
-/*
- * A view transition only runs into or out of the shell, so the bars are on one side of it and fade with the page.
- * They paint over the pages: a page only the new screen has is stacked last, and would cover the tab bar as it arrives.
- */
+/* The bars paint over the pages, or a page only the new screen has would cover the tab bar. */
 ::view-transition-group(shell-header),
 ::view-transition-group(shell-tabs) {
 	z-index: 1;
@@ -56,26 +44,21 @@
 	animation: screen-in 200ms var(--ease-out) both;
 }
 
-/*
- * The old screen leaves faster than the new one arrives, and the new one waits 40 ms, when the old is over 90% gone,
- * so two pages of text never show through each other.
- */
+/* The new screen waits 40 ms, so two pages of text never show through each other. */
 ::view-transition-old(*.page) {
 	animation: screen-out 100ms var(--ease-out) both;
 }
 
-/* A tab beside this one: a plain fade, because the tabs are the screens players switch between most. */
 ::view-transition-new(*.page) {
 	animation: screen-in var(--dur-ui) var(--ease-out) 40ms both;
 }
-/* Deeper, as Lobby to Setup: the page rises in. Back up: it drops in from above. */
 :root[data-nav="forward"]::view-transition-new(*.page) {
 	animation: screen-rise 200ms var(--ease-out) 40ms both;
 }
 :root[data-nav="back"]::view-transition-new(*.page) {
 	animation: screen-drop 200ms var(--ease-out) 40ms both;
 }
-/* Between two shell screens, with the same motions. No fill, so the page keeps no layer of its own afterwards. */
+/* No fill, so the page keeps no layer of its own afterwards. */
 :root[data-enter="fade"] .shell-main > * {
 	animation: screen-in var(--dur-ui) var(--ease-out);
 }
@@ -109,7 +92,6 @@
 	}
 }
 
-/* Less movement, not none: every change becomes a fade. */
 @media (prefers-reduced-motion: reduce) {
 	@keyframes screen-rise {
 		from {

@@ -9,24 +9,19 @@ import { UserStorage } from "../services/user-storage.ts"
 import type { StoredStatus } from "../services/user-storage.ts"
 import { clientStatus, transition } from "./user-status.ts"
 
-/** What one User instance keeps in memory. Hibernation drops it, and the constructor builds it again. */
 export type UserMemory = {
 	readonly userId: UserId
-	/** Times of the recent bad messages of a socket. Waking from hibernation resets the count. */
 	readonly badMessages: WeakMap<object, Array<number>>
-	/** One `acceptInvite` at a time, so a repeat waits for the first call to finish and then sees how it ended. */
+	/** One `acceptInvite` at a time, so a repeat waits and then sees how the first one ended. */
 	readonly acceptLock: Semaphore.Semaphore
 }
 
-/** Does the user hold this match? `moveRoom` and `release` name a room, and a user in another room is not theirs to change. */
 export const inRoom = (current: StoredStatus, roomId: RoomId) =>
 	current.status === "in_match" && current.roomId === roomId
 
-/** The `queue` of a status, for a write that keeps it. */
 export const keepQueue = (current: StoredStatus) =>
 	current.queue === undefined ? {} : { queue: current.queue }
 
-/** `lobby:status` as the user's storage says now. `accepting` shows as `invited`. */
 export const lobbyStatus = Effect.fn("user.lobbyStatus")(function* () {
 	const storage = yield* UserStorage
 	const { status } = yield* storage.status
@@ -43,7 +38,6 @@ export const lobbyStatus = Effect.fn("user.lobbyStatus")(function* () {
 	})
 })
 
-/** Every lobby socket of the user gets the message: one for each open tab. */
 export const broadcast = Effect.fn("user.broadcast")(function* (msg: ServerMsg) {
 	const sockets = yield* Sockets
 	yield* Effect.forEach(yield* sockets.all, (socket) => sockets.send(socket, msg))
@@ -53,15 +47,9 @@ export const pushStatus = Effect.fn("user.pushStatus")(function* () {
 	yield* broadcast(yield* lobbyStatus())
 })
 
-/** A claim that no `notifyMatch` follows is stale after this long. The Room's own start deadline takes over from `notifyMatch`. */
 export const CLAIM_TTL_MS = 30_000
 
-/**
- * A user who is `in_match` with no saved opponent, 30 seconds after the claim, holds a room that never started: the
- * claim's answer was lost, an `unclaim` or `release` failed, or the Matchmaker went away before `notifyMatch`. The
- * user goes to `idle` and every tab is told. The User alarm fires it at the deadline (`rearm`), and `currentStatus`
- * checks it too, so an event that arrives before a late alarm sees the same status.
- */
+/** A claim with no `notifyMatch` after 30 s means the room never started. */
 export const expireStaleClaim = Effect.fn("user.expireStaleClaim")(
 	function* () {
 		const storage = yield* UserStorage
@@ -85,23 +73,18 @@ export const expireStaleClaim = Effect.fn("user.expireStaleClaim")(
 	(effect) =>
 		effect.pipe(
 			Effect.catchTags({
-				// The status was just `in_match`, and the table has that arrow.
 				StatusConflict: Effect.die,
 				StorageFailed: Effect.die,
 			}),
 		),
 )
 
-/**
- * The status a handler decides on: the stored one, after a stale claim has expired. Every handler and every RPC
- * method that branches on the status reads it here, so no entry point can forget the expiry.
- */
+/** Read the status through this, so no entry point forgets to expire a stale claim. */
 export const currentStatus = Effect.fn("user.currentStatus")(function* () {
 	yield* expireStaleClaim()
 	return yield* (yield* UserStorage).status
 })
 
-/** The stored profile. A user who has none (the sign-in call failed) loads it from D1 once and keeps it. */
 export const profile = Effect.fn("user.profile")(
 	function* (memory: UserMemory) {
 		const storage = yield* UserStorage
@@ -116,10 +99,7 @@ export const profile = Effect.fn("user.profile")(
 	(effect) => effect.pipe(Effect.catchTag("StorageFailed", Effect.die)),
 )
 
-/**
- * The user's own card. A handler loads it before it reads the status: the D1 call can wait, and an event may change
- * the status meanwhile. A D1 failure is retried once, then dies.
- */
+/** Load this before reading the status: the D1 call can wait, and an event may change the status meanwhile. */
 export const ownCard = Effect.fn("user.ownCard")(
 	function* (memory: UserMemory) {
 		return cardOf(memory.userId, yield* profile(memory))
@@ -131,12 +111,7 @@ export const ownCard = Effect.fn("user.ownCard")(
 		),
 )
 
-/**
- * Sets the alarm to the earliest deadline, or removes it. The deadlines are the invites' expiry times, and two that are
- * not stored apart from the status: the stale claim (`claimedAt` and 30 seconds while the user is `in_match` with no
- * opponent) and the accept retry (`retryAt` while the user is `accepting`). Call it after every write that changes any. A spare alarm is harmless, because the alarm checks each deadline
- * against the saved state.
- */
+/** Call after every write that changes a deadline, including `claimedAt` and `retryAt` on the status. */
 export const rearm = Effect.fn("user.rearm")(
 	function* () {
 		const storage = yield* UserStorage
@@ -155,7 +130,6 @@ export const rearm = Effect.fn("user.rearm")(
 	(effect) => effect.pipe(Effect.catchTag("StorageFailed", Effect.die)),
 )
 
-/** The invite expires at `at`. It replaces the deadline the invite had. */
 export const setDeadline = Effect.fn("user.setDeadline")(
 	function* (inviteId: InviteId, at: number) {
 		const storage = yield* UserStorage

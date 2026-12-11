@@ -1,6 +1,5 @@
 import type { ZzfxParams } from "./zzfx"
 
-/** Every sound the game plays, by the event that plays it. */
 export type SoundName =
 	| "select"
 	| "slide"
@@ -18,9 +17,8 @@ export type SoundName =
 	| "invite"
 	| "click"
 
-/** A ZzFX note `at` seconds into the sound. A sound is one or more notes mixed into one buffer. */
 export type Note = { at: number; params: ZzfxParams }
-/** A sound made from ZzFX notes, or a file in `public/sounds` (CC0 or CC BY, listed in CREDITS.md). */
+/** Files in `public/sounds` must be CC0 or CC BY, and listed in CREDITS.md. */
 export type SoundDef = { kind: "zzfx"; notes: ReadonlyArray<Note> } | { kind: "file"; url: string }
 
 const zzfx = (...notes: Array<Note>): SoundDef => ({ kind: "zzfx", notes })

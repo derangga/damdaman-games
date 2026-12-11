@@ -2,7 +2,6 @@ import { createSignal, Show } from "solid-js"
 import { devSignIn } from "../auth/api"
 import { useNavigate } from "./router"
 
-/** Local-dev sign-in under the real buttons on the landing page. A signed-in player goes on to the lobby. */
 export const DevSignIn = () => {
 	const navigate = useNavigate()
 	const [name, setName] = createSignal("")

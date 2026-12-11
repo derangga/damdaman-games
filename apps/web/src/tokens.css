@@ -1,4 +1,3 @@
-/* Design tokens. Motion timings follow docs/game/motion-and-sound.md. */
 :root {
 	--color-sky: #1e66e0;
 	--color-sky-card: #1652b8;
@@ -57,7 +56,6 @@
 	--dur-burst: 520ms;
 	--dur-path: 900ms;
 	--dur-float: 3.6s;
-	/* Stone moves, from docs/game/motion-and-sound.md */
 	--dur-lift: 140ms;
 	--dur-land: 100ms;
 	--dur-step: 200ms;

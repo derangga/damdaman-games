@@ -35,10 +35,7 @@ const Slider = (props: {
 	)
 }
 
-/**
- * Invite notifications. The switch is the player's choice on this device. The browser's permission decides the rest,
- * and a page can neither take it back nor ask again once it is denied. Hidden where the browser has no Notification API.
- */
+/** A denied permission cannot be asked for again from the page. */
 const Notifications = (props: { enabled: boolean; onChange: (value: boolean) => void }) => {
 	const [permission, setPermission] = createSignal(notificationPermission())
 	return (
@@ -58,7 +55,6 @@ const Notifications = (props: { enabled: boolean; onChange: (value: boolean) => 
 						<Button.Slate
 							onClick={() => {
 								props.onChange(true)
-								// A refused or closed prompt leaves the permission as it was, and the button stays.
 								void Notification.requestPermission().then(() =>
 									setPermission(notificationPermission()),
 								)
@@ -76,7 +72,6 @@ const Notifications = (props: { enabled: boolean; onChange: (value: boolean) => 
 	)
 }
 
-/** The volumes, mute, and invite notifications. */
 export const SettingsSound = () => {
 	const [settings, setSettings] = useAtom(() => settingsAtom)
 	const change = (patch: Partial<Settings>) =>

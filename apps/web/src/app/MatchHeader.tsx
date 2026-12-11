@@ -3,10 +3,7 @@ import type { Element } from "solid-js"
 import { SoundToggle } from "../match/SoundToggle"
 import { m } from "../paraglide/messages.js"
 
-/**
- * The match screen's header. Phone: menu, title, sound. Desktop: wordmark, the title as one line, sound, menu.
- * `children` is the connection notice. `sub` replaces the line under the title.
- */
+/** `children` is the connection notice. `sub` replaces the line under the title. */
 export const MatchHeader = (props: {
 	title: string
 	online: boolean

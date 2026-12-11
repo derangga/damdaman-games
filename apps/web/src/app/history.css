@@ -1,4 +1,3 @@
-/* The history screen. The totals come with every page and the filter is a query, both counted in D1 (#68). The Replay link and the row chevron are left out: no replay feature exists. */
 .history {
 	box-sizing: border-box;
 	display: flex;
@@ -158,7 +157,6 @@
 	font-size: 17px;
 	font-weight: 700;
 }
-/* The table replaces the rows from 900px up. */
 .history-panel {
 	display: none;
 }

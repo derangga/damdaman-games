@@ -13,7 +13,6 @@ import { TimerRing } from "../ui/TimerRing"
 import { matchLine } from "./result-line"
 import "./result.css"
 
-/** The result shown by the headline: what the player reads first, then the reason in plain words. */
 const headline = (result: MatchResult | Over, view: MatchView) => {
 	const name = (seat: Seat) => view.seats[seat].name
 	if (result.kind === "win") {
@@ -41,10 +40,7 @@ const headline = (result: MatchResult | Over, view: MatchView) => {
 		: { title: m.result_over(), cheer: null, reason: null, won: false }
 }
 
-/**
- * The jingle of the result. A match that never ran has none. `you` is null on one screen, where the winner is
- * whoever won.
- */
+/** `you` is null on one screen, where whoever won gets the win jingle. */
 export const resultSound = (result: MatchResult | Over, you: Seat | null): SoundName | null => {
 	if (result.kind === "win") {
 		return you === null || result.winner === you ? "win" : "lose"
@@ -52,7 +48,7 @@ export const resultSound = (result: MatchResult | Over, you: Seat | null): Sound
 	return result.kind === "draw" ? "draw" : null
 }
 
-/** Where each burst sits and what it is. How it flies out is `.burst-N` in result.css. */
+/** How each burst flies is `.burst-N` in result.css. */
 const BURSTS = [
 	{ at: [34, 58], kind: "stone" },
 	{ at: [150, 52], kind: "spark" },
@@ -62,7 +58,6 @@ const BURSTS = [
 	{ at: [122, 18], kind: "dot" },
 	{ at: [92, 156], kind: "dot" },
 ] as const
-/** The player's stone, crowned, while stones and sparks burst out. The motion stops under reduced motion. */
 const Celebration = () => (
 	<svg width="180" height="170" viewBox="0 0 180 170" aria-hidden="true" class="celebration">
 		<For each={BURSTS}>
@@ -141,7 +136,6 @@ const StoneIcon = (props: { seat: Seat }) => (
 	</svg>
 )
 
-/** One row of the table: a label and the two players' numbers, the player's own first. */
 const Stat = (props: { label: string; you: number; opponent: number }) => (
 	<div class="result-row" role="row">
 		<span role="rowheader">{props.label}</span>
@@ -167,7 +161,6 @@ const zoneText = (status: RematchStatus, opponent: string) => {
 	}
 }
 
-/** The rematch zone is live: a countdown from the Room's deadline. A new reading every 250 ms keeps the second honest. */
 const useClockNow = () => {
 	const [now, setNow] = createSignal(Date.now())
 	onSettled(() => {
@@ -177,11 +170,6 @@ const useClockNow = () => {
 	return now
 }
 
-/**
- * The result screen of an online match: the headline (a crowned stone when the player won), the numbers, and a
- * 15 s rematch countdown with Rematch and Back to lobby. Rematch is off unless the player may still press it and the
- * socket is live: after a press, once the window is over, and while the connection is down.
- */
 export const Result = (props: {
 	view: MatchView
 	result: MatchResult | Over
@@ -247,12 +235,12 @@ export const Result = (props: {
 						<Show when={ring()}>{(current) => <TimerRing {...current()} />}</Show>
 						{zoneText(status(), props.view.seats[opponent()].name)}
 					</p>
-					{/* Rematch comes first in the DOM, so a phone stacks it on top. A desktop row reverses it. */}
+					{/* Rematch is first, so a phone stacks it on top. A desktop row reverses it. */}
 					<div class="result-buttons">
 						<Button.Rematch disabled={!canPress()} onClick={() => props.onRematch()}>
 							{m.result_rematch()}
 						</Button.Rematch>
-						{/* Once both seats are ready the Room ignores a leave, so a player who left would only be moved without the screen. */}
+						{/* Once both seats are ready the Room ignores a leave. */}
 						<Button.Paper disabled={!canLeave(status())} onClick={() => props.onLeave()}>
 							{m.result_back()}
 						</Button.Paper>

@@ -1,4 +1,3 @@
-/* Lobby and Setup. */
 .lobby,
 .setup {
 	box-sizing: border-box;
@@ -47,7 +46,6 @@
 	font-size: var(--text-sm);
 }
 
-/* The notice region. It is always in the page, and lets taps through where it has no notice. */
 /* Floats above the tab bar, so a notice never moves what the player is about to tap. */
 .lobby-toasts {
 	position: fixed;
@@ -60,7 +58,6 @@
 	margin-inline: auto;
 	pointer-events: none;
 }
-/* Desktop has no tab bar: the notice sits under the header, on the right. */
 @media (min-width: 900px) {
 	.lobby-toasts {
 		top: calc(72px + var(--space-4));
@@ -134,7 +131,6 @@
 	line-height: 1.4;
 	color: var(--color-text);
 }
-/* A 44px target with a quiet look: closing is not the notice's main point. */
 .lobby-toast-close {
 	flex: none;
 	display: grid;
@@ -166,7 +162,6 @@
 	outline-offset: 0;
 }
 
-/* The invite the player sent, and the pieces the invite dialog shares. */
 .invite-card {
 	display: flex;
 	flex-direction: column;
@@ -210,7 +205,6 @@
 	min-height: 52px;
 }
 
-/* The yellow button, and the big Play card built from it. */
 .gb-sun {
 	background: var(--color-sun);
 	color: var(--color-on-sun);
@@ -281,7 +275,6 @@
 	}
 }
 
-/* The tutorial card: an offer while the tutorial is unseen, then one row that replays it. A new state enters 200 ms ease-out. */
 .lobby-learn {
 	box-sizing: border-box;
 	width: 100%;
@@ -341,7 +334,6 @@
 	flex: 1;
 	min-height: 52px;
 }
-/* Skip is the quiet choice: text, not a second slab next to Start. */
 .lobby-learn-skip {
 	flex: none;
 	min-width: 88px;
@@ -414,7 +406,6 @@
 	}
 }
 
-/* The play card and the panel under it. Phones keep the card alone: their design has no recent matches. */
 .lobby-grid,
 .lobby-main,
 .lobby-side {
@@ -464,7 +455,6 @@
 	font-variant-numeric: tabular-nums;
 }
 
-/* Friends online: a plain heading on a phone, a card in the side column from 900px up. */
 .lobby-friends h2 {
 	margin: 0;
 	font-size: var(--text-md);
@@ -598,7 +588,6 @@
 	}
 }
 
-/* Read by screen readers only. */
 .sr-only {
 	position: absolute;
 	width: 1px;

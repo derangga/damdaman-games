@@ -50,6 +50,8 @@ damdaman-games/
 ├── sgconfig.yml              ast-grep config
 ├── rules/                    ast-grep rules for Effect patterns
 ├── rule-tests/               ast-grep rule tests
+├── scripts/comment-cap.sh    fails lint when a file gains comment lines
+├── .comment-cap              the comment lines each file is allowed
 ├── .claude/settings.json     Stop hook: format, then lint
 ├── flake.nix                 dev shell: Bun, Bend 2, ast-grep, Playwright browsers
 ├── flake.lock

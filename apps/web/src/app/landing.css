@@ -1,4 +1,3 @@
-/* Landing. */
 .landing {
 	box-sizing: border-box;
 	min-height: 100dvh;
@@ -11,7 +10,6 @@
 .landing-wordmark {
 	display: none;
 }
-/* A row of its own on a phone. From 900px up it floats at the top right, beside the wordmark. */
 .landing-language {
 	align-self: flex-end;
 }
@@ -212,7 +210,6 @@
 		gap: var(--space-3);
 	}
 }
-/* The line under the sign-in buttons: continuing means accepting the privacy policy. */
 .landing-consent {
 	margin: 0;
 	text-align: center;
@@ -224,7 +221,6 @@
 	padding-block: var(--space-2); /* a taller tap target that does not move the line */
 	text-underline-offset: 3px;
 }
-/* The one link that is not about signing in. */
 .landing-rules {
 	display: flex;
 	align-items: center;

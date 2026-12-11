@@ -2,7 +2,7 @@ import { createSignal, onSettled } from "solid-js"
 import { m } from "../paraglide/messages.js"
 import "./card.css"
 
-/** "Away", with the seconds left to come back when the deadline is known. Counts from the clock, so a throttled tab catches up. */
+/** Counts from the clock, so a throttled tab catches up. */
 export const AwayNote = (props: { deadline: number | null }) => {
 	const [now, setNow] = createSignal(Date.now())
 	onSettled(() => {

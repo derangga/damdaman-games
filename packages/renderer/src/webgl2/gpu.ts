@@ -40,7 +40,6 @@ const compile = (gl: WebGL2RenderingContext, vert: string, frag: string) => {
 	return program
 }
 
-/** Every GL object the renderer owns. Make a new one after the context is restored. */
 export const createGpu = (gl: WebGL2RenderingContext, style: ResolvedStyle): GpuLayer => {
 	const undo: Array<() => void> = []
 	const buffer = (data: Float32Array, usage: number) => {
@@ -144,13 +143,9 @@ export const createGpu = (gl: WebGL2RenderingContext, style: ResolvedStyle): Gpu
 	gl.uniform1i(at(board, "uBoard"), 0)
 
 	return {
-		/** Paints the stone atlas again in `next`, and sets the shadow and the shading to match. */
 		setStyle: paintStyle,
-		/** The board canvas becomes the board texture, drawn under the stones. */
 		uploadBoard: (source: AnyCanvas) => upload(boardTexture, source),
-		/** The hints canvas becomes the overlay texture, drawn over the stones. */
 		uploadOverlay: (source: AnyCanvas) => upload(overlayTexture, source),
-		/** One frame: the board quad, the shadow discs and the stones, each stone set in one instanced draw, then the overlay quad. */
 		draw: ({ viewProj, size, overlay, base, instances, count }: DrawArgs) => {
 			gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight)
 			gl.clearColor(0, 0, 0, 0)
@@ -189,7 +184,6 @@ export const createGpu = (gl: WebGL2RenderingContext, style: ResolvedStyle): Gpu
 			}
 
 			if (overlay) {
-				// The board quad again with the hints texture, over the stones.
 				gl.useProgram(board)
 				gl.bindTexture(gl.TEXTURE_2D, overlayTexture)
 				gl.bindVertexArray(boardVao)

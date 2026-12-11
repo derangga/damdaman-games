@@ -1,11 +1,10 @@
 import { board, customRules, initialState, pointId } from "@damdaman/engine"
 import type { Mode, PointId, Seat } from "@damdaman/engine"
 
-// Units of the Landing and Setup artboards: one grid step is 50, the frame sits 2 from the edge.
 export const STEP = 50
-const OFFSET = 28 // the first point, measured from the viewBox edge
+const OFFSET = 28
 export const FRAME = 2
-export const DEPTH = 6 // room below the frame for its drop edge
+export const DEPTH = 6
 export const STONE_R = 17
 
 export const STONE = {
@@ -18,26 +17,21 @@ const at = (id: PointId | undefined) => {
 	return { x, y }
 }
 
-/** A stone to draw: its point, whose it is and whether it is a king. */
 export type PlacedStone = { point: PointId; seat: Seat; king?: boolean }
 
-/** A move to draw: the points a stone goes through, first to last. A step has 2, a jump chain 3 or more. */
 export type MiniBoardOptions = {
 	stones?: ReadonlyArray<PlacedStone>
 	path?: ReadonlyArray<PointId>
 }
 
-const HEAD = 15 // length of the arrow head, in viewBox units
+const HEAD = 15
 
 export type MiniBoardGeometry = {
 	width: number
 	height: number
-	/** Segments from a line's first point to its last, in viewBox units. */
 	lines: ReadonlyArray<{ x1: number; y1: number; x2: number; y2: number }>
 	stones: ReadonlyArray<{ x: number; y: number; seat: Seat; king: boolean }>
-	/** The move as a line through its points and a head at its end, or null without a path. */
 	path: { line: string; head: string } | null
-	/** The gunungan triangles, theirs (top) then yours (bottom). Empty on the 25-point board. */
 	triangles: ReadonlyArray<string>
 }
 
@@ -47,7 +41,6 @@ const round = (n: number) => Math.round(n * 10) / 10
 const list = (points: ReadonlyArray<Xy>) =>
 	points.map((p) => `${round(p.x)},${round(p.y)}`).join(" ")
 
-/** The line through `points`, cut short where the arrow head starts, and the head: a triangle with its tip on the last point. */
 const arrow = (points: ReadonlyArray<Xy>) => {
 	const from = points.at(-2) ?? { x: 0, y: 0 }
 	const tip = points.at(-1) ?? from
@@ -65,7 +58,6 @@ const arrow = (points: ReadonlyArray<Xy>) => {
 	}
 }
 
-/** Where everything sits for a mode, from the engine's board. The stones are the start position unless `stones` says otherwise. */
 export const miniBoardGeometry = (
 	mode: Mode,
 	{ stones, path }: MiniBoardOptions = {},
@@ -109,10 +101,6 @@ export const miniBoardGeometry = (
 	}
 }
 
-/**
- * The frame and its drop edge, from a theme's edge numbers: the edge is the frame moved by (dx, dy) steps, at most DEPTH,
- * and both end inside the viewBox. A sideways drop is a print shadow with small corners, a drop straight down a rounded lip.
- */
 export const frameRects = (
 	size: { width: number; height: number },
 	edge: { dx: number; dy: number },

@@ -9,11 +9,11 @@ export const MS = {
 	slidePerExtraPoint: 60,
 	slideMax: 400,
 	hop: 260,
-	pause: 60, // between two jumps of one turn
-	land: 100, // after the last edge
-	leave: 180, // a captured stone shrinks and fades
-	pop: 220, // a stone removed by a DAM claim
-	crossfade: 120, // every slide and hop with reduced motion
+	pause: 60,
+	land: 100,
+	leave: 180,
+	pop: 220,
+	crossfade: 120,
 } as const
 
 export const HOP_PEAK = 0.5 // of a grid step
@@ -21,7 +21,6 @@ export const LAND_SCALE = 1.04
 export const LEAVE_SCALE = 0.85
 export const POP_SCALE = 1.15
 
-/** One edge of the path. A hop jumps a stone, a slide does not, a fade is either with reduced motion. */
 export type Segment = {
 	kind: "slide" | "hop" | "fade"
 	from: PointId
@@ -29,13 +28,10 @@ export type Segment = {
 	start: number
 	duration: number
 }
-/** `scaleTo` is 85% for a captured stone, 115% for a popped one, 100% with reduced motion. */
 export type Leave = { point: PointId; start: number; duration: number; scaleTo: number }
 export type Plan = {
-	/** The stone that moves: the start of the path. Null when the step only removes stones. */
 	mover: PointId | null
 	segments: ReadonlyArray<Segment>
-	/** When the mover settles. Null with reduced motion or without a mover. */
 	landAt: number | null
 	leaves: ReadonlyArray<Leave>
 	total: number
@@ -46,7 +42,6 @@ const xy = (id: PointId) => {
 	return { x: x ?? 0, y: y ?? 0 }
 }
 
-/** Grid points strictly between two ends of a straight line, and the number of points the edge spans. */
 const between = (a: PointId, b: PointId) => {
 	const [p, q] = [xy(a), xy(b)]
 	const n = Math.max(Math.abs(q.x - p.x), Math.abs(q.y - p.y))
@@ -58,7 +53,6 @@ const between = (a: PointId, b: PointId) => {
 	return { n, inner }
 }
 
-/** How one edge of `n` points moves: a crossfade when reduced, a hop over a capture, otherwise a slide. */
 const edge = (reduced: boolean, jumps: boolean, n: number): Pick<Segment, "kind" | "duration"> => {
 	if (reduced) {
 		return { kind: "fade", duration: MS.crossfade }
@@ -72,10 +66,6 @@ const edge = (reduced: boolean, jumps: boolean, n: number): Pick<Segment, "kind"
 	}
 }
 
-/**
- * Lays one step on a timeline. A step is a slide of 200 ms and a jump a hop of 260 ms, 60 ms apart, then a 100 ms land
- * after the last one. With `reduced` every edge is a 120 ms crossfade, with no pause and no land.
- */
 export const plan = (step: AnimStep, reduced: boolean): Plan => {
 	const { path, captured } = step
 	const segments: Array<Segment> = []
@@ -93,7 +83,6 @@ export const plan = (step: AnimStep, reduced: boolean): Plan => {
 		const { kind, duration } = edge(reduced, jumped.length > 0, n)
 		segments.push({ kind, from, to, start: t, duration })
 		for (const point of jumped) {
-			// The captured stone leaves from the halfway point of the hop, or with the crossfade.
 			leaves.push(
 				reduced
 					? { point, start: t, duration: MS.crossfade, scaleTo: 1 }
@@ -102,7 +91,6 @@ export const plan = (step: AnimStep, reduced: boolean): Plan => {
 		}
 		t += duration + (reduced ? 0 : MS.pause)
 	}
-	// Stones with no edge to blame (a DAM claim has no path) pop, or fade with reduced motion.
 	for (const point of left) {
 		leaves.push(
 			reduced
@@ -119,7 +107,6 @@ export const plan = (step: AnimStep, reduced: boolean): Plan => {
 	return { mover: segments.length ? (path[0] ?? null) : null, segments, landAt, leaves, total }
 }
 
-/** One copy of the mover to draw: at `point`, or `u` of the way to `to`, `arc` of the hop's peak above the ground. */
 export type MoverDraw = {
 	point: PointId
 	to: PointId | null
@@ -133,7 +120,6 @@ export type Frame = {
 	leaves: ReadonlyMap<PointId, { alpha: number; scale: number }>
 }
 
-/** What the board shows `t` milliseconds into the plan. */
 export const sample = (p: Plan, t: number): Frame => {
 	const leaves = new Map<PointId, { alpha: number; scale: number }>()
 	for (const leave of p.leaves) {
@@ -158,13 +144,12 @@ const moverAt = (p: Plan, t: number): Array<MoverDraw> => {
 	}
 	const seg = p.segments.find((s) => t < s.start + s.duration)
 	if (!seg) {
-		// Past the last edge: the 100 ms land, then still.
 		const u = p.landAt === null ? 1 : easeOut(clamp01((t - p.landAt) / MS.land))
 		return rest(last.to, LAND_SCALE + (1 - LAND_SCALE) * u)
 	}
 	if (t < seg.start) {
 		return rest(seg.from)
-	} // in the pause before this edge
+	}
 	const raw = clamp01((t - seg.start) / seg.duration)
 	if (seg.kind === "fade") {
 		const u = easeOut(raw)
@@ -178,7 +163,7 @@ const moverAt = (p: Plan, t: number): Array<MoverDraw> => {
 			point: seg.from,
 			to: seg.to,
 			u: easeInOut(raw),
-			arc: seg.kind === "hop" ? Math.sin(Math.PI * raw) : 0, // peaks at the halfway point
+			arc: seg.kind === "hop" ? Math.sin(Math.PI * raw) : 0,
 			alpha: 1,
 			scale: 1,
 		},

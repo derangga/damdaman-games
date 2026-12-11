@@ -22,7 +22,6 @@ const GitHubMark = () => (
 	</svg>
 )
 
-// The artboards' two boards: toy tilted -7 degrees on float-a, kite tilted 9 on float-b. Kite goes first so toy sits on top.
 const LandingBoards = () => (
 	<div class="landing-boards" aria-hidden="true">
 		<div class="landing-board landing-board-kite">
@@ -38,7 +37,6 @@ const LandingBoards = () => (
 	</div>
 )
 
-/** The one line above the sign-in buttons: the deleted-account notice wins over a sign-in problem. Null shows nothing. */
 const noticeOf = (deleted: boolean, problem: SignInProblem | null): string | null => {
 	if (deleted) {
 		return m.landing_account_deleted()
@@ -47,9 +45,7 @@ const noticeOf = (deleted: boolean, problem: SignInProblem | null): string | nul
 }
 
 export const Landing = () => {
-	// Read once, then drop the param from the URL so a reload does not show the message again.
 	const problem = signInProblemOf(window.location.search)
-	// Set by Settings once the account is gone. Read once, so a reload shows nothing.
 	const deleted = takeAccountDeleted()
 	const notice = noticeOf(deleted, problem)
 	// An alert already in the page is often not announced, so move focus to it.

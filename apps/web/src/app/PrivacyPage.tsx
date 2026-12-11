@@ -3,10 +3,10 @@ import { dateLabel } from "../history/format"
 import { m } from "../paraglide/messages.js"
 import "./privacy.css"
 
-/** Where players write to ask for a copy or a fix, or when they can no longer sign in to delete the account. A constant, not a message: both languages show it as it is. */
+/** Not a message: both languages show it as it is. */
 export const CONTACT_EMAIL = "contact@rangga.site"
 
-/** When the text below last changed. Bump it with the text: the page shows it. */
+/** Bump this when the text below changes. */
 export const LAST_UPDATED = Date.UTC(2026, 11, 9)
 
 type Section = {
@@ -14,14 +14,11 @@ type Section = {
 	title: () => string
 	intro?: () => string
 	items?: ReadonlyArray<() => string>
-	/** Paragraphs after the list. */
 	after?: ReadonlyArray<() => string>
-	/** The other companies' own policies, as links after `after`. */
 	links?: ReadonlyArray<{ href: string; label: () => string }>
 	mail?: boolean
 }
 
-/** What the page says, in the order it says it. Each text is a message, called when the page draws. */
 const SECTIONS: ReadonlyArray<Section> = [
 	{
 		id: "collect",
@@ -98,7 +95,6 @@ const SECTIONS: ReadonlyArray<Section> = [
 	},
 ]
 
-/** What the game keeps about a player, in plain words. Public: it needs no session. */
 export const PrivacyPage = () => (
 	<article class="privacy">
 		<h1>{m.title_privacy()}</h1>

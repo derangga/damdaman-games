@@ -3,7 +3,6 @@ import { Show } from "solid-js"
 import { mutedAtom } from "../audio/sound"
 import { m } from "../paraglide/messages.js"
 
-/** The header's sound button. It flips "Mute everything", the same switch as Settings. */
 export const SoundToggle = () => {
 	const [muted, setMuted] = useAtom(() => mutedAtom)
 	return (

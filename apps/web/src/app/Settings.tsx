@@ -14,7 +14,6 @@ import type { Route } from "./router"
 import { STONE_LABELS, THEME_LABELS } from "./SettingsBoard"
 import "./settings.css"
 
-/** The pages about the game, one link each. A new page adds one entry here. `label` is a message: call it. */
 export const ABOUT_LINKS: ReadonlyArray<{ to: Route; label: () => string }> = [
 	{ to: "rules", label: m.rules_link },
 	{ to: "privacy", label: m.title_privacy },
@@ -35,7 +34,6 @@ const soundSummary = (settings: SettingsValue) =>
 				music: percent(settings.musicVolume),
 			})
 
-/** A row that opens a screen under Settings, with what is chosen there now. */
 const MenuRow = (props: { to: Route; icon: Element; detail: string }) => (
 	<li>
 		<Link to={props.to} class="settings-row">
@@ -49,7 +47,6 @@ const MenuRow = (props: { to: Route; icon: Element; detail: string }) => (
 	</li>
 )
 
-/** The Settings tab: the player first, then a menu. Language and the About links are one control each, so they stay here. */
 export const Settings = () => {
 	const settings = useAtomValue(() => settingsAtom)
 	const { me } = useMe()

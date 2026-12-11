@@ -8,7 +8,7 @@ import { optionRows, presetChanges, STEPS } from "./rules-content"
 import type { Figure } from "./rules-content"
 import "./rules.css"
 
-/** The boards are `aria-hidden`, so the caption is their text alternative and everyone reads it. */
+/** The boards are `aria-hidden`, so the caption is their text alternative. */
 const FigureView = (props: { figure: Figure }) => {
 	const settings = useAtomValue(() => settingsAtom)
 	return (
@@ -32,7 +32,6 @@ const FigureView = (props: { figure: Figure }) => {
 	)
 }
 
-/** How to play, the three rule sets and the options of a match, in the words Setup uses. Public: it needs no session. */
 export const RulesPage = () => (
 	<article class="rules">
 		<h1>{m.title_rules()}</h1>

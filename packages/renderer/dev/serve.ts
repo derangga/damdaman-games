@@ -1,6 +1,5 @@
 // Run: bun packages/renderer/dev/serve.ts   then open http://localhost:3111
-// Bun.build leaves `new Worker(new URL("./render-worker.ts", import.meta.url))` as written, so the worker is a second
-// entrypoint and is served at the path the page asks for.
+// Bun.build leaves `new Worker(new URL(...))` as written, so the worker is a second entrypoint.
 const built = await Bun.build({
 	entrypoints: [`${import.meta.dir}/main.ts`, `${import.meta.dir}/../src/worker/render-worker.ts`],
 	target: "browser",

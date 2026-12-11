@@ -7,7 +7,6 @@ import { defaultMakers, startBackend } from "../src/shared/start-backend"
 
 const canvas = {} as AnyCanvas
 
-/** A backend that logs its calls and fails `init` with `failure` when given one. */
 const fake = (log: Array<string>, name: string, failure?: Error): Backend =>
 	({
 		setBoardTheme: (theme: string) => log.push(`${name}:theme:${theme}`),

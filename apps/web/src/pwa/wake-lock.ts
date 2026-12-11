@@ -1,9 +1,6 @@
 import { createEffect, createMemo } from "solid-js"
 
-/**
- * Keeps the screen on while `playing`. The browser drops the lock when the tab is hidden, so it is asked for
- * again when the tab is shown. No API, or a refused request (low battery, for example), is silent: the screen may sleep.
- */
+/** The browser drops the lock when the tab is hidden, so it is asked for again when the tab shows. */
 export const useWakeLock = (playing: () => boolean) => {
 	// A memo, so a new view that keeps `playing` does not drop and take the lock again.
 	const wanted = createMemo(playing)

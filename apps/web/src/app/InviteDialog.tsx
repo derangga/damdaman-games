@@ -13,10 +13,8 @@ import { useCountdown } from "./useCountdown"
 import "./invite-dialog.css"
 import "./lobby.css"
 
-/** The exit plays for 150 ms, and the invite stays in the dialog until it is over. */
 const EXIT_MS = 150
 
-/** One invite: who sent it, the setup in one line, the ring, Decline and Accept. Mounted per invite, so each starts its own ring. */
 const Body = (props: {
 	invite: InviteIn
 	canAnswer: boolean
@@ -24,8 +22,7 @@ const Body = (props: {
 	onDecline: () => void
 }) => {
 	const clock = useCountdown(props.invite.expiresAt)
-	// Only Accept stops at 0. Decline stays: if the inviter's `closeInvite` was lost, this copy lingers, and the modal
-	// leaves no other way out. Declining a closed invite is harmless: the server answers `invite:closed`.
+	// Decline stays on at 0: if `closeInvite` was lost, the modal has no other way out.
 	const canAccept = () => props.canAnswer && clock().seconds > 0
 	return (
 		<>
@@ -47,7 +44,6 @@ const Body = (props: {
 				<Button.Slate disabled={!props.canAnswer} onClick={() => props.onDecline()}>
 					{m.common_decline()}
 				</Button.Slate>
-				{/* Focus starts here: the one thing the player came to do. */}
 				<SunButton data-autofocus disabled={!canAccept()} onClick={() => props.onAccept()}>
 					{m.common_accept()}
 				</SunButton>
@@ -56,17 +52,11 @@ const Body = (props: {
 	)
 }
 
-/**
- * The invite that reached this player, as a modal dialog over any screen (it is mounted once, in the App). It shows
- * the oldest invite held, and the next one takes its place when that closes. A native `<dialog>`: Escape declines,
- * Tab stays inside, and focus goes back to where it was. It fades in from `scale(0.95)` in 200 ms and out in 150 ms,
- * centred. With reduced motion it only fades.
- */
 export const InviteDialog = () => {
 	const lobby = useLobby()
 	const [accepting, setAccepting] = useAtom(() => acceptingAtom)
 	const invite = () => lobby.state().invitesIn[0] ?? null
-	// The last invite, kept through the exit so the dialog does not empty while it fades.
+	// Kept through the exit, so the dialog does not empty while it fades.
 	const [last, setLast] = createSignal<InviteIn | null>(null)
 	// Another invite is another Body, but the same one delivered again keeps its Body and its ring.
 	const shown = createMemo(() => invite() ?? last(), {
@@ -102,7 +92,7 @@ export const InviteDialog = () => {
 			ref={(node) => (dialog = node)}
 			class="invite-dialog"
 			aria-labelledby="invite-dialog-title"
-			// Escape declines. The dialog goes when the server drops the invite.
+			// The dialog closes when the server drops the invite, not on Escape itself.
 			onCancel={(event) => {
 				event.preventDefault()
 				const current = invite()

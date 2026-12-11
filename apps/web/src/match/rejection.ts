@@ -18,7 +18,6 @@ const dam = {
 	not_opponent_stone: m.reject_not_opponent_stone,
 } as const
 
-/** The line next to the buttons when the source turns a move down. */
 export const rejectionText = (rejection: Rejection) =>
 	Match.valueTags(rejection, {
 		IllegalTurn: ({ reason }) => turn[reason](),

@@ -50,18 +50,13 @@ import {
 import type { UserMemory } from "./user-lobby.ts"
 import { InMatch, presenceOf, StatusConflict, transition } from "./user-status.ts"
 
-/**
- * The lobby socket's upgrade, forwarded by the Worker. Any number of tabs can connect. Each one is told the status
- * at once. The Worker addresses the object by the user id, so `x-user-id` has nothing left to say.
- */
 const connect = Effect.fn("user.connect")(
 	function* () {
-		// The status the first message tells is the one after a stale claim expired.
+		// Expires a stale claim before the first status goes out.
 		yield* currentStatus()
 		const sockets = yield* Sockets
 		const { response, socket } = yield* sockets.upgrade(Option.none())
 		yield* sockets.send(socket, yield* lobbyStatus())
-		// `notifyMatch` saved the match, so a tab that opens after it still learns the room.
 		const { status, roomId, opponent } = yield* (yield* UserStorage).status
 		if (status === "in_match" && roomId !== undefined && opponent !== undefined) {
 			yield* sockets.send(socket, ServerMsg.cases["match:found"].make({ roomId, opponent }))
@@ -71,7 +66,6 @@ const connect = Effect.fn("user.connect")(
 	(effect) => effect.pipe(Effect.catchTag("StorageFailed", Effect.die)),
 )
 
-/** `moveRoom(oldId, newId)`: a rematch moves the user to the new room. A repeat finds `newId` and does nothing. */
 const moveRoom = Effect.fn("user.moveRoom")(
 	function* (oldId: RoomId, newId: RoomId) {
 		const storage = yield* UserStorage
@@ -82,7 +76,6 @@ const moveRoom = Effect.fn("user.moveRoom")(
 	(effect) => effect.pipe(Effect.catchTag("StorageFailed", Effect.die)),
 )
 
-/** `release(roomId)`: `in_match` in that room to `idle`, and every tab is told. A repeat, or another room, does nothing. */
 const release = Effect.fn("user.release")(
 	function* (roomId: RoomId) {
 		const storage = yield* UserStorage
@@ -98,14 +91,12 @@ const release = Effect.fn("user.release")(
 	(effect) =>
 		effect.pipe(
 			Effect.catchTags({
-				// `inRoom` just said `in_match`, and the table has that arrow.
 				StatusConflict: (e) => Effect.die(e),
 				StorageFailed: (e) => Effect.die(e),
 			}),
 		),
 )
 
-/** The profile the Worker copied from D1 at sign-in. */
 const setProfile = Effect.fn("user.setProfile")(
 	function* (profile: Profile) {
 		yield* (yield* UserStorage).setProfile(profile)
@@ -113,15 +104,11 @@ const setProfile = Effect.fn("user.setProfile")(
 	(effect) => effect.pipe(Effect.catchTag("StorageFailed", Effect.die)),
 )
 
-/** A friendship of this user changed: every tab fetches the friend list again. Changes nothing, so a repeat only costs a fetch. */
 const friendsChanged = Effect.fn("user.friendsChanged")(function* () {
 	yield* broadcast(ServerMsg.cases["friends:changed"].make({}))
 })
 
-/**
- * `presence()`: "Friends and presence". Reads the stored status and the open sockets, and writes nothing: a stale claim
- * that has not expired yet still shows as `in_match`, and the alarm clears it.
- */
+/** Writes nothing, so a stale claim still shows as `in_match` until the alarm clears it. */
 const presence = Effect.fn("user.presence")(
 	function* () {
 		const { status } = yield* (yield* UserStorage).status
@@ -130,11 +117,6 @@ const presence = Effect.fn("user.presence")(
 	(effect) => effect.pipe(Effect.catchTag("StorageFailed", Effect.die)),
 )
 
-/**
- * `claim(roomId)`: `queued` to `in_match`, and every tab gets `lobby:status`. The answer is the user's own card, which
- * the Matchmaker hands to the opponent. The same room again changes nothing, sends nothing, and answers with the card
- * again. Any other room, any other status, and `queued` on another Matchmaker than `key` are `StatusConflict`.
- */
 const claim = Effect.fn("user.claim")(
 	function* (memory: UserMemory, roomId: RoomId, key: MmKey) {
 		const storage = yield* UserStorage
@@ -143,7 +125,7 @@ const claim = Effect.fn("user.claim")(
 		if (!inRoom(before, roomId)) {
 			yield* Effect.fromResult(transition(before.status, "claim"))
 		}
-		// The card comes next. Its D1 call can wait, and an event may change the status meanwhile.
+		// The D1 call can wait, so the status is read again after it.
 		const card = cardOf(memory.userId, yield* profile(memory))
 		const current = yield* currentStatus()
 		if (inRoom(current, roomId)) {
@@ -172,10 +154,7 @@ const claim = Effect.fn("user.claim")(
 		),
 )
 
-/**
- * `unclaim(roomId)`: `in_match` in that room back to `queued`, for a Matchmaker whose pairing failed after this claim.
- * Only before `notifyMatch`: a user who knows their opponent is in a real match. A repeat, or another room, does nothing.
- */
+/** Only before `notifyMatch`: a user who knows their opponent is in a real match. */
 const unclaim = Effect.fn("user.unclaim")(
 	function* (roomId: RoomId) {
 		const storage = yield* UserStorage
@@ -190,17 +169,12 @@ const unclaim = Effect.fn("user.unclaim")(
 	(effect) =>
 		effect.pipe(
 			Effect.catchTags({
-				// `inRoom` just said `in_match`, and the table has that arrow.
 				StatusConflict: Effect.die,
 				StorageFailed: Effect.die,
 			}),
 		),
 )
 
-/**
- * `notifyMatch(roomId, opponent)`: saves the opponent and tells every tab, once the user is in that match. Anything else
- * is a late call and does nothing. A tab that opens later is told from the saved match.
- */
 const notifyMatch = Effect.fn("user.notifyMatch")(
 	function* (roomId: RoomId, opponent: PlayerCard) {
 		const storage = yield* UserStorage
@@ -213,13 +187,11 @@ const notifyMatch = Effect.fn("user.notifyMatch")(
 	(effect) => effect.pipe(Effect.catchTag("StorageFailed", Effect.die)),
 )
 
-/** The sender is told with the protocol's `error` message. */
 const BAD_MESSAGE_REPLY = ServerMsg.cases.error.make({
 	tag: "ParseError",
 	message: "Not a valid lobby message",
 })
 
-/** Every bad message gets the `error` reply. The 10th in one rolling minute also closes the socket with 1008. */
 const rejectBadMessage = Effect.fn("user.rejectBadMessage")(function* (
 	memory: UserMemory,
 	socket: Socket,
@@ -239,13 +211,11 @@ const rejectBadMessage = Effect.fn("user.rejectBadMessage")(function* (
 
 const decodeClientMsg = Schema.decodeUnknownEffect(Schema.fromJsonString(ClientMsg))
 
-/** A message that decodes but that no handler takes yet: the sender hears so, and nothing changes. */
 const UNHANDLED_REPLY = ServerMsg.cases.error.make({
 	tag: "Unhandled",
 	message: "The lobby does not handle this message",
 })
 
-/** The sender hears why the event was refused, and nothing changes. */
 const refuse = (socket: Socket, error: StatusConflict) =>
 	Sockets.use((sockets) =>
 		sockets.send(
@@ -254,11 +224,6 @@ const refuse = (socket: Socket, error: StatusConflict) =>
 		),
 	)
 
-/**
- * The Matchmaker did not answer the `join`. A user who is still `queued` on that same Matchmaker goes back to `idle`:
- * `true`. One who was claimed meanwhile is in a match, which `claim` and `notifyMatch` announce, and one who left and
- * joined another queue is not this join's to reset: `false`, and nothing changes.
- */
 const backOut = Effect.fn("user.backOut")(
 	function* (queue: MmParts) {
 		const storage = yield* UserStorage
@@ -278,20 +243,13 @@ const backOut = Effect.fn("user.backOut")(
 	(effect) =>
 		effect.pipe(
 			Effect.catchTags({
-				// The status was just `queued`, and the table has that arrow.
 				StatusConflict: Effect.die,
 				StorageFailed: Effect.die,
 			}),
 		),
 )
 
-/**
- * `queue:join { mode, preset }`: `idle` or `invited` to `queued`, then the Matchmaker adds the user. `queued` is the
- * in-between state ("Write the in-between state before you call another object"): a second `queue:join` that arrives
- * while the call waits sees it and is refused. A Matchmaker that never answers fails the call with `RpcFailed`,
- * after the user is back to `idle`. A user in `invited` declines every invite they hold with the reason `declined`, after
- * `queued` is written and before the Matchmaker is called: a decline that fails is logged, and that invite expires.
- */
+/** `queued` is written before any call to another object, so a second `queue:join` meanwhile is refused. */
 const joinQueue = Effect.fn("user.joinQueue")(
 	function* (queue: MmParts, memory: UserMemory) {
 		const storage = yield* UserStorage
@@ -321,10 +279,7 @@ const joinQueue = Effect.fn("user.joinQueue")(
 		),
 )
 
-/**
- * Tells the Matchmaker the user left. A Matchmaker that does not answer is logged and left alone: the user is `idle`,
- * so a stale entry in the list fails its claim and is dropped.
- */
+/** A failure is only logged: a stale entry in the list fails its claim and is dropped. */
 const dropFromQueue = Effect.fn("user.dropFromQueue")(
 	function* (memory: UserMemory, queue: MmParts) {
 		const matchmakers = yield* MatchmakerNs
@@ -337,7 +292,6 @@ const dropFromQueue = Effect.fn("user.dropFromQueue")(
 		),
 )
 
-/** `queue:leave`: `queued` to `idle`, then the Matchmaker drops the user. A claim that came first leaves nothing to leave: `StatusConflict`. */
 const leaveQueue = Effect.fn("user.leaveQueue")(
 	function* (memory: UserMemory) {
 		const storage = yield* UserStorage
@@ -352,7 +306,6 @@ const leaveQueue = Effect.fn("user.leaveQueue")(
 	(effect) => effect.pipe(Effect.catchTag("StorageFailed", Effect.die)),
 )
 
-/** The status that allows closing the account: `in_match` and `accepting` do not. Reads it after a stale claim expired. */
 const closable = Effect.fn("user.closable")(
 	function* () {
 		const current = yield* currentStatus()
@@ -364,10 +317,8 @@ const closable = Effect.fn("user.closable")(
 	(effect) => effect.pipe(Effect.catchTag("StorageFailed", Effect.die)),
 )
 
-/** `checkClosable()`: `InMatch` for `in_match` and `accepting`. Changes nothing otherwise. */
 const checkClosable = () => closable().pipe(Effect.asVoid)
 
-/** An invite that closed already has nothing left to cancel. */
 const cancelIfPending = Effect.fn("user.cancelIfPending")(
 	function* (inviteId: InviteId) {
 		yield* cancelSent(inviteId)
@@ -376,11 +327,8 @@ const cancelIfPending = Effect.fn("user.cancelIfPending")(
 )
 
 /**
- * `closeAccount()`: checks again, closes every socket first, so no tab can accept an invite or join a queue while the
- * calls below wait (the sessions are gone, so a tab cannot come back). Then it leaves the queue or closes the invites
- * the status holds, removes the alarm and empties the storage. A Matchmaker that does not answer fails with
- * `RpcFailed` and keeps the storage: a stale entry would claim later, and the claim would write the profile again.
- * A repeat finds `idle` and an empty object, and does nothing more.
+ * Sockets close first, so no tab can accept an invite or join a queue meanwhile. A failed `leave` keeps the storage,
+ * because a stale queue entry would claim later and write the profile again.
  */
 const closeAccount = Effect.fn("user.closeAccount")(
 	function* (memory: UserMemory) {
@@ -417,7 +365,6 @@ const closeAccount = Effect.fn("user.closeAccount")(
 const webSocketMessage = Effect.fn("user.webSocketMessage")(
 	function* (memory: UserMemory, socket: Socket, data: string | ArrayBuffer) {
 		const sockets = yield* Sockets
-		// workerd hands over a text or a binary frame, and the schema parses the text.
 		const text = Predicate.isString(data) ? data : new TextDecoder().decode(data)
 		const msg = yield* decodeClientMsg(text)
 		return yield* Match.value(msg).pipe(
@@ -427,7 +374,6 @@ const webSocketMessage = Effect.fn("user.webSocketMessage")(
 			Match.tag("invite:cancel", ({ inviteId }) => cancelSent(inviteId)),
 			Match.tag("invite:accept", ({ inviteId }) => acceptReceived(memory, inviteId)),
 			Match.tag("invite:decline", ({ inviteId }) => declineReceived(memory, inviteId)),
-			// The room messages are the Room's: a lobby socket that sends one hears so.
 			Match.orElse(() => sockets.send(socket, UNHANDLED_REPLY)),
 		)
 	},
@@ -455,7 +401,6 @@ const webSocketMessage = Effect.fn("user.webSocketMessage")(
 							),
 						),
 					),
-				// The sender hears how the invite closed, as every tab of the user does.
 				InviteClosed: (error) =>
 					Sockets.use((sockets) =>
 						sockets.send(
@@ -484,10 +429,6 @@ const webSocketMessage = Effect.fn("user.webSocketMessage")(
 		),
 )
 
-/**
- * The User object's methods, over the services in the context. The Durable Object calls this in its constructor,
- * which hibernation runs again, so nothing here lives only in memory.
- */
 const make = Effect.fn("user.make")(function* (options: { readonly userId: UserId }) {
 	const services = Context.make(UserStorage, yield* UserStorage).pipe(
 		Context.add(Sockets, yield* Sockets),
@@ -529,7 +470,6 @@ const make = Effect.fn("user.make")(function* (options: { readonly userId: UserI
 		presence: () => presence().pipe(Effect.provideContext(services)),
 		checkClosable: () => checkClosable().pipe(Effect.provideContext(services)),
 		closeAccount: () => closeAccount(memory).pipe(Effect.provideContext(services)),
-		/** The Durable Object's alarm: the invite deadlines and the stale claim. */
 		alarm: () => alarm(memory).pipe(Effect.provideContext(services)),
 		/** Not an RPC method: the invite handlers need the user's own card. */
 		profile: profile(memory).pipe(Effect.provideContext(services)),
@@ -541,7 +481,6 @@ const make = Effect.fn("user.make")(function* (options: { readonly userId: UserI
 	}
 })
 
-/** The User object's methods. `layerUser` builds them over UserStorage, Sockets, Profiles, MatchmakerNs, UserNs, RoomNs, Alarm, InviteLimiter, Friends and SecureRandom. */
 export class UserMethods extends Context.Service<
 	UserMethods,
 	Effect.Success<ReturnType<typeof make>>

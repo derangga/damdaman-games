@@ -21,11 +21,7 @@ import { Context, Effect, Layer, Schema } from "effect"
 import { Db } from "./db.ts"
 import type { D1Failed } from "./db.ts"
 
-/**
- * The match history in D1. `save` is "Save a finished match": a `matches` row and two `match_players` rows in one
- * batch, all `INSERT OR IGNORE`, so a retry from the Room's outbox never adds a duplicate. A seat whose user is deleted gets no row. Production and tests both
- * run `layerHistoryDb` on `Db`: D1 in production, SQLite in memory in tests.
- */
+/** `save` is safe to retry from the Room's outbox: every insert is `OR IGNORE`. */
 export class History extends Context.Service<
 	History,
 	{ readonly save: (summary: MatchSummary) => Effect.Effect<void, D1Failed> }
@@ -64,7 +60,7 @@ export const layerHistoryDb = Layer.effect(
 						],
 					},
 					...(["A", "B"] as const).map((seat) => ({
-						// A deleted player has no `users` row, and `INSERT OR IGNORE` does not skip a foreign-key error, so check first.
+						// `INSERT OR IGNORE` does not skip a foreign-key error, so check that the player was not deleted.
 						sql: `INSERT OR IGNORE INTO match_players (room_id, user_id, seat, outcome, ended_at)
 							SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM users WHERE id = ?)`,
 						params: [roomId, seats[seat], seat, outcomeOf(result, seat), endedAt, seats[seat]],
@@ -98,7 +94,6 @@ const decodeRows = <S extends Schema.Constraint>(schema: S, rows: ReadonlyArray<
 
 const TotalRow = Schema.Struct({ outcome: HistoryFilter, n: Schema.Int })
 
-/** The user, then the outcome filter if there is one, then the rows older than the cursor if there is one. */
 const pageWhere = (
 	userId: UserId,
 	{ cursor, outcome }: { readonly cursor?: HistoryCursor; readonly outcome?: HistoryFilter },
@@ -117,7 +112,6 @@ const pageWhere = (
 	}
 }
 
-/** Wins, losses and draws over all of this user's matches. Aborted ones are left out of the query, so they count in none. */
 export const loadTotals = Effect.fn("history.loadTotals")(function* (userId: UserId) {
 	const db = yield* Db
 	const rows = yield* decodeRows(
@@ -133,14 +127,8 @@ export const loadTotals = Effect.fn("history.loadTotals")(function* (userId: Use
 	return { win: count("win"), loss: count("loss"), draw: count("draw") } satisfies HistoryTotals
 })
 
-/**
- * "Load history": up to `HISTORY_PAGE_SIZE` finished matches of this user, newest first, after `cursor` (none for the
- * first page) and only those with this `outcome` (none for all of them, aborted included). `nextCursor` is set only when
- * a match follows the page. The order is `ended_at` then `room_id`, so matches that end in the same millisecond keep one
- * order and a page never repeats or skips one, inside a filter too. The opponents of the page come from one more query.
- * A player whose account is gone has no `match_players` row left (`ON DELETE CASCADE`), so the opponent is null.
- * `totals` come from one more count, over all matches, so the filter and the cursor do not change them.
- */
+// Ordered by `ended_at` then `room_id`, so no page repeats or skips matches that ended in the same millisecond.
+// A deleted opponent has no `match_players` row (`ON DELETE CASCADE`), so it reads as null.
 export const loadHistoryPage = Effect.fn("history.loadPage")(function* (
 	userId: UserId,
 	{ cursor, outcome }: { readonly cursor?: HistoryCursor; readonly outcome?: HistoryFilter } = {},
@@ -148,7 +136,7 @@ export const loadHistoryPage = Effect.fn("history.loadPage")(function* (
 	const db = yield* Db
 	const totals = yield* loadTotals(userId)
 	const after = pageWhere(userId, { cursor, outcome })
-	// One row more than a page: a 21st row is how `nextCursor` knows something follows.
+	// One row more than a page tells `nextCursor` that something follows.
 	const fetched = yield* decodeRows(
 		PageRow,
 		yield* db.query(

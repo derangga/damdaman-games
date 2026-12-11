@@ -9,18 +9,11 @@ import { panOf } from "./pan"
 import { semitones, vary } from "./pitch"
 import type { SoundName } from "./sounds"
 
-/** One sound of a step. `at` is milliseconds from the start of the step's animation. */
 export type Cue = { name: SoundName; at: number; pan: number; rate: number; vary: boolean }
 
-/** A DAM claim pops its stones all at once on the plan, so the pops are spread to stay separate sounds, after the call. */
+/** The plan pops a DAM claim's stones all at once. The gap keeps the pops separate sounds. */
 const POP_GAP = 60
 
-/**
- * The sounds of one step, timed from the renderer's own plan so they follow the stones. A slide plays at its start, a
- * hop plays Capture at its halfway point one semitone higher than the hop before, the mover's Land comes when it
- * settles, and King after it. A claim plays DAM, then a Pop per removed stone. Reduced motion changes the timing, not the sounds:
- * a fade that jumps a stone counts as a capture and any other fade as a slide.
- */
 export const cuesForStep = (
 	step: AnimStep,
 	{ reduced, mode, bottom }: { reduced: boolean; mode: Mode; bottom: Seat },
@@ -78,7 +71,6 @@ export const cuesForStep = (
 	return cues
 }
 
-/** Plays the cues on the audio clock, `at` seconds from now. `random` gives 0 to 1 for the pitch variation. */
 export const playCues = (
 	cues: ReadonlyArray<Cue>,
 	play: Play,
@@ -93,10 +85,7 @@ export const playCues = (
 	}
 }
 
-/**
- * Plays each step's sounds when it reaches the head of the match's queue, which is when the board starts to animate it.
- * `reduced` and `bottom` are read for each step. Returns the unsubscribe.
- */
+/** The head of the queue is the step the board is starting to animate, so its sounds play then. */
 export const watchMatchSounds = (
 	registry: AtomRegistry.AtomRegistry,
 	options: { reduced: () => boolean; bottom: () => Seat; play?: Play; random?: () => number },

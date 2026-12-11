@@ -1,4 +1,3 @@
-/* The rules page: one column of text. Sections are plain headings, cards hold one preset or one option. */
 .rules {
 	display: flex;
 	flex-direction: column;
@@ -79,7 +78,6 @@
 	justify-content: center;
 	gap: var(--space-4);
 }
-/* Each board has a natural width. On a narrow phone two boards shrink by the same factor and keep their shapes. */
 .rules-board {
 	min-width: 0;
 }

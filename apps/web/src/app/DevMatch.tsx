@@ -4,13 +4,11 @@ import type { Me } from "../auth/api"
 import { useMe } from "../auth/use-me"
 import { useNavigate } from "./router"
 
-/** Local dev only, on the lobby: the signed-in user's id and the form that starts a dev match. */
 export const DevPanel = () => {
 	const { me } = useMe()
 	return <Show when={me()}>{(user) => <DevMatch me={user()} />}</Show>
 }
 
-/** Until the Matchmaker exists (Phase 4), a match starts from the opponent's user id. */
 const DevMatch = (props: { me: Me }) => {
 	const navigate = useNavigate()
 	const [opponent, setOpponent] = createSignal("")
@@ -23,7 +21,7 @@ const DevMatch = (props: { me: Me }) => {
 		if (roomId === null) {
 			return
 		}
-		// The router matches paths only, so the room goes in the URL by hand. That URL is the link for the other player.
+		// The router matches paths only, so the room goes in the URL by hand.
 		navigate("match", { search: `?room=${roomId}` })
 	}
 

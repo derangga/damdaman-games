@@ -1,7 +1,4 @@
-// The Phase 7 gate: compares two screenshots of the same position and theme.
-// Run: bun packages/renderer/dev/compare.ts a.png b.png [--max=1]
-// Prints the size, the mean absolute channel difference and the share of pixels whose largest channel difference is over
-// 16. Exits 1 when the sizes differ or the share is over --max percent (default 1).
+// Run: bun packages/renderer/dev/compare.ts a.png b.png [--max=1]  (--max: percent of pixels allowed to differ)
 import { inflateSync } from "node:zlib"
 
 type Image = { width: number; height: number; channels: 3 | 4; data: Uint8Array }
@@ -36,7 +33,6 @@ const predict = (filter: number | undefined, left: number, up: number, upLeft: n
 	}
 }
 
-/** An 8-bit RGB or RGBA PNG without interlacing. Anything else throws. */
 const decodePng = (bytes: Uint8Array): Image => {
 	if (SIGNATURE.some((byte, i) => bytes[i] !== byte)) {
 		throw new Error("not a PNG")
@@ -79,7 +75,6 @@ const decodePng = (bytes: Uint8Array): Image => {
 	return { width, height, channels, data }
 }
 
-/** The mean channel difference, and the share of pixels whose largest channel difference is over `tolerance`. */
 const diff = (a: Image, b: Image, tolerance = 16) => {
 	let sum = 0
 	let over = 0

@@ -41,13 +41,12 @@ describe("mat4", () => {
 		const v = lookAt([0, 0, 5], [0, 0, 0], [0, 1, 0])
 		near(transformPoint(v, 0, 0, 5), [0, 0, 0])
 		near(transformPoint(v, 0, 0, 0), [0, 0, -5])
-		near(transformPoint(v, 1, 2, 0), [1, 2, -5]) // right and up stay right and up
+		near(transformPoint(v, 1, 2, 0), [1, 2, -5])
 	})
 
 	test("perspective maps the near plane to -1 and the far plane to 1", () => {
 		near(transformPoint(proj, 0, 0, -0.5), [0, 0, -1])
 		near(transformPoint(proj, 0, 0, -40), [0, 0, 1])
-		// At 60 degrees and aspect 1.5, the top edge is tan(30) up and the right edge 1.5 times that.
 		const edge = Math.tan(Math.PI / 6) * 10
 		near(transformPoint(proj, 1.5 * edge, edge, -10).slice(0, 2), [1, 1])
 	})

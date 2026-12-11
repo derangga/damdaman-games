@@ -21,3 +21,4 @@ fi
 
 out=$(bunx ast-grep scan 2>&1) || fail "$out"
 out=$(bunx ast-grep test --skip-snapshot-tests 2>&1) || fail "$out"
+out=$(sh scripts/comment-cap.sh check . 2>&1) || fail "$out"

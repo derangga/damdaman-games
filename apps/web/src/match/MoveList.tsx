@@ -4,7 +4,6 @@ import { m } from "../paraglide/messages.js"
 import { recentMoves } from "./moves"
 import type { MoveEntry } from "./moves"
 
-/** The last moves this client has seen, newest first. `you` is the player's own seat, null on one screen. */
 export const MoveList = (props: {
 	moves: ReadonlyArray<MoveEntry>
 	you: Seat | null

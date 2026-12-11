@@ -3,27 +3,25 @@ import type { BoardData, PointId, Seat } from "../renderer"
 export type Pt = { x: number; y: number }
 
 export type Layout = {
-	/** CSS pixels between two neighbouring grid points. */
 	scale: number
 	positions: ReadonlyMap<PointId, Pt>
 	frame: Pt & { w: number; h: number; radius: number; depth: number }
-	/** Screen polygons of the gunungan triangles. Empty on the 25-point board. */
 	triangles: ReadonlyArray<ReadonlyArray<Pt>>
 }
 
 // All in grid steps, measured from the Toy board design (72 px steps).
-const PAD = 0.54 // points to frame edge
-const MARGIN = 0.06 // frame edge to canvas edge
-const DEPTH = 0.17 // the frame's lower edge
+const PAD = 0.54
+const MARGIN = 0.06
+const DEPTH = 0.17
 const RADIUS = 0.44
-const PICK = 0.5 // a tap farther than this from every point picks nothing
+const PICK = 0.5
 
 const xy = (id: PointId): Pt => {
 	const [x, y] = id.split(",").map(Number)
 	return { x: x ?? 0, y: y ?? 0 }
 }
 
-/** Fits the board's bounding box into the canvas. Seat A starts at small y, so "A" turns the board half a turn. */
+/** Seat A starts at small y, so orientation "A" turns the board half a turn. */
 export const layout = (
 	board: BoardData,
 	size: { width: number; height: number },
@@ -66,7 +64,6 @@ export const layout = (
 
 export const toScreen = (l: Layout, id: PointId): Pt | undefined => l.positions.get(id)
 
-/** The nearest point to a tap, or null when no point is within half a step. */
 export const pick = (l: Layout, x: number, y: number): PointId | null => {
 	let best: PointId | null = null
 	let bestD = (PICK * l.scale) ** 2

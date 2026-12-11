@@ -1,4 +1,3 @@
-/* The result screen of an online match. Phone first. From 900px, two columns. */
 .result {
 	box-sizing: border-box;
 	min-height: 100dvh;
@@ -182,7 +181,6 @@
 		transform: translateY(-6px);
 	}
 }
-/* The result arrives the moment the last hop lands: the headline first, the score card just after. */
 .result-head,
 .result-body {
 	transition:

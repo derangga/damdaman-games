@@ -7,7 +7,6 @@ import { bumpStats } from "../match/stats"
 import { MatchEvent } from "../match/types"
 import type { Connection, MatchSource, MatchView } from "../match/types"
 
-/** What the socket needs from the browser. Tests swap in fakes. */
 export type RoomSocketDeps = {
 	origin: string
 	WebSocket: typeof WebSocket
@@ -26,12 +25,10 @@ export const browserDeps = (): RoomSocketDeps => ({
 	document,
 })
 
-/** "Resources and cleanup": retry after 0.5, 1, 2, then every 4 s, until 60 s have passed since the drop. */
 export const RETRY_MS = [500, 1000, 2000] as const
 export const RETRY_LAST_MS = 4000
 export const RECONNECT_WINDOW_MS = 60_000
 
-/** "Socket close codes": the same seat opened a newer socket, the user holds no seat, or the Worker refused the upgrade for the rate limit. None is worth a retry. */
 const CLOSE_REPLACED = 4001
 const CLOSE_NO_SEAT = 4003
 const CLOSE_RATE_LIMITED = 4029
@@ -43,11 +40,7 @@ const encodeMsg = Schema.encodeSync(Schema.fromJsonString(ClientMsg))
 const samePoints = (a: ReadonlyArray<PointId>, b: ReadonlyArray<PointId>) =>
 	a.length === b.length && a.every((point, i) => point === b[i])
 
-/**
- * The Room over a WebSocket. Every frame is decoded with `ServerMsg` and folded into the store's events.
- * A `seq` that is not the last plus one means a message was missed: send `room:sync` and ignore everything
- * until the snapshot arrives. Every (re)connect gets a snapshot, so nothing is ever replayed.
- */
+// Every (re)connect gets a snapshot, so nothing is replayed. A gap in `seq` asks for a new one.
 export const roomSource = (roomId: RoomId, deps: RoomSocketDeps = browserDeps()): MatchSource => {
 	const url = `${deps.origin.replace(/^http/, "ws")}/ws/room?id=${roomId}`
 	const listeners = new Set<(event: MatchEvent) => void>()
@@ -55,10 +48,9 @@ export const roomSource = (roomId: RoomId, deps: RoomSocketDeps = browserDeps())
 
 	let socket: WebSocket | null = null
 	let timer: number | null = null
-	let attempt = 0 // failed tries since the drop
+	let attempt = 0
 	let droppedAt: number | null = null
 	let stopped: Extract<Connection, { kind: "closed" }>["why"] | null = null
-	// The last view, kept in step by the fold. Null until the first snapshot, and the fold waits while `waiting`.
 	let view: MatchView | null = null
 	let waiting = true
 	let clockOffset = 0 // server time minus ours, from the last snapshot
@@ -77,7 +69,7 @@ export const roomSource = (roomId: RoomId, deps: RoomSocketDeps = browserDeps())
 		view = next
 		return next
 	}
-	/** The view after a message the fold applied. A finished game ends the match without waiting for `room:ended`. */
+	/** A finished game ends the match without waiting for `room:ended`. */
 	const advance = (from: MatchView, changes: Partial<MatchView>) => {
 		const next = { ...from, ...changes, serverNow: deps.now() + clockOffset }
 		return accept(
@@ -87,7 +79,7 @@ export const roomSource = (roomId: RoomId, deps: RoomSocketDeps = browserDeps())
 
 	const fold = (msg: ServerMsg) => {
 		if (ServerMsg.guards["room:snapshot"](msg)) {
-			// A socket the Room closes right after accepting it (1011) never gets here, so it does not reset the schedule.
+			// A socket the Room closes right after accepting it (1011) never gets here, so the retry schedule keeps going.
 			attempt = 0
 			droppedAt = null
 			emit(MatchEvent.connection({ state: { kind: "live" } }))
@@ -105,7 +97,7 @@ export const roomSource = (roomId: RoomId, deps: RoomSocketDeps = browserDeps())
 			return console.warn("The Room sent an error", msg)
 		}
 		if (ServerMsg.guards["room:moved"](msg)) {
-			// The match goes on in another room, so nothing is waited for: a resync would only show the old one.
+			// The match moved to another room. A resync would only show the old one.
 			return emit(MatchEvent.moved({ roomId: msg.newRoomId }))
 		}
 		if (waiting || view === null) {
@@ -147,7 +139,6 @@ export const roomSource = (roomId: RoomId, deps: RoomSocketDeps = browserDeps())
 						// A move is the answer to a still-there check.
 						afkDeadline: null,
 						stats: turn.promoted ? bumpStats(current.stats, "kings", turn.seat) : current.stats,
-						// "Draw offers": a turn by the seat that did not offer drops the offer.
 						drawOffer: current.drawOffer === turn.seat ? current.drawOffer : null,
 					})
 					const { captured, promoted } = played.value
@@ -188,7 +179,7 @@ export const roomSource = (roomId: RoomId, deps: RoomSocketDeps = browserDeps())
 					)
 				},
 				"game:presence": (presence) => {
-					// "Disconnect and reconnect": a presence bumps `seq` like an action, so a gap means a missed message.
+					// A presence bumps `seq` like an action, so a gap means a missed message.
 					if (presence.seq !== current.seq + 1) {
 						return resync()
 					}
@@ -204,7 +195,6 @@ export const roomSource = (roomId: RoomId, deps: RoomSocketDeps = browserDeps())
 						MatchEvent.presence({
 							view: next,
 							seat: presence.seat,
-							// The Room's clock to ours, the same shift as the snapshot's `serverNow`.
 							reconnectDeadline:
 								presence.reconnectDeadline === null
 									? null
@@ -224,15 +214,13 @@ export const roomSource = (roomId: RoomId, deps: RoomSocketDeps = browserDeps())
 					)
 				},
 				"room:rematch_state": (state) => {
-					// The ready seats are not match state, so `seq` does not move: it is the one the match ended with.
-					// A client that is behind missed the end, and one that is ahead has this message from before.
+					// Ready seats are not match state, so this carries the `seq` the match ended with.
 					if (state.seq > current.seq) {
 						return resync()
 					}
 					if (state.seq < current.seq) {
 						return undefined
 					}
-					// The Room's clock to ours, the same shift as the snapshot's `serverNow`.
 					const deadline = state.deadline - clockOffset
 					return emit(
 						MatchEvent.rematch({ ready: state.ready, deadline, closed: deadline <= deps.now() }),
@@ -242,8 +230,7 @@ export const roomSource = (roomId: RoomId, deps: RoomSocketDeps = browserDeps())
 					if (ended.seq !== current.seq + 1) {
 						return resync()
 					}
-					// The engine's own end was already shown by the last `played`, so only the clock moves: an `updated` view
-					// carries the Room's end time. Another end (resign, draw) has no animation and is an `ended` event.
+					// The last `played` already showed an engine end. A resign or a draw still needs an `ended` event.
 					const shown = current.status === "ended"
 					// `serverNow` becomes the end, so the match length counts to it and not to the last turn.
 					const next = accept({
@@ -258,7 +245,6 @@ export const roomSource = (roomId: RoomId, deps: RoomSocketDeps = browserDeps())
 						: emit(MatchEvent.ended({ view: next, result: ended.summary.result }))
 				},
 			},
-			// Lobby messages are not the Room's. `room:snapshot` and `error` were handled above.
 			() => undefined,
 		)
 	}
@@ -320,7 +306,7 @@ export const roomSource = (roomId: RoomId, deps: RoomSocketDeps = browserDeps())
 			stopped === "rate_limited"
 		) {
 			return
-		} // still connecting, or final
+		}
 		if (timer !== null) {
 			deps.clearTimeout(timer)
 		}

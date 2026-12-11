@@ -9,14 +9,11 @@ import "./mini-board.css"
 type Props = {
 	mode: Mode
 	theme: BoardTheme
-	/** `true` draws the starting stones, a list draws those stones. Without it the board is bare. */
 	stones?: boolean | ReadonlyArray<PlacedStone>
-	/** The points of a move, first to last, drawn as an arrow over the board. */
 	path?: ReadonlyArray<PointId>
 	class?: string
 }
 
-/** A stone is a king when its crown is drawn on it. The points are measured from the stone's centre. */
 const CROWN = "-8,5 -9,-5 -4,-1 0,-7 4,-1 9,-5 8,5"
 
 const Stone = (props: { stone: { x: number; y: number; seat: Seat; king: boolean } }) => {
@@ -72,7 +69,6 @@ const Stone = (props: { stone: { x: number; y: number; seat: Seat; king: boolean
 	)
 }
 
-/** A small, decorative picture of a board in a theme's colours. Texture, grain and light strokes are left out. */
 export const MiniBoard = (props: Props) => {
 	const theme = () => THEMES[props.theme]
 	const g = createMemo(() =>

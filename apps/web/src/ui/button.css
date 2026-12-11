@@ -1,4 +1,3 @@
-/* Chunky game buttons: a 5 px bottom edge that the press sinks 4 px onto (Phase 0, Look). */
 .gb {
 	display: flex;
 	align-items: center;
@@ -126,7 +125,6 @@
 	opacity: 0.55;
 }
 
-/* A link in a button's clothes: no underline. */
 .gb-link {
 	text-decoration: none;
 	font-size: var(--text-lg);
@@ -150,7 +148,6 @@
 	font-size: var(--text-xl);
 	letter-spacing: 0.1em;
 }
-/* Not available: a dashed outline, so the button keeps its place. */
 .gb-dam:disabled {
 	background: transparent;
 	color: var(--color-text-muted);

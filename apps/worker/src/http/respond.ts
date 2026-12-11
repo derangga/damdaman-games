@@ -6,12 +6,12 @@ export const failed = (status: number, error: string) =>
 
 export const onlyD1 = Predicate.isTagged("D1Failed")
 
-/** The answer when something behind the Worker is down. The cause is logged, and the client only gets `name`. */
+/** The cause is only logged: the client gets `name` and no details. */
 export const unavailable =
 	(status: number, name: string) => (cause: { readonly message: string }) =>
 		Effect.logError(name, cause).pipe(Effect.as(failed(status, name)))
 
-/** `unavailable` for an HttpApi handler: the cause is logged, and the client gets the wire error `Wire`, which has no fields to leak. */
+/** `Wire` has no fields, so the cause cannot leak to the client. */
 export const unavailableAs =
 	<E>(name: string, Wire: new () => E) =>
 	(cause: { readonly message: string }) =>

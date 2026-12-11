@@ -28,17 +28,13 @@
  * The caller puts the samples in an AudioBuffer, so every sound goes through one audio graph.
  */
 
-/** The sample rate the samples are made at. The AudioBuffer is created with it too. */
 export const ZZFX_RATE = 44_100
 
-/** ZzFX's 20 parameters, by name. Every one is optional and keeps ZzFX's default. */
 export type ZzfxParams = {
 	volume?: number
-	/** Random pitch change per generation. 0 here, because the player varies the pitch at play time. */
+	/** 0 here, because the player varies the pitch at play time. */
 	randomness?: number
-	/** Hz */
 	frequency?: number
-	/** Seconds */
 	attack?: number
 	sustain?: number
 	release?: number
@@ -64,7 +60,6 @@ export type ZzfxParams = {
 const PI2 = Math.PI * 2
 const sign = (v: number) => (v < 0 ? -1 : 1)
 
-/** One mono sound of ZzFX samples, -1 to 1. */
 export const zzfxSamples = ({
 	volume = 1,
 	randomness = 0,

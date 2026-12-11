@@ -1,7 +1,5 @@
-// GLSL ES 3.00. Locations 0 and 1 are per vertex, 2 and 3 are per instance:
-// aA = (x, z, rise, scale), aB = (alpha, tile, ring, unused), as packed by shared/instances.ts.
-// Every fragment shader writes premultiplied alpha, and the blend is ONE, ONE_MINUS_SRC_ALPHA.
-// World units are CSS pixels, x right, z down the screen, y up from the board.
+// Vertex locations 0 and 1 are per vertex, 2 and 3 per instance: aA = (x, z, rise, scale), aB = (alpha, tile, ring, 0).
+// Output is premultiplied alpha. World units are CSS pixels: x right, z down the screen, y up from the board.
 
 export const STONE_VERT = `#version 300 es
 layout(location = 0) in vec3 aPos;

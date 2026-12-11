@@ -25,7 +25,6 @@ describe("writeInstances", () => {
 		const p = toScreen(l, "2,6")!
 		expect(you![0]).toBeCloseTo(p.x, 3)
 		expect(you![1]).toBeCloseTo(p.y, 3)
-		// rise 0, scale 1, alpha 1, tile 0 (you), ring 0
 		expect(you!.slice(2)).toEqual([0, 1, 1, 0, 0, 0])
 		expect(opponentKing![5]).toBe(3)
 		expect(youKing![5]).toBe(2)

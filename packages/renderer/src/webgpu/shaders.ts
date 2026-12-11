@@ -1,10 +1,5 @@
-// WGSL ports of webgl2/shaders.ts, with the same math. Vertex locations 0 and 1 are per vertex, 2 and 3 are per
-// instance: aA = (x, z, rise, scale), aB = (alpha, tile, ring, unused), as packed by shared/instances.ts.
-// Every fragment shader writes premultiplied alpha, and the blend is one, one-minus-src-alpha.
-// World units are CSS pixels, x right, z down the screen, y up from the board. The matrix maps depth to 0..1.
-//
-// All three programs read one uniform struct, written once per frame. It is a matrix then vec4 fields only, so WGSL
-// padding never bites: 144 bytes, 36 floats. The floats are in this order, see UNIFORM_FLOATS in gpu.ts.
+// WGSL port of webgl2/shaders.ts: keep the math and vertex layout the same, but the matrix maps depth to 0..1.
+// The uniform struct is a matrix then vec4s only, so padding never bites. Its size is UNIFORM_FLOATS in gpu.ts.
 const UNIFORMS = /* wgsl */ `
 struct Uniforms {
 	viewProj: mat4x4f,

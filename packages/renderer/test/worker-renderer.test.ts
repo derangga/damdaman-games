@@ -7,7 +7,6 @@ type Reply = { data?: ToMain; message?: string }
 type Listener = (event: Reply) => void
 type Posted = { message: ToWorker; transfer: ReadonlyArray<unknown> }
 
-// A worker the test replies for.
 const fakeWorker = () => {
 	const posted: Array<Posted> = []
 	const listeners = new Map<string, Array<Listener>>()
@@ -29,7 +28,6 @@ const fakeWorker = () => {
 		reply: (data: ToMain) => listeners.get("message")?.forEach((l) => l({ data })),
 		fail: (message: string) => listeners.get("error")?.forEach((l) => l({ message })),
 		terminated: () => terminated,
-		/** The posted messages of one type. */
 		of: <T extends ToWorker["type"]>(type: T) =>
 			posted.flatMap(({ message }) =>
 				message.type === type ? [message as Extract<ToWorker, { type: T }>] : [],
@@ -40,7 +38,7 @@ const fakeWorker = () => {
 const offscreen = { offscreen: true }
 const canvas = { transferControlToOffscreen: () => offscreen, clientWidth: 300, clientHeight: 500 }
 
-// observeSize reads these from the page. Bun has none of them, so they are defined for the test and removed after.
+// Bun has none of the globals observeSize reads, so the test defines them and removes them after.
 let disconnected = 0
 const stubs = {
 	ResizeObserver: class {
@@ -72,7 +70,6 @@ afterEach(() => {
 // The test tsconfig has no DOM types, so `init`'s canvas type is open and the fake needs no cast.
 const start = (renderer: WorkerRenderer) => renderer.init(canvas)
 
-/** What a promise rejects with, or "resolved". */
 const outcome = (done: Promise<void>) => done.then(() => "resolved", String)
 
 describe("createWorkerRenderer", () => {
@@ -152,7 +149,7 @@ describe("createWorkerRenderer", () => {
 		expect(fake.posted.at(-1)?.message).toEqual({ type: "dispose" })
 		expect(fake.terminated()).toBe(true)
 		expect(disconnected).toBe(1)
-		expect(await renderer.pick(0, 0)).toBeNull() // after dispose nothing hangs
+		expect(await renderer.pick(0, 0)).toBeNull()
 	})
 
 	test("a worker error after ready settles what is pending", async () => {

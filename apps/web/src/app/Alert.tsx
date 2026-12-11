@@ -2,9 +2,8 @@ import { createEffect, createMemo, createSignal, For, onSettled } from "solid-js
 import { m } from "../paraglide/messages.js"
 import "./lobby.css"
 
-/** How long a notice stays. It waits while the pointer or focus is on it, or the tab is hidden. */
 export const NOTICE_MS = 6000
-/** The exit, matched to `.lobby-toast[data-leaving]`: the notice leaves faster than it came. */
+/** Matches `.lobby-toast[data-leaving]` in the CSS. */
 const LEAVE_MS = 150
 
 export type NoticeTone = "info" | "error"
@@ -23,10 +22,9 @@ const ErrorIcon = () => (
 	</svg>
 )
 
-/** The 6 s countdown, paused while `paused()`. The time already spent is kept across pauses. */
 const useCountdown = (paused: () => boolean, onEnd: () => void) => {
 	let left = NOTICE_MS
-	// A memo, so the timer restarts only when the pause flips, not when one of its causes changes under another.
+	// A memo, so the timer restarts only when the pause flips.
 	const isPaused = createMemo(paused)
 	createEffect(isPaused, (stopped) => {
 		if (stopped) {
@@ -59,7 +57,6 @@ const Toast = (props: { message: string; tone: NoticeTone; onDismiss: () => void
 	const hidden = useTabHidden()
 	const close = () => setLeaving(true)
 	useCountdown(() => hovered() || focused() || hidden() || leaving(), close)
-	// The exit plays, then the store drops the notice. A newer notice remounts this, which clears the timer.
 	createEffect(leaving, (isLeaving) => {
 		if (!isLeaving) {
 			return
@@ -108,18 +105,14 @@ const Toast = (props: { message: string; tone: NoticeTone; onDismiss: () => void
 	)
 }
 
-/**
- * A short notice over the page. It never takes focus, so the player keeps their place. The live region stays in the
- * page with or without a notice, because a region added together with its text is often not announced. It closes by
- * itself after `NOTICE_MS`, with the close button, or with Escape while the close button has focus.
- */
+/** The live region stays in the page, because one added together with its text is often not announced. */
 export const Alert = (props: {
 	message: string | null
 	tone: NoticeTone
 	onDismiss: () => void
 }) => (
 	<div class="lobby-toasts" role="status" aria-live="polite" aria-atomic="false">
-		{/* A list of one, so a new message mounts a fresh Toast (and its timer), as a key did. */}
+		{/* A list of one, so a new message mounts a fresh Toast and timer. */}
 		<For each={props.message === null ? [] : [props.message]}>
 			{(message) => <Toast message={message} tone={props.tone} onDismiss={props.onDismiss} />}
 		</For>

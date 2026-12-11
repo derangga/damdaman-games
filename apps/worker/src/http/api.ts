@@ -6,13 +6,8 @@ import { authenticateSession } from "./auth.ts"
 import type { SessionCookie } from "./auth.ts"
 import { onlyD1, unavailableAs } from "./respond.ts"
 
-/**
- * `Api.Session`: the session cookie of the request, or `NotSignedIn`. It runs before the payload and the query are
- * decoded, so a request with no session never reaches the decoder.
- *
- * A middleware may require nothing, so the session lookup takes `Db` and `Digest` from the request's own context,
- * where `HttpRouter.provideRequest` put them. A route built without them dies on the first request.
- */
+// Runs before decoding, so a request with no session never reaches the decoder. A middleware may require nothing:
+// `Db` and `Digest` come from `HttpRouter.provideRequest`, and a route built without them dies on its first request.
 export const layerSession = (cookie: SessionCookie) =>
 	Layer.succeed(
 		Api.Session,

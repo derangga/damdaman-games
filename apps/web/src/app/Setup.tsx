@@ -26,7 +26,6 @@ import "./setup.css"
 
 type Rules = MatchSetup["rules"]
 
-/** The moves before a draw, or null while the field is not a whole number from 1 to 999. */
 const drawOf = (text: string): number | null => {
 	const value = /^\d{1,3}$/.test(text.trim()) ? Number(text) : Number.NaN
 	return value >= 1 && value <= 999 ? value : null
@@ -48,7 +47,6 @@ const Icon = (props: { children: Element; size?: number; width?: number }) => (
 	</svg>
 )
 
-/** The icons are the ones the design draws. */
 const BackIcon = () => (
 	<Icon>
 		<path d="M15 5l-7 7 7 7" />
@@ -59,7 +57,6 @@ const SendIcon = () => (
 		<path d="M4 12l16-8-6 16-2-7z" />
 	</Icon>
 )
-/** The design draws a magnifier here, not the play triangle the issue text names. */
 const FindIcon = () => (
 	<Icon>
 		<circle cx="11" cy="11" r="6" />
@@ -67,7 +64,6 @@ const FindIcon = () => (
 	</Icon>
 )
 
-/** One radio, drawn as a card. The native input stays in the page, so arrow keys and screen readers just work. `lead` replaces the round mark. */
 const Radio = (props: {
 	name: string
 	label: string
@@ -92,7 +88,6 @@ const Radio = (props: {
 	</label>
 )
 
-/** A stone card: a picture of the board, the label under it and a yellow check on the chosen one. */
 const ModeCard = (props: {
 	mode: Mode
 	label: string
@@ -125,7 +120,6 @@ const ModeCard = (props: {
 	)
 }
 
-/** One option with a few values, all in sight. Native radios under a legend, so arrow keys and screen readers just work. */
 const Chips = <V extends string | number>(props: {
 	legend: string
 	name: string
@@ -154,11 +148,9 @@ const Chips = <V extends string | number>(props: {
 	</fieldset>
 )
 
-/** Every option of the rules, for an invite. Rules the player leaves alone stay as the chosen preset set them. */
 export const CustomOptions = (props: {
 	mode: Mode
 	rules: Rules
-	/** The text in the draw field, kept as typed so the player can clear it and type again. */
 	draw: string
 	onChange: (rules: Rules) => void
 	onDrawChange: (text: string) => void
@@ -229,10 +221,6 @@ export const CustomOptions = (props: {
 
 const decodeUserId = Schema.decodeUnknownOption(UserId)
 
-/**
- * "Playing with a friend": `/setup?to=<userId>`. The friend's card comes from the friends list. An id that is not a friend
- * (or a list that does not load) shows a short problem and Setup works as usual, for the queue.
- */
 const useFriendMode = () => {
 	const friends = useFriends()
 	const raw = new URLSearchParams(window.location.search).get("to")
@@ -273,7 +261,6 @@ export const Setup = () => {
 	const change = (patch: Partial<SetupChoices>) =>
 		setChoices((previous) => ({ ...previous, ...patch }))
 
-	// Custom starts from the preset the player had picked.
 	const pick = (next: Choice) => {
 		const { choice, mode } = choices()
 		if (next === "custom" && choice !== "custom") {

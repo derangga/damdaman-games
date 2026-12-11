@@ -5,7 +5,7 @@ import { playSound } from "../audio/engine"
 import { m } from "../paraglide/messages.js"
 import "./button.css"
 
-/** A button's own attributes, with a plain click handler, so a wrapper can call it. */
+/** `onClick` is a plain function, so a wrapper can call it. */
 export type ButtonProps = Omit<
 	JSX.ButtonHTMLAttributes<HTMLButtonElement>,
 	"type" | "class" | "children" | "onClick"
@@ -27,7 +27,6 @@ const Base = (
 	</button>
 )
 
-/** The click of a primary button: Play, Find a match and Rematch. */
 const withClick = (props: ButtonProps) => (event: MouseEvent) => {
 	playSound("click")
 	props.onClick?.(event)
@@ -45,7 +44,6 @@ const Badge = (props: { count: number }) => (
 	</span>
 )
 
-/** The white Play button. `badge` is the number of stones the move captures. */
 const Play = (props: ButtonProps & { badge?: number; label?: string }) => (
 	<Base variant="play" {...omit(props, "badge", "label", "onClick")} onClick={withClick(props)}>
 		<svg
@@ -86,7 +84,6 @@ const Undo = (props: ButtonProps & { "aria-label": string }) => (
 	</Base>
 )
 
-/** Kite red with the stones it takes. Disabled it shows as a dashed outline. */
 const DAM = (props: ButtonProps & { badge?: number }) => (
 	<Base variant="dam" {...omit(props, "badge")}>
 		<span class="gb-dam-label">DAM</span>
@@ -96,20 +93,16 @@ const DAM = (props: ButtonProps & { badge?: number }) => (
 	</Base>
 )
 
-/** Leaves DAM picking. Sits where DAM sits and looks like Undo. */
 const Cancel = (props: ButtonProps) => (
 	<Base variant="cancel" {...props}>
 		{m.button_cancel()}
 	</Base>
 )
 
-/** A slate button with a text label, for a quiet action such as Sign out. */
 const Slate = (props: ButtonProps & { children: Element }) => <Base variant="slate" {...props} />
 
-/** A kite-red button with a text label, for the one choice that cannot be undone, such as deleting the account. */
 const Danger = (props: ButtonProps & { children: Element }) => <Base variant="kite" {...props} />
 
-/** The yellow Rematch button, with the turning arrows. */
 const Rematch = (props: ButtonProps & { children: Element }) => (
 	<Base variant="sun" {...omit(props, "children", "onClick")} onClick={withClick(props)}>
 		<svg
@@ -130,10 +123,8 @@ const Rematch = (props: ButtonProps & { children: Element }) => (
 	</Base>
 )
 
-/** A white button with a text label and no icon, for the quiet way out such as Back to lobby. */
 const Paper = (props: ButtonProps & { children: Element }) => <Base variant="paper" {...props} />
 
-/** A link that looks like a button, for a full-page navigation. `light` is white, `slate` is dark blue. */
 const PageLink = (props: { tone: "light" | "slate"; href: string; children: Element }) => (
 	<a class={`gb gb-link gb-${props.tone === "light" ? "play" : "slate"}`} href={props.href}>
 		{props.children}

@@ -2,7 +2,6 @@
 export type Profile = ReadonlyArray<readonly [number, number]>
 export type Mesh = { positions: Float32Array; normals: Float32Array }
 
-/** A stone of radius 1: a flat base, a rounded rim and a low dome. */
 export const STONE_PROFILE: Profile = [
 	[0, 0],
 	[0.9, 0],
@@ -16,7 +15,6 @@ export const STONE_PROFILE: Profile = [
 	[0, 0.43],
 ]
 
-/** The unit normal of the profile at point `i`, from the line through its two neighbours, pointing outward. */
 const profileNormal = (profile: Profile, i: number): readonly [number, number] => {
 	if (profile[i]?.[0] === 0) {
 		return [0, i === 0 ? -1 : 1] // a point on the axis faces straight down or up
@@ -28,7 +26,6 @@ const profileNormal = (profile: Profile, i: number): readonly [number, number] =
 	return [ty / n, -tr / n]
 }
 
-/** Turns the profile around the y axis into triangles, with the profile's normal at every vertex. */
 export const lathe = (profile: Profile, segments: number): Mesh => {
 	const vertices = segments * (profile.length - 1) * 6
 	const positions = new Float32Array(vertices * 3)

@@ -20,50 +20,34 @@ export type DrawArgs = {
 	/** Already in the driver's clip-depth convention. */
 	viewProj: Mat4
 	size: { width: number; height: number }
-	/** Draw the overlay texture over the stones. */
 	overlay: boolean
-	/** The stone radius at scale 1, in CSS pixels. */
 	base: number
 	instances: Float32Array
 	count: number
 }
 
-/** Every GPU object of one API for one canvas. Make a new one after the device or context is restored. */
+/** Make a new one after the device or context is restored. */
 export type GpuLayer = {
-	/** Paints the stone atlas again in `style`, and sets the shadow and the shading to match. */
 	setStyle(style: ResolvedStyle): void
-	/** The board canvas becomes the board texture, drawn under the stones. */
 	uploadBoard(source: AnyCanvas): void
-	/** The hints canvas becomes the overlay texture, drawn over the stones. */
 	uploadOverlay(source: AnyCanvas): void
-	/** One frame: the board quad, the shadow discs and the stones, then the overlay quad. */
 	draw(args: DrawArgs): void
 	destroy(): void
 }
 
 export type GpuHooks = {
-	/** The style now, for a layer rebuilt after a loss. */
 	style(): ResolvedStyle
-	/** The GPU is gone: the host stops drawing and settles a pending animate. */
 	lost(): void
-	/** A new layer is ready: the host marks everything stale, redraws and resumes playback. */
 	restored(layer: GpuLayer): void
 }
 
 export type GpuDriver = {
-	/** True for WebGPU, whose clip z runs 0 to 1. False for WebGL2, whose clip z runs -1 to 1. */
+	/** WebGPU clips z to 0..1, WebGL2 to -1..1. */
 	zeroToOneDepth: boolean
-	/** Makes the first layer on the canvas, or throws, leaving the canvas's context untaken where it can. `stop` removes the loss watching. */
+	/** Throws on failure, leaving the canvas's context untaken where it can, so another backend can use it. */
 	start(canvas: AnyCanvas, hooks: GpuHooks): Promise<{ layer: GpuLayer; stop: () => void }>
 }
 
-/**
- * The same picture as Canvas 2D from a top-down camera: the board and the path are a Canvas 2D drawing on a textured
- * quad, the stones are one instanced draw of a lathe mesh and their shadows another, and the hints are a second
- * Canvas 2D drawing over the stones. It draws on demand, like Canvas 2D. Everything that is not the GPU API lives
- * here, and the driver supplies the layer. `random` picks Glossy or Paper for a Random style, once per `setBoard`.
- * Tests pass a fixed one.
- */
 export const createGpuBackend = (
 	driver: GpuDriver,
 	random: () => number = Math.random,
@@ -71,21 +55,20 @@ export const createGpuBackend = (
 	let canvas: AnyCanvas | null = null
 	let layer: GpuLayer | null = null
 	let stop: (() => void) | null = null
-	let paper: AnyCanvas | null = null // the board and the path, drawn in 2D then uploaded
-	let overlay: AnyCanvas | null = null // the hints, drawn over the stones
+	let paper: AnyCanvas | null = null
+	let overlay: AnyCanvas | null = null
 	let size = { width: 0, height: 0 }
 	let cam: Camera | null = null
-	let drawProj: Mat4 | null = null // the camera in the driver's depth convention
+	let drawProj: Mat4 | null = null
 	let lay: Layout | null = null
-	let painted = -1 // the playback version the 2D canvases show
-	let paintedFade = -1 // the board crossfade progress they show
-	let stale = true // the layout or the GPU objects changed, so they must be painted again
+	let painted = -1
+	let paintedFade = -1
+	let stale = true
 	let lost = false
-	let starts = 0 // bumped by every init and teardown, so an init that was overtaken can tell
+	let starts = 0 // bumped by every init and teardown, so an overtaken init can tell
 	let board: BoardData = { points: [], lines: [] }
-	let you: Seat = "B" // unflipped until the match says otherwise
+	let you: Seat = "B"
 	let reduced = false
-	// The player's own choices and the textured boards. Each renderer has its own, so two screens never share them.
 	const look = createLookState(random)
 	const art = createBoardArt()
 	// Reused every frame, so drawing allocates nothing but what `sample` returns.
@@ -131,7 +114,6 @@ export const createGpuBackend = (
 		layer.draw({
 			viewProj: drawProj,
 			size,
-			// Like Canvas 2D, the hints are over the stones and are not drawn while a step runs.
 			overlay: !scene.mover && scene.hints.length > 0,
 			base: lay.scale * STONE_R,
 			instances,
@@ -144,7 +126,7 @@ export const createGpuBackend = (
 		animating: look.fading,
 	})
 
-	/** The atlas is painted in one style at a time. Before `init`, and while the GPU is lost, the layer paints it when it is made. */
+	/** With no live layer there is nothing to paint: a new layer paints the style itself. */
 	const repaintStones = () => {
 		if (layer && !lost) {
 			layer.setStyle(look.style())
@@ -155,7 +137,7 @@ export const createGpuBackend = (
 		style: () => look.style(),
 		lost: () => {
 			lost = true
-			playback.stop(true) // the loop stops and a pending animate() resolves
+			playback.stop(true)
 		},
 		restored: (next: GpuLayer) => {
 			layer = next // everything the old layer held died with the device
@@ -181,7 +163,6 @@ export const createGpuBackend = (
 			const mine = starts
 			const started = await driver.start(target, hooks)
 			if (mine !== starts) {
-				// dispose or another init ran while the driver was starting
 				started.stop()
 				started.layer.destroy()
 				return
@@ -216,7 +197,7 @@ export const createGpuBackend = (
 		setBoardTheme(theme) {
 			const now = performance.now()
 			if (look.setTheme(theme, now, reduced || !layer || lost)) {
-				stale = true // an instant change leaves the fade at 1, so the board must be painted again
+				stale = true // an instant change leaves the fade at 1, so repaint the board
 				redraw(now)
 				playback.wake()
 			}

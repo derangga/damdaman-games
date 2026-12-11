@@ -5,18 +5,14 @@ import { m } from "../paraglide/messages.js"
 import { choiceText, DAM_PENALTIES, KINGS, MODES, PROMOTIONS } from "../rule-choices"
 import type { PlacedStone } from "../ui/mini-board"
 
-/**
- * What the rules page says, as data, so a test can check it against the engine. The numbers and the preset changes
- * come from `customRules`, `presetRules` and `CLOCK`. The labels are the messages Setup shows.
- */
+/** Data, so a test can check it against the engine. */
 
 const DEFAULTS = customRules()
 
-/** Stones one player starts with: the engine's start position, counted. */
 const stonesPerPlayer = (mode: Mode) =>
 	[...initialState(customRules({ mode }), "A").board.values()].filter((s) => s.seat === "A").length
 
-// Every option the player can set per match, in the order Setup lists them.
+// In the order Setup lists them.
 const FIELDS = [
 	"backwardMove",
 	"mustCapture",
@@ -51,7 +47,6 @@ const valuesOf = (rules: RulesConfig): Record<Field, string> => ({
 	drawAfterQuietMoves: String(rules.drawAfterQuietMoves),
 })
 
-/** The options a preset sets differently from the defaults of the same board, each as "label: value". */
 export const presetChanges = (name: PresetName, mode: Mode) => {
 	const rules = presetRules(name, mode)
 	const base = customRules({ mode })
@@ -64,13 +59,11 @@ export const presetChanges = (name: PresetName, mode: Mode) => {
 export type OptionRow = {
 	label: string
 	help: string
-	/** The values the player can pick, or none for a switch or a number. */
 	choices: ReadonlyArray<string>
-	/** The default, or null where it depends on the board. */
+	/** Null where the default depends on the board. */
 	fallback: string | null
 }
 
-/** Every option of Setup in plain words: the label and the values are Setup's messages, the help is only here. */
 export const optionRows = (): ReadonlyArray<OptionRow> => {
 	const defaults = valuesOf(DEFAULTS)
 	const row = (
@@ -126,7 +119,7 @@ export type Board = {
 	path?: ReadonlyArray<PointId>
 }
 
-/** A picture of the rules: boards drawn from the engine's points, and the sentence that says what they show. White (B) moves, red (A) answers. */
+/** White (B) moves, red (A) answers. */
 export type Figure = { boards: ReadonlyArray<Board>; caption: () => string }
 
 export const FIGURES = {

@@ -10,10 +10,6 @@ export const contentSize = (el: HTMLElement): [number, number] => {
 }
 
 // shortcut: reads devicePixelRatio per resize, so a zoom that keeps the CSS size stays blurry until the next resize.
-/**
- * Calls `onSize` now and on every resize of the canvas's content box. Main thread only: a worker has no DOM to
- * measure, so it is told the size. Returns the function that stops watching.
- */
 export const observeSize = (
 	canvas: HTMLCanvasElement,
 	onSize: (width: number, height: number, dpr: number) => void,

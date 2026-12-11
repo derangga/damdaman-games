@@ -4,7 +4,7 @@ import { Atom } from "effect/reactivity"
 
 export type Choice = PresetName | "custom"
 
-/** What the player has picked on the setup screen. The draw field is kept as typed so it can be cleared and typed again. */
+/** The draw field is kept as typed, so it can be cleared and typed again. */
 export type SetupChoices = {
 	mode: Mode
 	choice: Choice
@@ -14,10 +14,7 @@ export type SetupChoices = {
 
 const start = presetRules("klasik", 16)
 
-/**
- * Kept in an atom, not in the screen, so a visit to the rules page and back finds the choices as they were.
- * It lives until the page closes: a reload starts from Klasik again.
- */
+/** An atom, so the choices survive a visit to the rules page and back. */
 export const setupAtom = Atom.keepAlive(
 	Atom.make<SetupChoices>({
 		mode: 16,

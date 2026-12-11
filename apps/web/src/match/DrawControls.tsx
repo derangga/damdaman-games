@@ -1,9 +1,6 @@
 import { m } from "../paraglide/messages.js"
 
-/**
- * Offer draw and Resign, as the match menu and the desktop foot both show them. `offered` is this player's own offer,
- * and `locked` is any offer: the Room ignores a second one while one waits.
- */
+/** `offered` is this player's own offer, `locked` is any: the Room ignores a second one while one waits. */
 export const DrawControls = (props: {
 	offered: boolean
 	locked: boolean

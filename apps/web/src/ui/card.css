@@ -1,4 +1,3 @@
-/* Player card and timer ring: shared, so they know nothing about a screen. */
 .card {
 	display: flex;
 	align-items: center;
@@ -11,7 +10,6 @@
 		background-color 200ms var(--ease-out),
 		box-shadow 200ms var(--ease-out);
 }
-/* The player to move: the yellow outline. */
 .card[data-active="true"] {
 	background: var(--color-sky-deep);
 	border-color: transparent;
@@ -29,7 +27,7 @@
 	font-weight: 700;
 	font-size: var(--text-sm);
 }
-/* The sides differ in shape too: A is white with a navy ring, B solid red. */
+/* The sides differ in shape, not only colour. */
 .avatar[data-seat="A"] {
 	background: var(--stone-b);
 	color: var(--color-on-sun);
@@ -72,7 +70,6 @@
 	font-weight: 600;
 }
 
-/* Timer ring */
 .ring {
 	position: relative;
 	flex: none;
@@ -109,7 +106,6 @@
 	font-size: 12px;
 	font-variant-numeric: tabular-nums;
 }
-/* The warning seconds: the number grows to 106% and back on each tick. */
 .ring[data-warning="true"] .ring-seconds {
 	animation: tick 120ms var(--ease-out);
 }

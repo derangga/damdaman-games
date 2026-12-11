@@ -5,14 +5,10 @@ import { cameFromApp, screens, useNavigate } from "./router"
 import type { Route } from "./router"
 import "./reading-frame.css"
 
-/**
- * Back to the screen the player came from. A page opened cold has none, so Back goes to the landing page: a signed-out
- * visitor stays there, and a signed-in player is sent on to the lobby by App, whichever way they reached it.
- */
+/** A page opened cold has nothing to go back to, so Back goes to the landing page. */
 const BackLink = () => {
 	const navigate = useNavigate()
 	const onClick = (event: MouseEvent) => {
-		// Let the browser handle new-tab clicks and other modified clicks.
 		if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
 			return
 		}
@@ -43,7 +39,6 @@ const BackLink = () => {
 	)
 }
 
-/** The frame of a page that is read, not played, such as the rules and the privacy page. It works signed in or out, and has no tabs. */
 export const ReadingFrame = (props: { route: Route; children: Element }) => (
 	<div class="reading" style={{ "view-transition-name": `page-${props.route}` }}>
 		<header class="reading-header">

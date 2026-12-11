@@ -63,7 +63,6 @@ describe("pick", () => {
 		const l = layout(board16, sizes[0]!, "B")
 		expect(pick(l, 0, 0)).toBeNull()
 		const p = toScreen(l, "2,4")!
-		// Midway between two neighbours is half a step from both.
 		expect(pick(l, p.x + l.scale * 0.5, p.y)).toBeNull()
 		expect(pick(l, p.x + l.scale * 0.45, p.y)).toBe("2,4")
 	})

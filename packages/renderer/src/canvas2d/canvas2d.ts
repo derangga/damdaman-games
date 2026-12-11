@@ -9,15 +9,13 @@ import { HOP_PEAK } from "../shared/timeline"
 import { createBoardArt } from "./board-art"
 import { drawHints, drawPath, drawStone, drawStones } from "./draw"
 
-/** `random` picks Glossy or Paper for a Random style, once per `setBoard`. Tests pass a fixed one. */
 export const createCanvas2DRenderer = (random: () => number = Math.random): Backend => {
 	let canvas: AnyCanvas | null = null
 	let ctx: Ctx2D | null = null
 	let size = { width: 0, height: 0 }
 	let board: BoardData = { points: [], lines: [] }
-	let you: Seat = "B" // unflipped until the match says otherwise
+	let you: Seat = "B"
 	let reduced = false
-	// The player's own choices and the textured boards. Each renderer has its own, so two screens never share them.
 	const look = createLookState(random)
 	const art = createBoardArt()
 
@@ -29,7 +27,7 @@ export const createCanvas2DRenderer = (random: () => number = Math.random): Back
 		if (!ctx || !l) {
 			return
 		}
-		// Reset the transform each time so the buffer is cleared in device pixels.
+		// Reset the transform so the buffer is cleared in device pixels.
 		ctx.setTransform(1, 0, 0, 1, 0, 0)
 		ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height)
 		const dpr = ctx.canvas.width / size.width
@@ -40,7 +38,7 @@ export const createCanvas2DRenderer = (random: () => number = Math.random): Back
 		const style = look.style()
 		if (!moving) {
 			drawStones(ctx, l, stones, you, fx, null, style)
-			return drawHints(ctx, l, hints, new Set(stones.map((st) => st.point))) // over the stones, so a stone that can move shows its ring
+			return drawHints(ctx, l, hints, new Set(stones.map((st) => st.point))) // over the stones, so a movable stone shows its ring
 		}
 
 		drawStones(ctx, l, stones, you, fx, moving.point, style)

@@ -18,7 +18,6 @@ const isUsername = Schema.is(Username)
 
 type UsernameState = "idle" | "saving" | "saved" | "taken" | "failed"
 
-/** The one line under the field: the format error first, then the server's answer, else the hint. */
 const usernameNote = (formatError: boolean, state: UsernameState) => {
 	if (formatError) {
 		return m.settings_username_invalid()
@@ -32,12 +31,6 @@ const usernameNote = (formatError: boolean, state: UsernameState) => {
 	return state === "saved" ? m.settings_username_saved() : m.settings_username_hint()
 }
 
-/**
- * The username, saved with its own button because a name is not a setting to flip: the server checks it, and another
- * player may hold it. The text is lowercased as it is typed, since a username has no capitals. The format error shows
- * after the field loses focus or on Save, never while the player is still typing "ab" on the way to "abc", and it goes
- * as soon as the text is valid. A name the server refuses shows its own message.
- */
 const UsernameField = (props: {
 	username: string | null
 	onSaved: (username: Username) => void
@@ -99,7 +92,6 @@ const UsernameField = (props: {
 					{state() === "saving" ? m.settings_username_saving() : m.settings_username_save()}
 				</Button.Slate>
 			</div>
-			{/* Live, so a screen reader hears the answer to Save and the format error. */}
 			<p
 				id="settings-username-note"
 				class={
@@ -113,16 +105,13 @@ const UsernameField = (props: {
 	)
 }
 
-/** Who is signed in, the username, Sign out and Delete account. */
 export const SettingsAccount = () => {
 	const navigate = useNavigate()
 	const [busy, setBusy] = createSignal(false)
 	const [failed, setFailed] = createSignal(false)
 
-	// Who is signed in. With no profile to show, there are just the buttons.
 	const { me, saveUsername } = useMe()
 
-	// Sign out and Delete account ask first, so a stray tap does not end the session or the account.
 	let signOutDialog: HTMLDialogElement | undefined
 	let deleteDialog: HTMLDialogElement | undefined
 	const [deleteProblem, setDeleteProblem] = createSignal<"in_match" | "failed" | null>(null)
@@ -148,16 +137,14 @@ export const SettingsAccount = () => {
 		if (ok) {
 			// Close the lobby socket, or it stays open on the old session.
 			disconnectLobby()
-			// The audio context ends with the session. The next tap opens a new one.
 			closeAudio()
-			// Replace, so Back does not return to a screen that needs a session.
 			navigate("landing", { replace: true })
 		} else {
 			setFailed(true)
 		}
 	}
 
-	// The dialog stays open while the request runs, so the press is answered at once and Escape cannot hide it.
+	// The dialog stays open while the request runs, so Escape cannot hide it.
 	const [deleting, setDeleting] = createSignal(false)
 	const removeAccount = async () => {
 		setBusy(true)
@@ -168,7 +155,6 @@ export const SettingsAccount = () => {
 		setDeleting(false)
 		deleteDialog?.close()
 		if (result === "deleted") {
-			// Like sign out: the session is gone, so close the lobby socket and the audio context.
 			disconnectLobby()
 			closeAudio()
 			markAccountDeleted()
@@ -231,7 +217,6 @@ export const SettingsAccount = () => {
 					</p>
 				)}
 			</Show>
-			{/* A modal: Escape closes it, Tab stays inside, and focus goes back to Sign out. */}
 			<dialog
 				ref={(node) => (signOutDialog = node)}
 				class="settings-confirm"
@@ -241,7 +226,6 @@ export const SettingsAccount = () => {
 				<h2 id="settings-confirm-title">{m.settings_sign_out_title()}</h2>
 				<p id="settings-confirm-body">{m.settings_sign_out_body()}</p>
 				<div class="settings-confirm-buttons">
-					{/* Focus starts on the safe choice, so a stray Enter keeps the session. */}
 					<Button.Paper autofocus onClick={() => signOutDialog?.close()}>
 						{m.settings_stay_signed_in()}
 					</Button.Paper>
@@ -278,7 +262,6 @@ export const SettingsAccount = () => {
 					<p class="settings-confirm-warning">{m.settings_delete_undo()}</p>
 				</div>
 				<div class="settings-confirm-buttons">
-					{/* Focus starts on the safe choice, so a stray Enter keeps the account. */}
 					<Button.Paper autofocus disabled={deleting()} onClick={() => deleteDialog?.close()}>
 						{m.button_cancel()}
 					</Button.Paper>

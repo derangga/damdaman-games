@@ -11,7 +11,7 @@ import {
 import type { MatchStats, PointId } from "@damdaman/protocol"
 import { Context, Effect, Layer, Option, Schema } from "effect"
 
-/** Bumped when the tables below change. A Room that wakes with an older version ends as aborted. */
+/** Bump when the tables below change. */
 export const SCHEMA_VERSION = 1
 
 export class StorageFailed extends Schema.TaggedError<StorageFailed>()("StorageFailed", {
@@ -27,10 +27,8 @@ const GameJson = Schema.fromJsonString(GameState)
 const SeatList = Schema.fromJsonString(Schema.Array(Seat))
 const SummaryJson = Schema.fromJsonString(MatchSummary)
 
-/** One row of `outbox`: the summary D1 has not taken yet, and how many writes failed. */
 const OutboxRow = Schema.Struct({ summary: SummaryJson, attempts: Schema.Int })
 
-/** One joined row of `meta` and `state`. The JSON columns decode with their protocol schemas. */
 const RoomRow = Schema.Struct({
 	room_id: RoomId,
 	setup: SetupJson,
@@ -58,27 +56,17 @@ export type RoomMeta = {
 export type RoomState = {
 	readonly seq: number
 	readonly game: GameState
-	/** Epoch ms. `null` until the match starts. */
 	readonly turnDeadline: number | null
 	readonly drawOffer: Seat | null
 	readonly rematchReady: ReadonlyArray<Seat>
-	/** Seats that have connected at least once. Both of them start the match. */
 	readonly seatsSeen: ReadonlyArray<Seat>
-	/** Kings made and DAM calls so far, from `tallies`. */
 	readonly stats: MatchStats
-	/**
-	 * Each seat's bank from `clock`, saved when its last turn ended. `None` is a full bank: the seat has not moved, or the
-	 * Room began before the bank clock. The seat to move runs on `turnDeadline` instead.
-	 */
+	/** `None` is a full bank: the seat has not moved, or the Room began before the bank clock. */
 	readonly banks: Readonly<Record<Seat, Option.Option<number>>>
 }
 
-/**
- * One row of `deadlines`. A reconnect deadline belongs to a seat. `release` is the mark "the users are not released
- * yet": its row exists from `close` until both `User.release` calls have answered, and its time is the next try.
- * `afk_ask` is when the seat to move is asked whether it is still there, and `afk_answer` is when an unanswered ask
- * ends the match. A playing match has one or the other, never both.
- */
+// The `release` row exists from `close` until both `User.release` calls answer.
+// A playing match has `afk_ask` or `afk_answer`, never both.
 const SEATLESS = [
 	"start",
 	"turn",
@@ -102,43 +90,26 @@ const DeadlineRow = Schema.Union([
 	Schema.Struct({ kind: Schema.Literal("reconnect"), seat: Seat, at: Schema.Int }),
 ])
 
-/** The `seat` column: the seat of a reconnect deadline, empty for the rest. */
 const seatColumn = (deadline: Deadline) => (deadline.kind === "reconnect" ? deadline.seat : "")
 
 export type NewRoom = Omit<RoomMeta, "status"> & {
 	readonly game: GameState
-	/** Epoch ms. `init` saves it as the start deadline. */
 	readonly startDeadline: number
 }
 
-/**
- * The Room's own SQLite. Production runs it on `ctx.storage.sql` (`room.ts` in `objects`); tests run it on
- * SQLite in memory. Every service method fails with `StorageFailed` only, and callers let that die.
- */
 export class RoomStorage extends Context.Service<
 	RoomStorage,
 	{
-		/** Creates the tables if they are missing, and ends the match of a Room that has an older schema. */
 		readonly migrate: Effect.Effect<void, StorageFailed>
 		readonly load: Effect.Effect<
 			Option.Option<{ readonly meta: RoomMeta; readonly state: RoomState }>,
 			StorageFailed
 		>
-		/** `meta`, `state` and the start deadline in one transaction. */
 		readonly init: (room: NewRoom) => Effect.Effect<void, StorageFailed>
-		/**
-		 * Records that the seat connected. When both seats have, a waiting match starts: status `playing`,
-		 * `turn_deadline`, the turn and `afk_ask` deadline rows saved, and the start deadline dropped, all in one transaction.
-		 */
 		readonly markSeen: (
 			seat: Seat,
 			start: { readonly turnDeadline: number; readonly afkAt: number },
 		) => Effect.Effect<void, StorageFailed>
-		/**
-		 * One transaction: the new `game`, `seq`, `turn_deadline` and the turn deadline row, the mover's `bank` in `clock`,
-		 * a fresh `afk_ask` at `afkAt` with no `afk_answer`, a `moves` row (kind turn), and a king counted in `tallies` when
-		 * the turn promoted. It drops a pending draw offer unless `seat` made it.
-		 */
 		readonly commitTurn: (turn: {
 			readonly seq: number
 			readonly seat: Seat
@@ -153,10 +124,6 @@ export class RoomStorage extends Context.Service<
 			readonly afkAt: number
 			readonly at: number
 		}) => Effect.Effect<void, StorageFailed>
-		/**
-		 * One transaction: the new `game`, `seq` (the turn deadline stays), a fresh `afk_ask` at `afkAt` with no
-		 * `afk_answer`, a `moves` row (kind dam), and a DAM call counted in `tallies`.
-		 */
 		readonly commitDam: (claim: {
 			readonly seq: number
 			readonly seat: Seat
@@ -167,69 +134,36 @@ export class RoomStorage extends Context.Service<
 		}) => Effect.Effect<void, StorageFailed>
 		readonly setDrawOffer: (seq: number, by: Seat) => Effect.Effect<void, StorageFailed>
 		readonly clearDrawOffer: (seq: number) => Effect.Effect<void, StorageFailed>
-		/**
-		 * One transaction: status `ended`, `seq`, no turn deadline or draw offer, no start, turn, afk or reconnect deadline
-		 * rows, the summary in the `outbox`, and the `outbox` deadline (at `outboxAt`) and `rematch` deadline (at
-		 * `rematchAt`) saved.
-		 */
 		readonly endMatch: (
 			seq: number,
 			summary: MatchSummary,
 			at: { readonly rematchAt: number; readonly outboxAt: number },
 		) => Effect.Effect<void, StorageFailed>
-		/** The summary D1 has not taken yet, with the number of writes that failed. `None` once D1 has it. */
 		readonly outbox: Effect.Effect<
 			Option.Option<{ readonly summary: MatchSummary; readonly attempts: number }>,
 			StorageFailed
 		>
-		/** One transaction: the `outbox` row and the `outbox` deadline removed. */
 		readonly clearOutbox: Effect.Effect<void, StorageFailed>
-		/** One transaction: `attempts` saved on the `outbox` row, and the `outbox` deadline moved to `at`. */
 		readonly retryOutbox: (attempts: number, at: number) => Effect.Effect<void, StorageFailed>
-		/**
-		 * One transaction: status `closed`, `rematch_ready` emptied, the `rematch` deadline removed, and the `cleanup` and
-		 * `release` deadlines saved. Does nothing unless the status is `ended`. Emptying `rematch_ready` is what keeps
-		 * "closed with both seats ready" for a room that closed by a move (`closeMoved`).
-		 */
+		/** Empties `rematch_ready`, so only a room closed by `closeMoved` is closed with both seats ready. */
 		readonly close: (cleanupAt: number, releaseAt: number) => Effect.Effect<void, StorageFailed>
-		/**
-		 * One transaction: `seat` added to `rematch_ready`, which a repeat leaves as it is. Answers the seats that are
-		 * ready, in the order they pressed. `seq` stays: the ready seats are not match state.
-		 */
+		/** `seq` stays: the ready seats are not match state. */
 		readonly markRematchReady: (seat: Seat) => Effect.Effect<ReadonlyArray<Seat>, StorageFailed>
-		/**
-		 * `close` for a rematch: status `closed`, `rematch_ready` left as it is (both seats: that is how a closed room
-		 * says it moved), the `rematch` deadline removed, the `cleanup` deadline saved, and no `release` deadline,
-		 * because the users moved to the new room. Answers whether it closed the room, so the one call
-		 * that did is the one that tells the sockets. Does nothing unless the status is `ended`.
-		 */
+		// Keeps both seats in `rematch_ready` (that means the room moved) and saves no `release`: the users moved too.
+		// True only for the call that closed the room, so only that one tells the sockets.
 		readonly closeMoved: (cleanupAt: number) => Effect.Effect<boolean, StorageFailed>
-		/** Empties the Durable Object's storage, tables included. Call `migrate` after it if the instance goes on. */
+		/** Call `migrate` after it if the instance goes on. */
 		readonly deleteAll: Effect.Effect<void, StorageFailed>
-		/** Every deadline, earliest first. */
 		readonly deadlines: Effect.Effect<ReadonlyArray<Deadline>, StorageFailed>
-		/** Saves the deadline, replacing the one of the same kind and seat. */
 		readonly putDeadline: (deadline: Deadline) => Effect.Effect<void, StorageFailed>
-		/** Removes the deadline of that kind and seat, if there is one. */
 		readonly dropDeadline: (deadline: Deadline) => Effect.Effect<void, StorageFailed>
-		/** One transaction: the seat's reconnect deadline saved and `seq` + 1. Answers the new `seq`. */
 		readonly startReconnect: (seat: Seat, at: number) => Effect.Effect<number, StorageFailed>
-		/**
-		 * One transaction: the seat's reconnect deadline removed and `seq` + 1. Answers the new `seq`, or `None` when
-		 * the seat had no reconnect deadline, and then nothing changes.
-		 */
 		readonly clearReconnect: (seat: Seat) => Effect.Effect<Option.Option<number>, StorageFailed>
-		/** One transaction: `afk_ask` removed, `afk_answer` saved at `answerAt`, and `seq` + 1. Answers the new `seq`. */
 		readonly askAfk: (answerAt: number) => Effect.Effect<number, StorageFailed>
-		/**
-		 * One transaction: `afk_answer` removed, `afk_ask` saved at `askAt`, and `seq` + 1. Answers the new `seq`, or `None`
-		 * when no ask was waiting, and then nothing changes.
-		 */
 		readonly answerAfk: (askAt: number) => Effect.Effect<Option.Option<number>, StorageFailed>
 	}
 >()("RoomStorage") {}
 
-/** The two things a SQLite needs to give the Room: run a statement, and run several as one transaction. */
 export interface SqlRunner {
 	readonly exec: (
 		sql: string,
@@ -291,12 +225,10 @@ const TABLES = [
 	)`,
 ]
 
-/** One row of `tallies`. A seat with no row has made no king and called no DAM. */
 const TallyRow = Schema.Struct({ seat: Seat, kings: Schema.Int, dams: Schema.Int })
 
 const NO_STATS: MatchStats = { kings: { A: 0, B: 0 }, dams: { A: 0, B: 0 } }
 
-/** One row of `clock`. */
 const BankRow = Schema.Struct({ seat: Seat, bank_ms: Schema.Int })
 
 const attempt = <A>(use: () => A) =>
@@ -306,19 +238,19 @@ const attempt = <A>(use: () => A) =>
 	})
 
 export const layerSql = (sql: SqlRunner) => {
-	/** `seq` + 1, for a message the Room sends with no game action behind it. Call it inside a transaction. */
+	/** Call inside a transaction. */
 	const bumpSeq = () => {
 		sql.exec("UPDATE state SET seq = seq + 1 WHERE id = 1")
 		return Schema.decodeUnknownSync(Seq)(sql.exec("SELECT seq FROM state WHERE id = 1")[0]?.seq)
 	}
-	/** One more king or DAM call for the seat. Call it inside a transaction. */
+	/** Call inside a transaction. */
 	const tally = (seat: Seat, column: "kings" | "dams") =>
 		sql.exec(
 			`INSERT INTO tallies (seat, ${column}) VALUES (?, 1)
 			ON CONFLICT (seat) DO UPDATE SET ${column} = ${column} + 1`,
 			[seat],
 		)
-	/** The seat to move starts a fresh wait for the still-there ask. Call it inside a transaction. */
+	/** Call inside a transaction. */
 	const restartAfk = (askAt: number) => {
 		sql.exec("DELETE FROM deadlines WHERE kind = 'afk_answer'")
 		sql.exec("INSERT OR REPLACE INTO deadlines (kind, seat, at) VALUES ('afk_ask', '', ?)", [askAt])

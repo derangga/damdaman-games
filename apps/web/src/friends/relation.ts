@@ -1,9 +1,6 @@
 import type { Api, UserId } from "@damdaman/protocol"
 
-/**
- * How the player stands with `userId`. Once the lists are loaded they are the truth, and they follow `friends:changed`,
- * so a search card that was right a minute ago does not stay wrong. Until then the search's own answer is all there is.
- */
+/** The loaded lists beat the search's answer: they follow `friends:changed`, so they do not go stale. */
 export const relationIn = (
 	list: Api.FriendsList | null,
 	userId: UserId,

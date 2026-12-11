@@ -80,20 +80,20 @@ describe("stone styles", () => {
 	test("Random is fixed for a match and picked again for the next", () => {
 		const draws = [0.1, 0.9, 0.9]
 		const look = createLookState(() => draws.shift() ?? 0)
-		look.setStyle("random") // 0.1: Glossy
+		look.setStyle("random")
 		for (let i = 0; i < 20; i++) {
 			expect(look.style()).toBe("glossy")
 		}
-		expect(look.newMatch()).toBe(true) // 0.9: Paper
+		expect(look.newMatch()).toBe(true)
 		expect(look.style()).toBe("paper")
-		expect(look.newMatch()).toBe(false) // 0.9 again: no change
+		expect(look.newMatch()).toBe(false)
 		expect(look.style()).toBe("paper")
 	})
 
 	test("choosing Random again mid-match keeps the draw", () => {
 		const draws = [0.1, 0.9]
 		const look = createLookState(() => draws.shift() ?? 0)
-		look.setStyle("random") // 0.1: Glossy
+		look.setStyle("random")
 		expect(look.setStyle("random")).toBe(false)
 		expect(look.style()).toBe("glossy")
 		expect(draws).toEqual([0.9]) // not drawn again
@@ -157,7 +157,7 @@ describe("createLookState", () => {
 		expect(mine.board(0).to).toBe("kite")
 		expect(mine.style()).toBe("paper")
 		expect(theirs.board(0).to).toBe("terrazzo")
-		expect(theirs.style()).toBe("paper") // its own Random draw, 0.9
+		expect(theirs.style()).toBe("paper")
 	})
 })
 
@@ -205,7 +205,7 @@ describe("the frame loop during a fade", () => {
 	test("a step that ends mid-fade leaves the loop running until the fade ends", async () => {
 		const fadeEnd = 1600
 		clock.cancelAnimationFrame = (id) => {
-			frames[id - 1] = () => {} // a cancelled frame does not run
+			frames[id - 1] = () => {}
 		}
 		const p = createPlayback({ draw: () => {}, animating: (now) => now > 500 && now < fadeEnd })
 		p.updateStones([{ point: "2,3", seat: "A", king: false }])
@@ -217,8 +217,8 @@ describe("the frame loop during a fade", () => {
 				cb(now)
 			}
 		}
-		tick(1000) // the step starts
-		tick(1500) // the step is over, the fade is not
+		tick(1000)
+		tick(1500)
 		await run
 		expect(frames).toHaveLength(1)
 		tick(1700)

@@ -8,7 +8,6 @@ const LABELS: Record<Api.Presence, () => string> = {
 	offline: m.friends_presence_offline,
 }
 
-/** The dot and the words of a friend's presence. The dot is a second cue: the label always says it. */
 export const PresenceLabel = (props: { presence: Api.Presence; id?: string }) => (
 	<span id={props.id} class="presence">
 		<span class={`presence-dot presence-${props.presence}`} aria-hidden="true" />

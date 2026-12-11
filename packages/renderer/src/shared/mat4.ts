@@ -33,7 +33,6 @@ export const lookAt = (eye: Vec3, target: Vec3, up: Vec3): Mat4 => {
 	const f = unit(sub(target, eye))
 	const s = unit(cross(f, up))
 	const u = cross(s, f)
-	// Rows are right, up and backward, then the eye moves to the origin.
 	return new Float32Array([
 		s[0],
 		u[0],
@@ -71,10 +70,8 @@ export const multiply = (a: Mat4, b: Mat4): Mat4 => {
 
 const TO_ZERO_ONE = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0.5, 0, 0, 0, 0.5, 1]) // z' = 0.5 z + 0.5 w
 
-/** A GL projection recast for a depth range of 0 to 1, the one WebGPU clips to. x, y and the perspective divide stay as they were. */
 export const depthZeroToOne = (m: Mat4): Mat4 => multiply(TO_ZERO_ONE, m)
 
-/** The inverse, by cofactors. Throws when the matrix is singular, which no camera here is. */
 export const invert = (m: Mat4): Mat4 => {
 	const [a00 = 0, a01 = 0, a02 = 0, a03 = 0, a10 = 0, a11 = 0, a12 = 0, a13 = 0] = m
 	const [a20 = 0, a21 = 0, a22 = 0, a23 = 0, a30 = 0, a31 = 0, a32 = 0, a33 = 0] = m.subarray(8)
@@ -115,7 +112,6 @@ export const invert = (m: Mat4): Mat4 => {
 	])
 }
 
-/** Applies `m` to a point, then divides by w. */
 export const transformPoint = (m: Mat4, x: number, y: number, z: number): Vec3 => {
 	const w = at(m, 3) * x + at(m, 7) * y + at(m, 11) * z + at(m, 15)
 	return [

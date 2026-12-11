@@ -1,7 +1,6 @@
 const at = (t: number, a: number, b: number) =>
 	3 * a * (1 - t) ** 2 * t + 3 * b * (1 - t) * t ** 2 + t ** 3
 
-/** A CSS cubic-bezier(x1, y1, x2, y2) as a function of progress 0..1, solved by bisection on x. */
 const cubicBezier = (x1: number, y1: number, x2: number, y2: number) => {
 	return (x: number) => {
 		if (x <= 0) {
@@ -23,7 +22,7 @@ const cubicBezier = (x1: number, y1: number, x2: number, y2: number) => {
 	}
 }
 
-// The motion tokens of apps/web/src/tokens.css.
+// Must match the motion tokens in apps/web/src/tokens.css.
 export const easeOut = cubicBezier(0.23, 1, 0.32, 1)
 export const easeInOut = cubicBezier(0.37, 0, 0.63, 1)
 

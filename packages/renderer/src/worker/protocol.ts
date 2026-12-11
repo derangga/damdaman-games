@@ -1,8 +1,7 @@
 import type { AnimStep, BoardTheme, PointId, Renderer, StoneStyle } from "../renderer"
 
-/** The messages between the page and the render worker. Plain data only, so structured clone carries them. */
+/** Plain data only, so structured clone carries it. */
 
-/** The `Renderer` methods that return nothing, each with its arguments. */
 type VoidMethod =
 	| "setBoard"
 	| "setBoardTheme"
@@ -16,7 +15,7 @@ export type CallMessage = {
 }[VoidMethod]
 
 export type ToWorker =
-	/** The canvas goes in the transfer list. The theme and style are set on the backend before its `init`. */
+	/** The canvas goes in the transfer list. */
 	| { type: "init"; canvas: OffscreenCanvas; theme: BoardTheme; style: StoneStyle }
 	| { type: "resize"; width: number; height: number; dpr: number }
 	| CallMessage
@@ -30,5 +29,4 @@ export type ToMain =
 	| { type: "failed"; message: string }
 	| { type: "animated"; id: number }
 	| { type: "picked"; id: number; point: PointId | null }
-	/** How many animation frames the worker has run since it started. */
 	| { type: "frames"; id: number; count: number }

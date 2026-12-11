@@ -1,4 +1,3 @@
-/* A switch: a checkbox you can focus, drawn as a track. */
 .toggle {
 	position: relative;
 	display: flex;

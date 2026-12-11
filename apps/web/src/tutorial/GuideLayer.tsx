@@ -5,18 +5,14 @@ import { createMemo, createSignal, onSettled, Show } from "solid-js"
 import { useReducedMotion } from "../ui/useReducedMotion"
 import type { Guide } from "./lesson"
 
-/** The ring around the stone to move, in grid steps: just outside the renderer's hint ring (the stone is 0.34, its hint 0.41). */
+/** In grid steps, just outside the renderer's hint ring. */
 const RING = 0.46
 const HEAD = 0.26
 
 type Size = { width: number; height: number }
 type Pt = { x: number; y: number }
 
-/**
- * A ring on the stone to move and an arrow to where it goes, drawn over the canvas. The SVG fills the board's box,
- * which is the canvas's box too, so the renderer's `layout` places the points the same way it places the stones.
- * It takes no taps. A point the board does not have draws nothing.
- */
+/** The SVG fills the canvas's box, so the renderer's `layout` places points as it places stones. */
 export const GuideLayer = (props: { guide: Guide | undefined; mode: Mode }) => {
 	let svg: SVGSVGElement | undefined
 	const [size, setSize] = createSignal<Size | null>(null)
@@ -82,9 +78,7 @@ export const GuideLayer = (props: { guide: Guide | undefined; mode: Mode }) => {
 	)
 }
 
-/** A line with a head at `to`, kept clear of the stone at `from` so the ring and the arrow do not pile up. */
 const Arrow = (props: { from: Pt; to: Pt; scale: number }) => {
-	// Nothing when the points sit on each other, or the stone's ring already covers the way.
 	const stem = createMemo(() => {
 		const from = props.from
 		const to = props.to

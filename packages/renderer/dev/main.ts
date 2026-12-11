@@ -1,8 +1,5 @@
-// Visual check for the renderer backends. Run: bun packages/renderer/dev/serve.ts
-// Add ?backend=webgpu, ?backend=webgl2 or ?backend=canvas2d to force a main-thread backend. With ?backend=worker, or
-// none, the board is drawn in a worker where the browser allows it, and "Block main thread" shows the worker kept
-// drawing. Add ?still for the fixed start position with its path and hints and no animation: take the screenshot when
-// <html data-ready> is set. The gate compares ?backend=webgpu&still with ?backend=webgl2&still, see docs/guides/local-development.md, "Compare the renderer backends".
+// Run: bun packages/renderer/dev/serve.ts. Query: ?backend=webgpu|webgl2|canvas2d|worker, ?still for a fixed picture.
+// See docs/guides/local-development.md, "Compare the renderer backends".
 import {
 	createCanvas2DRenderer,
 	createRenderer,
@@ -21,7 +18,6 @@ const forced = {
 	canvas2d: createCanvas2DRenderer,
 }
 const backend = new URLSearchParams(location.search).get("backend")
-/** A renderer for a canvas. `size` is set when the page must feed it the size, `frames` when it draws in a worker. */
 const create = (canvas: HTMLCanvasElement) => {
 	if (backend === "webgpu" || backend === "webgl2" || backend === "canvas2d") {
 		const main = forced[backend]()
@@ -44,7 +40,6 @@ const startTheme = THEME_IDS.find((id) => id === params.get("theme")) ?? "toy"
 const startStyle = STYLES.find((id) => id === params.get("style")) ?? "glossy"
 const still = params.has("still")
 
-/** One theme picker and one style picker for a canvas. Each changes only its own renderer. */
 const addPicks = (id: string, r: Renderer) => {
 	const box = document.querySelector(`.picks[data-for="${id}"]`)
 	const pick = <T extends string>(
@@ -118,7 +113,6 @@ const show = async (id: string, b: BoardData, you: Seat) => {
 	}
 }
 
-/** Where a renderer draws, for its caption: the forced backend, else a worker or the main thread. */
 const drawnBy = (forcedBackend: boolean, inWorker: boolean) => {
 	if (forcedBackend) {
 		return backend
@@ -135,7 +129,6 @@ if (still) {
 	}, 500)
 }
 
-// A slide, then a hop over a stone that the first move clears a landing for.
 document.querySelector("#play")?.addEventListener("click", () => {
 	for (const { r, stones } of players) {
 		r.showPath([], [])
@@ -147,8 +140,7 @@ document.querySelector("#play")?.addEventListener("click", () => {
 	}
 })
 
-// A stone that slides back and forth for about 4 s, so frames are due during the whole block. The count is the
-// worker's own, so it shows whether the board kept drawing while this thread did nothing.
+// Keeps frames due for the whole block, so the worker's frame count shows whether the board kept drawing.
 const blockFrames = document.querySelector("#block-frames")
 const block = async () => {
 	const worker = players.find((p) => p.frames)

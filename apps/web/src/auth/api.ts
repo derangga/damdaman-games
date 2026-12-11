@@ -6,10 +6,7 @@ import { markSignedIn } from "./hint"
 
 export type Me = Api.Me
 
-/**
- * The signed-in user. Any failure, a 401 included, counts as signed out. A success marks the sign-in hint. A null
- * leaves it, because null is also offline.
- */
+/** Null also means offline, so only a success touches the sign-in hint. */
 export const fetchMe = (): Promise<Me | null> =>
 	runApi((client) =>
 		client.auth.me().pipe(
@@ -23,7 +20,7 @@ export const fetchMe = (): Promise<Me | null> =>
 		),
 	)
 
-/** Local dev only: the Worker has no `/auth/dev` route on a deployed stage. Any failure counts as failed. */
+/** Local dev only: a deployed Worker has no `/auth/dev` route. */
 export const devSignIn = (name: string): Promise<boolean> =>
 	runDevApi((client) =>
 		client.dev.signIn({ payload: { name } }).pipe(
@@ -36,7 +33,6 @@ export const devSignIn = (name: string): Promise<boolean> =>
 		),
 	)
 
-/** Local dev only, like `devSignIn`: a room with the signed-in user on seat A and `opponent` on seat B. Null when it fails, an `opponent` that is no user id included. */
 export const startDevMatch = (opponent: string): Promise<RoomId | null> =>
 	runDevApi((client) =>
 		Schema.decodeUnknownEffect(UserId)(opponent).pipe(
@@ -52,7 +48,6 @@ export const startDevMatch = (opponent: string): Promise<RoomId | null> =>
 		),
 	)
 
-/** Ends the session. True once the Worker answers. Any failure leaves the player signed in. */
 export const logout = (): Promise<boolean> =>
 	runApi((client) =>
 		client.auth.logout().pipe(
@@ -65,7 +60,7 @@ export const logout = (): Promise<boolean> =>
 		),
 	)
 
-/** Deletes the account. `in_match` means finish or leave the match first. Any other failure is `failed`, and may leave the player signed out. */
+/** A `failed` delete may still have signed the player out. */
 export const deleteAccount = (): Promise<"deleted" | "in_match" | "failed"> =>
 	runApi((client) =>
 		client.auth.deleteMe().pipe(
@@ -82,7 +77,6 @@ export const deleteAccount = (): Promise<"deleted" | "in_match" | "failed"> =>
 		),
 	)
 
-/** Saves the username. `taken` is the server's `UsernameTaken`, which the field shows. Any other failure is `failed`. */
 export const setUsername = (username: Username): Promise<"saved" | "taken" | "failed"> =>
 	runApi((client) =>
 		client.auth.setUsername({ payload: { username } }).pipe(
@@ -98,7 +92,6 @@ export const setUsername = (username: Username): Promise<"saved" | "taken" | "fa
 		),
 	)
 
-/** An exact username search. The card with the caller's relation to it, or null for nobody; `rate_limited` or `failed` when the Worker could not answer. */
 export const searchUser = (
 	username: string,
 ): Promise<Api.SearchHit | null | "rate_limited" | "failed"> =>
@@ -117,12 +110,10 @@ export const searchUser = (
 // A module flag, not the URL: a reload must not show the notice again.
 let accountDeleted = false
 
-/** Landing shows its "account deleted" notice once, after Settings calls this. */
 export const markAccountDeleted = (): void => {
 	accountDeleted = true
 }
 
-/** True once after `markAccountDeleted`, then false until it is called again. */
 export const takeAccountDeleted = (): boolean => {
 	const was = accountDeleted
 	accountDeleted = false

@@ -6,15 +6,11 @@ import type { Fx } from "./look"
 import type { Mover } from "./playback"
 import { HOP_PEAK } from "./timeline"
 
-/**
- * Floats per stone: `x, z, rise, scale` then `alpha, tile, ring, 0`. x and z are CSS pixels in the board plane,
- * and `tile` is the stone's cell in the look atlas, see `tileOf`.
- */
+/** Floats per stone: `x, z, rise, scale, alpha, tile, ring, 0`, as the shaders read them. */
 export const STRIDE = 8
-/** The 37-point board plus the two copies a crossfade draws of the mover. */
+/** At least the 37 points plus the two copies a crossfade draws of the mover. */
 export const MAX_INSTANCES = 64
 
-/** Writes one stone's floats at slot `n` and returns the next slot, or `n` when the buffer is full. */
 const put = (
 	out: Float32Array,
 	n: number,
@@ -41,7 +37,6 @@ const put = (
 	return n + 1
 }
 
-/** Packs the resting stones, and the mover's copies, into `out`. Returns how many stones it wrote. Allocates nothing. */
 export const writeInstances = (
 	out: Float32Array,
 	l: Layout,

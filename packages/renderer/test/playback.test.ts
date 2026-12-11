@@ -9,7 +9,6 @@ const stones: Array<StoneInstance> = [
 ]
 const step = { path: ["2,3", "2,4"], captured: [] }
 
-// A frame clock the test turns by hand.
 let frames: Array<(now: number) => void> = []
 type Clock = {
 	requestAnimationFrame: (cb: (now: number) => void) => number
@@ -52,7 +51,7 @@ describe("createPlayback", () => {
 		expect(end.mover).toBeNull()
 		expect(end.stones.map((st) => st.point)).toEqual(["2,4", "2,5"])
 		expect(seen).toContain(true)
-		expect(frames).toHaveLength(0) // the loop sleeps when nothing moves
+		expect(frames).toHaveLength(0)
 	})
 
 	test("stop(true) resolves a pending animate and applies the step, and updateStones drops it", async () => {

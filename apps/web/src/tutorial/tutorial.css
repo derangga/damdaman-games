@@ -1,4 +1,3 @@
-/* The tutorial: a game like the match, on the whole page. A header, the lesson card, the board, the buttons. */
 .tutorial {
 	box-sizing: border-box;
 	height: 100dvh;
@@ -83,7 +82,6 @@
 	min-height: 36px;
 	padding-block: 0;
 }
-/* Every body the card can show sits in one cell; the hidden ones only hold the card at its tallest. */
 .lesson-body {
 	display: grid;
 }
@@ -112,7 +110,7 @@
 	color: var(--color-sun);
 }
 
-/* The guide: a ring on the stone to move and an arrow to where it goes. Sun yellow edged in navy, so both read on a light and a dark board. */
+/* Sun yellow edged in navy reads on both light and dark boards. */
 .guide-layer {
 	position: absolute;
 	inset: 0;
@@ -152,11 +150,9 @@
 	}
 }
 
-/* The lesson's end in the match buttons' slot: buttons of the same height, filling the row. */
 .lesson-done-buttons > .gb {
 	flex: 1;
 }
-/* It takes over from the match buttons with a short fade, not a jump. */
 .tutorial-actions .actions {
 	transition: opacity 200ms var(--ease-out);
 	@starting-style {

@@ -1,13 +1,7 @@
 import type { StoneStyle } from "../renderer"
 
-/** What is drawn: Random has been settled to one of the two. */
 export type ResolvedStyle = "glossy" | "paper"
 
-/**
- * How the two styles differ. Glossy has a soft shadow in a darker
- * shade of the stone, 0.2 radii below it, and a highlight. Paper has a navy cut-out shadow, 0.18 radii down and right,
- * and a flat face with a white seam on the opponent's stone. The crown is the same in both.
- */
 type StyleLook = {
 	shadow: { you: string; opponent: string }
 	offset: { x: number; y: number }
@@ -32,7 +26,7 @@ export const STONE_STYLES = {
 	},
 } as const satisfies Record<ResolvedStyle, StyleLook>
 
-/** Random picks Glossy or Paper from `random`, so a test can fix it. Call it once per match. */
+/** Call once per match: Random draws again on every call. */
 export const resolveStyle = (style: StoneStyle, random: () => number): ResolvedStyle => {
 	if (style !== "random") {
 		return style

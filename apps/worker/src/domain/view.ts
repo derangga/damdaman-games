@@ -2,11 +2,7 @@ import type { MatchView, Seat, UserId } from "@damdaman/protocol"
 import type { Profile } from "../services/profiles.ts"
 import type { RoomMeta, RoomState } from "../services/room-storage.ts"
 
-/**
- * What one player sees of the match. `you` is the viewer's seat. `connected` says which seats have an open socket.
- * `turnDeadline` is 0 while no turn clock runs (the match is waiting or over), because the protocol has no null for it.
- * `clock` is what each seat has left at `now`, and when an unanswered still-there check ends the match.
- */
+/** `turnDeadline` is 0 while no clock runs, because the protocol has no null for it. */
 export const toMatchView = (
 	meta: RoomMeta,
 	state: RoomState,

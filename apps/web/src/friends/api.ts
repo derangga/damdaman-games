@@ -7,7 +7,6 @@ export type FriendsResult =
 	| { readonly kind: "signedOut" }
 	| { readonly kind: "unavailable" }
 
-/** The answer to a write. `gone` is a request or a player that is not there (any more), `already` is a player who is a friend already. */
 export type WriteResult =
 	| "ok"
 	| "gone"
@@ -23,7 +22,6 @@ export type StatsResult =
 	| { readonly kind: "signedOut" }
 	| { readonly kind: "unavailable" }
 
-/** GET /api/friends. A 401 is `signedOut`, any other failure is `unavailable`. */
 export const fetchFriends = (): Promise<FriendsResult> =>
 	runApi((client) =>
 		client.friends.list().pipe(
@@ -39,7 +37,6 @@ export const fetchFriends = (): Promise<FriendsResult> =>
 
 const result = (value: WriteResult) => () => Effect.succeed(value)
 
-/** The failures every write shares. Each call adds its own on top. */
 const common = {
 	NotSignedIn: result("signed_out"),
 	BadOrigin: result("failed"),
@@ -48,7 +45,7 @@ const common = {
 	SchemaError: result("failed"),
 }
 
-/** POST /api/friends/requests. If they asked first, the Worker accepts instead. */
+/** If they asked first, the Worker accepts instead. */
 export const sendRequest = (userId: UserId): Promise<WriteResult> =>
 	runApi((client) =>
 		client.friends.sendRequest({ payload: { userId } }).pipe(
@@ -63,7 +60,6 @@ export const sendRequest = (userId: UserId): Promise<WriteResult> =>
 		),
 	)
 
-/** POST /api/friends/requests/:userId/accept. */
 export const acceptRequest = (userId: UserId): Promise<WriteResult> =>
 	runApi((client) =>
 		client.friends
@@ -74,7 +70,6 @@ export const acceptRequest = (userId: UserId): Promise<WriteResult> =>
 			),
 	)
 
-/** DELETE /api/friends/requests/:userId: decline a request, or cancel one this player sent. */
 export const deleteRequest = (userId: UserId): Promise<WriteResult> =>
 	runApi((client) =>
 		client.friends
@@ -82,7 +77,6 @@ export const deleteRequest = (userId: UserId): Promise<WriteResult> =>
 			.pipe(Effect.as("ok" as const), Effect.catchTags(common)),
 	)
 
-/** DELETE /api/friends/:userId. */
 export const removeFriend = (userId: UserId): Promise<WriteResult> =>
 	runApi((client) =>
 		client.friends
@@ -90,7 +84,6 @@ export const removeFriend = (userId: UserId): Promise<WriteResult> =>
 			.pipe(Effect.as("ok" as const), Effect.catchTags(common)),
 	)
 
-/** GET /api/friends/:userId/stats. `notFriends` when the Worker says they no longer are. */
 export const fetchStats = (userId: UserId): Promise<StatsResult> =>
 	runApi((client) =>
 		client.friends.stats({ params: { userId } }).pipe(

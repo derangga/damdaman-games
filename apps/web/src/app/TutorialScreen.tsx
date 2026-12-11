@@ -25,7 +25,6 @@ import "../tutorial/tutorial.css"
 
 const tutorialSetting = settingAtom("tutorial")
 
-/** The top of the game: the way out, the title and the sound. Leaving changes nothing: the lobby still offers it. */
 const TutorialHeader = () => {
 	const leave = useLeaveToLobby()
 	return (
@@ -41,7 +40,6 @@ const TutorialHeader = () => {
 	)
 }
 
-/** The tutorial: one lesson at a time on a real board, with no clock and no opponent but the script. */
 export const TutorialScreen = () => {
 	const [index, setIndex] = createSignal(0)
 	// A new lesson is a new screen: the connection, the board and the picks start over.
@@ -58,12 +56,10 @@ const LessonScreen = (props: { index: number; onNext: () => void }) => {
 	const navigate = useNavigate()
 	const openComputer = useOpenComputer()
 	const setTutorial = useAtomSet(() => tutorialSetting)
-	// Skip is for the first run: a player who finished or skipped it before just leaves.
 	const firstRun = useAtomValue(
 		() => tutorialSetting,
 		(setting) => setting === "unseen",
 	)
-	// The connection and the lesson's latest progress. The source reports at once, so they arrive together.
 	const [live, setLive] = createSignal<{
 		actions: MatchActions
 		source: TutorialSource
@@ -78,7 +74,6 @@ const LessonScreen = (props: { index: number; onNext: () => void }) => {
 	)
 	const reduced = useReducedMotion()
 	const lesson = () => LESSONS[props.index]
-	// DAM picking ends when the claim is no longer on offer.
 	const picks = () => (damLit() ? marked() : null)
 
 	createEffect(
@@ -91,7 +86,6 @@ const LessonScreen = (props: { index: number; onNext: () => void }) => {
 			const actions = connectMatch(registry, source, { bottom: "A" })
 			const stop = source.progress((next) => {
 				setLive({ actions, source, progress: next })
-				// The last lesson played to its end is the tutorial done.
 				if (last && next.step === null) {
 					setTutorial("done")
 				}

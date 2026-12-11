@@ -21,7 +21,6 @@ import { hintsAtom, localAtom } from "./store"
 import type { MatchActions } from "./store"
 import type { AnimStep, MatchView } from "./types"
 
-/** The renderer's step: a DAM claim has no path and only removes stones. */
 const renderStep = (step: AnimStep): RenderStep =>
 	step.kind === "turn"
 		? { path: step.path, captured: step.captured }
@@ -34,18 +33,12 @@ type Props = {
 	view: MatchView
 	orientation: Seat
 	actions: MatchActions
-	/** Stones marked while calling DAM. Null when not calling. */
 	picks: ReadonlyArray<PointId> | null
 	onTap: (point: PointId) => void
-	/** Drawn over the canvas, inside the board's box. It must not take taps. */
+	/** Must not take taps. */
 	overlay?: Element
 }
 
-/**
- * The canvas. It shows the game's stones except while the queue animates: the animation ends on the new position.
- * `orientation` is the seat at the bottom: A for the whole local match (`view.you` follows the player to move there),
- * the player's own seat online.
- */
 export const BoardView = (props: Props) => (
 	// A canvas transfers to the render worker once, so each mode gets a fresh element.
 	<Show when={props.view.setup.rules.mode} keyed>
@@ -57,7 +50,7 @@ const Board = (props: Props & { mode: Mode }) => {
 	let canvas: HTMLCanvasElement | undefined
 	const [renderer, setRenderer] = createSignal<Renderer | null>(null)
 	const [failed, setFailed] = createSignal(false)
-	// The renderer that is live now. A pick that resolves after it was disposed is dropped.
+	// A pick that resolves after its renderer was disposed is dropped.
 	let current: Renderer | null = null
 	const registry = useContext(RegistryContext)
 	const reduced = useReducedMotion()
@@ -78,8 +71,7 @@ const Board = (props: Props & { mode: Mode }) => {
 			return
 		}
 		const created = createRenderer()
-		// The player's own look, read once for this match: Random picks its theme here, so a re-render never rerolls it.
-		// Both calls come before `init`, so the first picture is not a fade.
+		// Read once per match, so Random never rerolls. Set before `init`, so the first picture is not a fade.
 		const settings = registry.get(settingsAtom)
 		created.setBoardTheme(pickTheme(settings))
 		created.setStoneStyle(settings.stoneStyle)
@@ -88,8 +80,7 @@ const Board = (props: Props & { mode: Mode }) => {
 			try {
 				await created.init(target)
 			} catch (error) {
-				// The renderer's own message is English diagnostics: the player gets one translated line, a developer the error.
-				// `reportError` reaches the browser console and any error handler, and needs no lint exemption like `console`.
+				// The renderer's message is English diagnostics, so it goes to `reportError`, not to the player.
 				reportError(error)
 				if (live) {
 					setFailed(true)
@@ -160,12 +151,11 @@ const Board = (props: Props & { mode: Mode }) => {
 			return
 		}
 		const rect = event.currentTarget.getBoundingClientRect()
-		// The pick runs in the render worker, so it resolves later.
 		void r.pick(event.clientX - rect.left, event.clientY - rect.top).then((point) => {
 			if (current !== r) {
 				return
 			}
-			// The renderer picks from the board's points, so this finds the engine's id for it.
+			// The renderer's ids are plain strings: this narrows one to the engine's id.
 			const id = board(props.mode).points.find((p) => p === point)
 			if (id) {
 				props.onTap(id)
@@ -188,7 +178,6 @@ const Board = (props: Props & { mode: Mode }) => {
 	)
 }
 
-/** That the board failed to start, or a skeleton until it is ready, or nothing. */
 const BoardNote = (props: { failed: boolean; ready: boolean }) => (
 	<Switch>
 		<Match when={props.failed}>

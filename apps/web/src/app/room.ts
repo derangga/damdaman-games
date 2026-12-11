@@ -2,13 +2,9 @@ import { Atom } from "effect/reactivity"
 import type { Level } from "../match/bot"
 import { useNavigate } from "./router"
 
-/** The room of the match the player is in, kept so the lobby can offer a way back. Null when unknown. */
 export const lastRoomAtom = Atom.keepAlive(Atom.make<string | null>(null))
 
-/**
- * Goes to a room's match screen. The router matches paths only, so the room goes in the search by hand. A match found
- * during another game or the tutorial takes that entry's place, so Back never reopens the game the player left.
- */
+/** A match found during another game replaces that entry, so Back never reopens the game that was left. */
 export const useOpenMatch = () => {
 	const navigate = useNavigate()
 	return (roomId: string) =>
@@ -18,10 +14,6 @@ export const useOpenMatch = () => {
 		})
 }
 
-/**
- * Starts a game against the computer at `level`: the match screen with `?vs=computer&level=`. It never reaches the
- * Worker. `replace` takes the place of the current entry, for the tutorial, which Back must not return to.
- */
 export const useOpenComputer = () => {
 	const navigate = useNavigate()
 	return (level: Level, options?: { replace?: boolean }) =>

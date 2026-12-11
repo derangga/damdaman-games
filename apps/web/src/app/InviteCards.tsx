@@ -7,11 +7,7 @@ import { formatLeft, setupLabel } from "./lobby-messages"
 import { useCountdown } from "./useCountdown"
 import "./lobby.css"
 
-/**
- * The invite this player sent, while the friend answers: the friend's card, the ring and Cancel. The ring counts from the
- * time left when the card appears, so mount it per invite (a keyed `<Show>`). Its label is not live, so a screen
- * reader is not read to every second.
- */
+/** The ring reads the time left once, so mount this per invite (a keyed `<Show>`). */
 export const InviteWaitingCard = (props: {
 	invite: InviteOut
 	canCancel: boolean

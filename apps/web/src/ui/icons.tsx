@@ -1,6 +1,6 @@
 import type { Element } from "solid-js"
 
-/** A 24-unit line icon that takes the text colour. Decorative: the button or the text next to it names it. */
+/** Decorative: the button or the text next to it names it. */
 const Line = (props: { size?: number; children: Element }) => (
 	<svg
 		width={props.size ?? 18}

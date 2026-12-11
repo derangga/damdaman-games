@@ -16,14 +16,8 @@ import { InternalStatus } from "../domain/user-status.ts"
 import { StorageFailed } from "./room-storage.ts"
 import type { Profile } from "./profiles.ts"
 
-/**
- * The `status` key. `queue` is the Matchmaker the user waits on, kept from `queued` through the claim so that
- * `unclaim` can put the user back. `roomId` is set while `in_match`, and `opponent` once `notifyMatch` has told the
- * user, so a lobby socket that opens later still learns the match. `claimedAt` (epoch milliseconds) is set by the claim:
- * a claim that no `notifyMatch` follows is stale after 30 seconds, and the User alarm expires it. `inviteId` names the
- * invite that `inviting` waits on, or the one that `accepting` asks the inviter about. `accepting` also keeps `inviter`
- * and `retryAt` (epoch milliseconds): the alarm asks the inviter again at `retryAt`, until the inviter answers.
- */
+// `queue` is kept so `unclaim` can restore it, `opponent` so a late lobby socket still learns the match. A claim with no
+// `notifyMatch` expires 30 s after `claimedAt`. While `accepting`, the alarm asks `inviter` again at `retryAt`.
 export const StoredStatus = Schema.Struct({
 	status: InternalStatus,
 	queue: Schema.optionalKey(Schema.Struct({ mode: Mode, preset: PresetName })),
@@ -38,11 +32,7 @@ export type StoredStatus = typeof StoredStatus.Type
 
 const InviteStatus = Schema.Literals(["pending", "accepted", "declined", "expired", "cancelled"])
 
-/**
- * An entry of `invitesOut`: the `InviteOut` the lobby shows, and the invite's own status. `reason` is set when the
- * invite closes (an accepted one has none). `match` is set when it is accepted: the room and the seat that moves first,
- * so a repeated `acceptInvite` gives the same answer and calls `Room.init` with the same arguments.
- */
+/** `match` is saved so a repeated `acceptInvite` gives the same answer and calls `Room.init` with the same arguments. */
 export const InviteOutRow = Schema.Struct({
 	...InviteOut.fields,
 	status: InviteStatus,
@@ -51,7 +41,6 @@ export const InviteOutRow = Schema.Struct({
 })
 export type InviteOutRow = typeof InviteOutRow.Type
 
-/** The time an invite expires. The User alarm is set to the earliest of these. */
 export const Deadline = Schema.Struct({ inviteId: InviteId, at: Schema.Int })
 export type Deadline = typeof Deadline.Type
 
@@ -68,15 +57,9 @@ const StoredInvitesOut = Schema.Array(
 	Schema.Struct({ ...InviteOutRow.fields, to: Schema.NullOr(PlayerCard) }),
 )
 
-/**
- * The User object's key-value storage, one typed accessor for each key ("User storage"). Every read decodes with a
- * schema, and a value that does not decode dies. Every method fails with `StorageFailed` only, and callers let that die.
- * Production runs it on `ctx.storage` (`objects/user.ts`); tests run it on a Map.
- */
 export class UserStorage extends Context.Service<
 	UserStorage,
 	{
-		/** `idle` for a user that was never written, or one still `inviting` on an old link invite. */
 		readonly status: Effect.Effect<StoredStatus, StorageFailed>
 		readonly setStatus: (status: StoredStatus) => Effect.Effect<void, StorageFailed>
 		readonly invitesIn: Effect.Effect<ReadonlyArray<InviteIn>, StorageFailed>
@@ -91,12 +74,10 @@ export class UserStorage extends Context.Service<
 		) => Effect.Effect<void, StorageFailed>
 		readonly profile: Effect.Effect<Option.Option<Profile>, StorageFailed>
 		readonly setProfile: (profile: Profile) => Effect.Effect<void, StorageFailed>
-		/** Every key: account deletion. */
 		readonly clear: Effect.Effect<void, StorageFailed>
 	}
 >()("UserStorage") {}
 
-/** What the key-value storage holds: JSON-shaped values, which every key's schema encodes to. */
 export type StoredValue =
 	| string
 	| number
@@ -105,7 +86,6 @@ export type StoredValue =
 	| ReadonlyArray<StoredValue>
 	| { readonly [key: string]: StoredValue }
 
-/** The calls a key-value storage needs to give the User object. `ctx.storage` has all of them. */
 export interface Kv {
 	readonly get: (key: string) => Promise<StoredValue | undefined>
 	readonly put: (key: string, value: StoredValue) => Promise<void>
@@ -118,7 +98,6 @@ const attempt = <A>(use: () => Promise<A>) =>
 		catch: (error) => new StorageFailed({ message: String(error) }),
 	})
 
-/** `ctx.storage` as the key-value storage `Kv` asks for. The User and the Matchmaker objects both run on it. */
 export const kvOfStorage = (
 	storage: Pick<DurableObjectStorage, "get" | "put" | "deleteAll">,
 ): Kv => ({
@@ -127,7 +106,6 @@ export const kvOfStorage = (
 	deleteAll: () => storage.deleteAll(),
 })
 
-/** Typed reads and writes of one key on a key-value storage. The Matchmaker's `QueueStorage` uses them too. */
 export const kvAccess = (kv: Kv) => ({
 	read: <A, I>(key: string, schema: Schema.Codec<A, I>) =>
 		attempt(() => kv.get(key)).pipe(

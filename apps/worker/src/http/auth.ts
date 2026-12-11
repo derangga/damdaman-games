@@ -22,7 +22,7 @@ import { UserNs } from "../services/user-ns.ts"
 import { onlyD1, unavailableAs } from "./respond.ts"
 import { checkOrigin } from "./socket.ts"
 
-/** Cookie name and flags from `SESSION_COOKIE_SECURE`. `__Host-` needs `Secure`, so the two travel together. */
+/** `__Host-` needs `Secure`, so the two travel together. */
 export const sessionCookie = (secure: boolean) => ({
 	name: secure ? "__Host-session" : "session",
 	options: {
@@ -35,7 +35,6 @@ export const sessionCookie = (secure: boolean) => ({
 })
 export type SessionCookie = ReturnType<typeof sessionCookie>
 
-/** The session of this request: its user, its token, and whether `findSession` just extended it. A cookie that is not a token is the same as no session. */
 export const authenticateSession = (cookie: SessionCookie) =>
 	Effect.gen(function* () {
 		const request = yield* HttpServerRequest.HttpServerRequest
@@ -43,11 +42,9 @@ export const authenticateSession = (cookie: SessionCookie) =>
 		return { token, ...(yield* findSession(token)) }
 	}).pipe(Effect.catchTag("SchemaError", () => Effect.fail(new NotSignedIn())))
 
-/** The signed-in user of this request. The room socket's upgrade reuses it. */
 export const authenticate = (cookie: SessionCookie) =>
 	authenticateSession(cookie).pipe(Effect.map((session) => session.userId))
 
-/** Sends the session cookie with the response of this request, with a fresh `Max-Age`. */
 const setSessionCookie = (cookie: SessionCookie, token: SessionToken) =>
 	HttpEffect.appendPreResponseHandler((_request, response) =>
 		Effect.succeed(
@@ -55,7 +52,6 @@ const setSessionCookie = (cookie: SessionCookie, token: SessionToken) =>
 		),
 	)
 
-/** POST /auth/dev: a new user and a session, the way a real sign-in ends. Registered only in local dev. */
 export const devSignIn = (cookie: SessionCookie) =>
 	Effect.fn("http.devSignIn")(
 		function* (name: string) {
@@ -70,7 +66,7 @@ export const devSignIn = (cookie: SessionCookie) =>
 			),
 	)
 
-/** GET /api/me: the signed-in player's profile. An extended session gets its cookie again, so it cannot die before the row it points at. */
+/** An extended session gets its cookie again, so the cookie cannot die before the row it points at. */
 const me = (cookie: SessionCookie) =>
 	Effect.fn("http.me")(
 		function* () {
@@ -92,11 +88,7 @@ const me = (cookie: SessionCookie) =>
 			),
 	)
 
-/**
- * PATCH /api/me/username: the player picks a username. The user comes from the session, and the Origin is checked like
- * every write. A payload that is not a `Username` is 400 before this runs. 204, or `UsernameTaken` 409 when another
- * user holds it. A D1 failure retries once, and `UsernameTaken` is a different tag, so it is never retried.
- */
+/** A D1 failure retries once. `UsernameTaken` is a different tag, so it is never retried. */
 const changeUsername = (appOrigin: string) =>
 	Effect.fn("http.setUsername")(
 		function* ({ username }: { readonly username: Username }) {
@@ -116,7 +108,6 @@ const changeUsername = (appOrigin: string) =>
 			),
 	)
 
-/** Expires the session cookie on the response of this request. */
 const expireSessionCookie = (cookie: SessionCookie) => {
 	const { maxAge: _maxAge, ...attributes } = cookie.options
 	return HttpEffect.appendPreResponseHandler((_request, response) =>
@@ -124,7 +115,6 @@ const expireSessionCookie = (cookie: SessionCookie) => {
 	)
 }
 
-/** POST /auth/logout: delete the session row and expire the cookie. Always 204, so signing out twice is fine. */
 const logout = (cookie: SessionCookie) =>
 	Effect.fn("http.logout")(
 		function* () {
@@ -142,7 +132,7 @@ const logout = (cookie: SessionCookie) =>
 			),
 	)
 
-/** The last call of "Delete an account": a socket that passed the session check before the sessions went can reach the emptied User object, so close it again. The account is gone, so a failure is only logged. */
+// A socket that passed the session check before the sessions went can reach the emptied User object: close it again.
 const sweepUser = Effect.fn("http.sweepUser")(
 	function* (userId: UserId) {
 		yield* retryRpc(UserNs.use((users) => users.closeAccount(userId)))
@@ -156,12 +146,8 @@ const sweepUser = Effect.fn("http.sweepUser")(
 		),
 )
 
-/**
- * DELETE /api/me: "Delete an account". The user comes from the session, never from the request. The User object is
- * asked first, so a player in a match stays signed in (409). Then the sessions go and the cookie expires, so a later
- * failure still signs this browser out and no tab can open a socket. Every step is safe to run twice, so a D1 failure
- * retries the whole handler once; a step that still fails answers 503 and the account remains. A last `closeAccount` after the delete closes stragglers.
- */
+// Order matters: ask the User object first, so a player in a match stays signed in (409). Drop the sessions next,
+// so a later failure still signs this browser out and no tab can open a socket. Every step is safe to run twice.
 const deleteMe = (cookie: SessionCookie, appOrigin: string) =>
 	Effect.fn("http.deleteMe")(
 		function* () {
@@ -187,7 +173,6 @@ const deleteMe = (cookie: SessionCookie, appOrigin: string) =>
 			),
 	)
 
-/** The `auth` group of `Api.DamdamanApi`. */
 export const authGroup = (cookie: SessionCookie, appOrigin: string) =>
 	HttpApiBuilder.group(Api.DamdamanApi, "auth", (handlers) =>
 		handlers

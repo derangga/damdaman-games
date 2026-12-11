@@ -3,7 +3,7 @@ import { createGpuBackend } from "../shared/gpu-backend"
 import type { GpuDriver, GpuLayer } from "../shared/gpu-backend"
 import { createGpuLayer } from "./gpu"
 
-/** Whether an adapter can be had. It never throws, and it works in a worker. It is not a device: `start` still throws if that fails. */
+/** An adapter is not a device: `start` can still throw. */
 export const supportsWebGPU = async (): Promise<boolean> => {
 	try {
 		return Boolean(await navigator.gpu?.requestAdapter())

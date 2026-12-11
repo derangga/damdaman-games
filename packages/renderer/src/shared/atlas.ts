@@ -5,9 +5,8 @@ import type { Layout } from "./layout"
 import { STONE_R, TILES, tileLook } from "./look"
 import type { ResolvedStyle } from "./style"
 
-export const TILE = 192 // pixels per cell of the look atlas
+export const TILE = 192
 
-/** The stone seen from above in each look, painted by the Canvas 2D `drawStone`: you, opponent, you king, opponent king. */
 export const paintAtlas = (style: ResolvedStyle): AnyCanvas => {
 	const atlas = newCanvas(TILE * 2, TILE * 2)
 	const c = atlas.getContext("2d")

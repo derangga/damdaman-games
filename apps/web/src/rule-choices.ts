@@ -1,11 +1,6 @@
 import type { Mode, RulesConfig } from "@damdaman/engine"
 import { m } from "./paraglide/messages.js"
 
-/**
- * The values a player can pick for each option, in the order Setup lists them, with the message that names each.
- * Setup draws its chips from these lists and the rules page lists them, so the two cannot differ.
- * A `label` is a message: call it when the text is drawn.
- */
 type Choice<V> = { value: V; label: () => string }
 
 export const MODES: ReadonlyArray<{ mode: Mode; line: () => string }> = [
@@ -31,6 +26,5 @@ export const PROMOTIONS: ReadonlyArray<Choice<RulesConfig["promotionTarget"]>> =
 	{ value: "farRow", label: m.setup_promotion_far_row },
 ]
 
-/** The name of `value` among `choices`. */
 export const choiceText = <V>(choices: ReadonlyArray<Choice<V>>, value: V) =>
 	choices.find((choice) => choice.value === value)?.label() ?? String(value)

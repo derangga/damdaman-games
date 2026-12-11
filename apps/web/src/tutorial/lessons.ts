@@ -6,7 +6,7 @@ import type { Lesson, PlayerStep, ReplyStep } from "./lesson"
 
 const p = pointId
 
-/** The lesson's position on the Klasik 16 rules, counted once like the engine's own opening. */
+/** The start position counts once toward repetition, like the engine's own opening. */
 export const startState = (lesson: Lesson): GameState => {
 	const state: GameState = {
 		rules: presetRules("klasik", 16),
@@ -22,7 +22,6 @@ export const startState = (lesson: Lesson): GameState => {
 
 const stone = (x: number, y: number, seat: "A" | "B") => ({ point: p(x, y), seat, king: false })
 
-/** A turn from `from` to `to` through the jumped landings `via`. The ring and arrow follow the path. */
 const turn = (
 	text: () => string,
 	from: PointId,

@@ -1,6 +1,5 @@
 import "./toggle.css"
 
-/** An on/off switch: a checkbox you can focus, drawn as a track. */
 export const Toggle = (props: {
 	label: string
 	checked: boolean

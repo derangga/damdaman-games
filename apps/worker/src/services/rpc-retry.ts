@@ -1,10 +1,7 @@
 import { Effect, Predicate, Schedule } from "effect"
 
-/**
- * "Error policy": a call to another object that fails with `RpcFailed` is tried twice more, 100 ms apart. Other errors
- * pass. With `target`, only a failure of the call to that object is tried again: the object may relay another object's
- * `RpcFailed`, which has done its work already, and a retry would meet its result.
- */
+// With `target`, only a failed call to that object is retried: the object may relay another object's `RpcFailed`,
+// which has already done its work, and a retry would meet its result.
 export const retryRpc = <A, E, R>(
 	effect: Effect.Effect<A, E, R>,
 	options: { readonly target?: string } = {},

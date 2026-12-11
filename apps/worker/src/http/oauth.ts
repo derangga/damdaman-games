@@ -20,7 +20,6 @@ import type { SessionCookie } from "./auth.ts"
 import { RateLimiter, SIGN_IN_LIMIT } from "../services/rate-limit.ts"
 import { failed, onlyD1, unavailable } from "./respond.ts"
 
-/** How long a player has to sign in at the provider. */
 const STATE_MS = 10 * 60 * 1000
 
 /** Lax, not Strict: the callback is a redirect from another site, and the browser drops a Strict cookie there. */
@@ -37,17 +36,13 @@ const stateCookie = (session: SessionCookie) => ({
 
 const DecodeStateCookie = Schema.fromJsonString(StateCookie)
 
-/**
- * "Rate limits": the start and callback routes share one allowance for each client address. Cloudflare sets
- * `cf-connecting-ip`; where it is missing (local dev) every request shares the one key `no-ip`.
- */
+// Cloudflare sets `cf-connecting-ip`. Where it is missing (local dev), every request shares one rate-limit key.
 const limitByIp = Effect.fn("http.limitByIp")(function* () {
 	const request = yield* HttpServerRequest.HttpServerRequest
 	const limiter = yield* RateLimiter
 	yield* limiter.check(request.headers["cf-connecting-ip"] ?? "no-ip")
 })
 
-/** GET /auth/:provider/start: remember the state and the verifier, then go to the provider. */
 export const start = (provider: OAuthProvider, session: SessionCookie) => {
 	const state = stateCookie(session)
 	return Effect.fn(`http.oauth.${provider.name}.start`)(
@@ -77,7 +72,6 @@ export const start = (provider: OAuthProvider, session: SessionCookie) => {
 	)
 }
 
-/** A cookie that is not a session is the same as no session. A player who is signed in gets the provider linked. */
 const signedInUser = Effect.fn("http.oauth.signedInUser")(
 	function* (session: SessionCookie) {
 		return Option.some(yield* authenticate(session))
@@ -89,7 +83,6 @@ const signedInUser = Effect.fn("http.oauth.signedInUser")(
 		),
 )
 
-/** GET /auth/:provider/callback: the sign-in call graph in "Sign in". Every failure but D1 ends on the landing page. */
 export const callback = (provider: OAuthProvider, session: SessionCookie) => {
 	const state = stateCookie(session)
 	const { maxAge: _maxAge, ...expiry } = state.options

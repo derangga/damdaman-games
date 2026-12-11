@@ -9,7 +9,6 @@ export type HistoryResult =
 
 const unavailable = (): Effect.Effect<HistoryResult> => Effect.succeed({ kind: "unavailable" })
 
-/** GET /api/history. `cursor` is the previous page's `nextCursor`, or null for the first page. `outcome` null is all matches. A 401 is `signedOut`, any other failure is `unavailable`. */
 export const fetchHistory = (
 	cursor: HistoryCursor | null,
 	outcome: HistoryFilter | null = null,

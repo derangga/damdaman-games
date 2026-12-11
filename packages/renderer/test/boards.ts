@@ -1,4 +1,3 @@
-// Board and stone fixtures for the tests and the dev page, built from the renderer's own types.
 import type { BoardData, PointId, StoneInstance } from "../src/renderer"
 
 const row = (y: number, xs: Array<number>) => xs.map((x) => `${x},${y}`)
@@ -35,7 +34,6 @@ export const board10 = make(
 	}),
 )
 
-/** Seat A on the small-y half, B on the other, row 4 empty. */
 export const startStones = (board: BoardData): Array<StoneInstance> =>
 	board.points
 		.filter((point) => yOf(point) !== 4)

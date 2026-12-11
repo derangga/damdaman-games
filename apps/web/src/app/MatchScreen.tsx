@@ -65,10 +65,8 @@ import "../match/match.css"
 import "./match-screen.css"
 import "./other-tab.css"
 
-/** Seat A sits at the bottom for the whole local match. Online, the player's own seat does. */
 const LOCAL_BOTTOM: Seat = "A"
 
-/** `/match?room=rm_...` is an online match. Without `room` it is the local game. A `room` that is no room id is `"bad"`. */
 const roomOfUrl = (): RoomId | "bad" | null => {
 	const room = new URLSearchParams(window.location.search).get("room")
 	if (room === null) {
@@ -77,17 +75,15 @@ const roomOfUrl = (): RoomId | "bad" | null => {
 	return Option.getOrElse(Schema.decodeUnknownOption(RoomId)(room), () => "bad" as const)
 }
 
-/** `/match?vs=computer` is a game against the computer, on this device. A `room` in the URL still wins. */
 export const computerOfUrl = () =>
 	new URLSearchParams(window.location.search).get("vs") === "computer"
 
-/** The computer's level from `?level=`. A missing or unknown one is easy, so links from before the levels still work. */
+/** Unknown means easy, so links from before the levels still work. */
 export const levelOfUrl = (): Level => {
 	const level = new URLSearchParams(window.location.search).get("level")
 	return levels.find((each) => each === level) ?? "easy"
 }
 
-/** Where the match's views come from: the Room, the computer, or the other player on this device. */
 const sourceFor = (room: RoomId | null, computer: boolean, level: Level) => {
 	if (room) {
 		return roomSource(room)
@@ -97,7 +93,6 @@ const sourceFor = (room: RoomId | null, computer: boolean, level: Level) => {
 		: localSource(defaultSetup, LOCAL_BOTTOM)
 }
 
-/** The player's own seat, online or against the computer. Null on one screen, where both players share it. */
 const playerSeat = (
 	room: RoomId | null,
 	computer: boolean,
@@ -109,7 +104,6 @@ const playerSeat = (
 	return settled?.you ?? null
 }
 
-/** Whether the clock and the turn alert are the player's: always on one screen, else when the player is to move. */
 const playerToMove = (room: RoomId | null, computer: boolean, settled: MatchView | null) => {
 	if (settled?.status !== "playing") {
 		return false
@@ -139,7 +133,6 @@ const connectionText = (connection: Connection) => {
 	}
 }
 
-/** The word on a player's card: whose turn it is while no clock shows, or the result once the game is decided. */
 const seatLabel = (result: MatchResult | Over | null, seat: Seat, toMove: boolean) => {
 	if (result === null) {
 		return toMove ? m.match_seat_to_move() : m.match_seat_waiting()
@@ -150,7 +143,6 @@ const seatLabel = (result: MatchResult | Over | null, seat: Seat, toMove: boolea
 	return result.kind === "draw" ? m.outcome_draw() : null
 }
 
-/** Leaves the match: a link back to the lobby. The arrow is a mark, not a word. */
 const LeaveLink = () => {
 	const leave = useLeaveToLobby()
 	return (
@@ -184,18 +176,12 @@ export const Skeleton = (props: { notice: string | null }) => (
 	</div>
 )
 
-/**
- * The match screen: two players on one device, one player against the computer (`?vs=computer`), or a match in a
- * Room (`?room=`). Owns the match's lifetime.
- * The board and the buttons follow the server view. The cards, the clock and the result follow the settled view,
- * which waits for the animation queue to empty, so the last hop is seen before the banner.
- */
+/** The cards, clock and result follow the settled view, so the last hop is seen before the banner. */
 export const MatchScreen = () => {
 	const [room, setRoom] = createSignal(roomOfUrl())
 	const computer = computerOfUrl()
 	const level = levelOfUrl()
 	const setLastRoom = useAtomSet(() => lastRoomAtom)
-	/** A rematch moved the match to a new room: the URL follows, and Back still goes to where the player came from. */
 	const onMoved = (roomId: RoomId) => {
 		writeEntry(`/match?room=${roomId}`, true)
 		setLastRoom(roomId)
@@ -218,7 +204,6 @@ export const MatchScreen = () => {
 	)
 }
 
-/** Shown when another tab of this browser plays the room. */
 export const OtherTab = (props: { onTakeOver: () => void }) => (
 	<main class="other-tab">
 		<p role="status">{m.match_other_tab()}</p>
@@ -230,7 +215,6 @@ export const OtherTab = (props: { onTakeOver: () => void }) => (
 const LiveMatch = (props: {
 	room: RoomId | null
 	computer: boolean
-	/** The computer's level. Play again keeps it. */
 	level: Level
 	onMoved: (roomId: RoomId) => void
 }) => {
@@ -257,16 +241,12 @@ const LiveMatch = (props: {
 	const serverNow = useServerNow(() => view())
 	const clocks = createMemo(() => matchClocks(view(), serverNow()))
 	const reduced = useReducedMotion()
-	// One tab plays a room. A tab that finds another one playing it connects only after "Play here".
 	const { claim, takeOver } = useTabClaim(() => props.room)
 	const bottom = () => (props.room ? (view()?.you ?? LOCAL_BOTTOM) : LOCAL_BOTTOM)
-	// Online or against the computer, `you` is the player. On one screen both players share the clock and the alert.
 	const solo = createMemo(() => props.computer && props.room === null)
 	const player = createMemo(() => playerSeat(props.room, solo(), settled()))
 	const mineToMove = createMemo(() => playerToMove(props.room, solo(), settled()))
-	// The memos keep a new view from restarting what only follows these.
 	const mine = createMemo(() => claim() === "mine")
-	// DAM picking ends when the claim is no longer on offer.
 	const picks = () => (damLit() ? marked() : null)
 	useWakeLock(() => settled()?.status === "playing" && mine())
 
@@ -299,7 +279,6 @@ const LiveMatch = (props: {
 		},
 	)
 
-	// The jingle plays once as the match ends, and again after a local "Play again".
 	const jingle = createMemo(() => {
 		const done = result()
 		return done && resultSound(done, player())
@@ -310,7 +289,6 @@ const LiveMatch = (props: {
 		}
 	})
 
-	// One tick for each of the warning seconds of the player to move.
 	const turnClock = createMemo(() => {
 		const current = view()
 		return (current && clocks()?.[current.game.turn]) ?? { seconds: 0, warning: false }
@@ -320,7 +298,6 @@ const LiveMatch = (props: {
 	createEffect(
 		() => [warning(), seconds(), mineToMove(), pending()] as const,
 		([warns, , myMove, sent]) => {
-			// Once the turn is sent, the player can no longer move, so the clock stops nagging.
 			if (warns && myMove && !sent) {
 				playSound("tick")
 			}
@@ -373,7 +350,6 @@ const LiveMatch = (props: {
 			</Match>
 			<Match when={ready()}>
 				{(r) => {
-					// The three views, which are all there once the match shows.
 					const v = () => r().view
 					const s = () => r().settled
 					const act = () => r().actions
@@ -381,12 +357,10 @@ const LiveMatch = (props: {
 					const ended = () => result() !== null
 					const online = () => props.room !== null
 					const opponent = () => s().seats[top()].name
-					// "Draw offers": `drawOffer` is the seat that offered. Draw and Resign exist only in a Room.
 					const offered = () => online() && v().drawOffer === v().you
 					const locked = () => online() && v().drawOffer !== null
 					const incoming = () => online() && v().drawOffer !== null && v().drawOffer !== v().you
 					const hint = () => (online() ? rulesHint(bottom(), opponent(), v().setup.rules) : null)
-					// A still-there check waiting for an answer: the player to move gets the prompt, the other a note.
 					const afk = () => {
 						const current = v()
 						return online() && !ended() && current.status === "playing" ? current.afkDeadline : null
@@ -411,7 +385,6 @@ const LiveMatch = (props: {
 							/>
 						</div>
 					)
-					// An online match gets the result screen, which holds the rematch. The local game keeps its banner.
 					return (
 						<Show
 							when={props.room !== null ? result() : null}

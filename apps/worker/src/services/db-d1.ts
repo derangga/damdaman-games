@@ -2,7 +2,6 @@ import type { D1Database } from "@cloudflare/workers-types"
 import { Effect, Layer } from "effect"
 import { Db, d1Failed } from "./db.ts"
 
-/** `raw` is the D1 binding from `Cloudflare.D1.QueryDatabase`, already running in the Worker's context. */
 export const layerD1 = (raw: Effect.Effect<D1Database>) => {
 	const run = <A>(use: (d1: D1Database) => Promise<A>) =>
 		raw.pipe(

@@ -25,13 +25,7 @@ const PROBLEMS: Record<FriendsProblem, () => string> = {
 	failed: m.friends_problem_failed,
 }
 
-/** A player in a list: the avatar, the name and the username, then whatever the row does. */
-const Person = (props: {
-	card: Api.UserCard
-	/** A friend's presence, as a third line. Requests and search hits have none. */
-	presence?: Element
-	children?: Element
-}) => (
+const Person = (props: { card: Api.UserCard; presence?: Element; children?: Element }) => (
 	<>
 		<Avatar name={props.card.name} />
 		<span class="friends-who">
@@ -46,7 +40,6 @@ const Person = (props: {
 type SearchState =
 	| { readonly kind: "idle" | "busy" | "none" | "invalid" | "rate_limited" | "failed" }
 	| { readonly kind: "hit"; readonly hit: Api.SearchHit }
-	/** The request went out, or the friend was accepted: the search is done, and the player is in a list below. */
 	| { readonly kind: "sent" | "accepted"; readonly name: string }
 
 const searchNote = (state: SearchState) => {
@@ -68,7 +61,6 @@ const searchNote = (state: SearchState) => {
 	}
 }
 
-/** A round button with only an icon. `label` names it for screen readers, and shows as a tooltip with a mouse. */
 const IconButton = (props: {
 	label: string
 	tone: "accept" | "quiet"
@@ -88,7 +80,6 @@ const IconButton = (props: {
 	</button>
 )
 
-/** The note under the search: a problem in light red, a done request in full white, the hint muted. */
 const noteClass = (state: SearchState) => {
 	if (state.kind === "sent" || state.kind === "accepted") {
 		return "friends-note friends-done"
@@ -99,11 +90,7 @@ const noteClass = (state: SearchState) => {
 	return "friends-note friends-problem"
 }
 
-/**
- * The exact search. A request that goes out clears the search, and the note says who it went to: the player now
- * shows once, in the requests below, instead of twice. The query is lowercased as it is typed, as in Settings, and a query that is not a username is
- * refused here without asking the Worker, which would count it against the limit.
- */
+/** A query that is not a username is refused here, because the Worker would count it against the rate limit. */
 const Search = (props: {
 	list: Api.FriendsList | null
 	pending: ReadonlySet<UserId>
@@ -185,7 +172,6 @@ const Search = (props: {
 						<SearchIcon size={22} />
 					</Button.Slate>
 				</div>
-				{/* Live, so a screen reader hears "no player" and the format error. */}
 				<p id="friends-search-note" class={noteClass(state())} aria-live="polite">
 					{state().kind === "hit" ? "" : searchNote(state())}
 				</p>
@@ -208,7 +194,6 @@ const Search = (props: {
 	)
 }
 
-/** What a search result offers: Add, Accept, or a label for a request sent and a friend already. */
 const Relation = (props: {
 	relation: Api.Relation
 	busy: boolean
@@ -351,7 +336,7 @@ const FriendList = (props: {
 			fallback={<p class="friends-empty">{m.friends_empty()}</p>}
 		>
 			<ul class="friends-list">
-				{/* Online first. A friend who changes presence moves with no animation, so nothing shifts under a finger. */}
+				{/* No animation on a presence change, so nothing shifts under a finger. */}
 				<For each={sortByPresence(props.friends)} keyed={(row) => row.userId}>
 					{(card) => (
 						<li>
@@ -382,24 +367,20 @@ const FriendList = (props: {
 	</section>
 )
 
-/** The Friends tab: an exact search, the requests, and the friends. A friend opens a sheet with their record. */
 export const Friends = () => {
 	const friends = useFriends()
-	// `opens` counts the openings, so the sheet starts over each time, even for the same friend. A plain counter,
-	// because `selected` is null between openings and cannot carry the count.
+	// A plain counter, because `selected` is null between openings and cannot carry the count.
 	let opens = 0
 	const [selected, setSelected] = createSignal<{
 		friend: Api.FriendWithPresence
 		opens: number
 	} | null>(null)
-	// The sheet shows the friend as the latest list has them, so presence follows the poll. A friend who removed you
-	// from their side is gone from the list: the sheet has nothing left to show.
 	const open = createMemo(() => {
 		const current = selected()
 		const fresh = friends.list()?.friends.find((card) => card.userId === current?.friend.userId)
 		return current && fresh ? { friend: fresh, opens: current.opens } : null
 	})
-	// After Remove the sheet closes on a row that is about to go. Focus goes to the list heading once the lists show it gone.
+	// Focus moves to the list heading only once the removed row is gone.
 	let focusAfterRemove = false
 	createEffect(
 		() => friends.list(),

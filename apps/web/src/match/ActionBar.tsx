@@ -8,7 +8,6 @@ import { canPlayAtom, canUndoAtom, damLitAtom, inputBlockedAtom, localAtom } fro
 import type { MatchActions } from "./store"
 import type { MatchView, Rejection } from "./types"
 
-/** The status line. A rejection wins, then picking for DAM, a move in flight, a missed capture, and whose turn it is. */
 const statusOf = (s: {
 	rejection: Rejection | null
 	picked: number | null
@@ -36,11 +35,9 @@ const statusOf = (s: {
 	return { text: m.match_status_turn({ mover: s.mover }), tone: "quiet" }
 }
 
-/** Say what is going on, then the three buttons. Input is off while the board animates or a turn is pending. */
 export const ActionBar = (props: {
 	view: MatchView
 	actions: MatchActions
-	/** How many stones are picked while calling DAM. Null when not calling. */
 	picked: number | null
 	onDam: () => void
 	onCancelDam: () => void

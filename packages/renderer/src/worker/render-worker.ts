@@ -1,12 +1,10 @@
-// The worker entry: it owns the canvas and runs a backend. The page keeps the pointer and the DOM.
 import type { Backend } from "../renderer"
 import { startBackend } from "../shared/start-backend"
 import type { ToMain, ToWorker } from "./protocol"
 
 const post = (message: ToMain) => postMessage(message)
 
-// The backends call the global requestAnimationFrame. A worker may lack it, so a timer stands in, and every
-// callback that runs is counted so the page can prove the board kept drawing while it was busy.
+// A worker may lack requestAnimationFrame, so a timer stands in. Frames are counted for the dev page.
 let frameCount = 0
 const nativeRaf: typeof requestAnimationFrame | undefined = globalThis.requestAnimationFrame
 const nativeCancel: typeof cancelAnimationFrame | undefined = globalThis.cancelAnimationFrame

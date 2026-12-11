@@ -1,4 +1,4 @@
-// Seeded noise for the board textures. The same seed always gives the same picture, so a repaint never flickers.
+// Seeded noise: the same seed always gives the same picture, so a repaint never flickers.
 
 /** mulberry32: a function that returns the next number in 0..1 of the sequence for `seed`. */
 export const rng = (seed: number): (() => number) => {
@@ -21,7 +21,6 @@ export const seedOf = (text: string): number => {
 	return h >>> 0
 }
 
-/** Black pixels whose alpha is film grain, 0 to 40 percent, as RGBA bytes. Two samples per pixel pull it toward the middle like fractal noise. */
 export const grainPixels = (size: number, seed: number): Uint8ClampedArray<ArrayBuffer> => {
 	const rand = rng(seed)
 	const out = new Uint8ClampedArray(size * size * 4)
@@ -30,8 +29,6 @@ export const grainPixels = (size: number, seed: number): Uint8ClampedArray<Array
 	}
 	return out
 }
-
-// The shapes below are in grid steps, measured from the top left of the board frame.
 
 export type Pebble = { x: number; y: number; rx: number; ry: number }
 export type Chip = { points: ReadonlyArray<readonly [number, number]>; color: number }
@@ -58,7 +55,6 @@ export const pebbles = (seed: number, w: number, h: number): Array<Pebble> => {
 	}))
 }
 
-/** Five-sided chips of `colors` kinds, mostly small. */
 export const chips = (seed: number, w: number, h: number, colors: number): Array<Chip> => {
 	const rand = rng(seed)
 	return Array.from({ length: Math.round(w * h * CHIPS_PER_STEP2) }, () => {
@@ -74,7 +70,6 @@ export const chips = (seed: number, w: number, h: number, colors: number): Array
 	})
 }
 
-/** Grain lines running across the frame, one in each equal band so they spread out. */
 export const waves = (seed: number, h: number): Array<Wave> => {
 	const rand = rng(seed)
 	const count = Math.round(h * WAVES_PER_STEP)
@@ -87,7 +82,6 @@ export const waves = (seed: number, h: number): Array<Wave> => {
 	}))
 }
 
-/** Sideways offsets for the `n + 1` points of a chalk line, each within `peak`, smoothed so the line wanders. */
 export const wobble = (seed: number, n: number, peak: number): Array<number> => {
 	const rand = rng(seed)
 	let v = 0

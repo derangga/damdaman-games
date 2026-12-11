@@ -6,7 +6,6 @@ import { m } from "../paraglide/messages.js"
 import { useReducedMotion } from "../ui/useReducedMotion"
 import type { Settings } from "./settings"
 
-/** A fixed position on the full board: a few stones for each side and one king. */
 const SAMPLE: ReadonlyArray<StoneInstance> = [
 	{ point: pointId(0, 6), seat: "A", king: false },
 	{ point: pointId(2, 6), seat: "A", king: false },
@@ -19,7 +18,6 @@ const SAMPLE: ReadonlyArray<StoneInstance> = [
 	{ point: pointId(0, 3), seat: "B", king: false },
 ]
 
-/** The board in the player's theme and stones, as they change. Its own renderer: nothing here reaches a match. */
 export const BoardPreview = (props: Pick<Settings, "theme" | "stoneStyle">) => {
 	let canvas: HTMLCanvasElement | undefined
 	const [renderer, setRenderer] = createSignal<Renderer | null>(null)
@@ -32,7 +30,7 @@ export const BoardPreview = (props: Pick<Settings, "theme" | "stoneStyle">) => {
 		}
 		const target = canvas
 		const created = createRenderer()
-		// The first look is set before `init`, so the preview opens without a fade. The effects below keep it current.
+		// Set before `init`, so the preview opens without a fade.
 		created.setBoardTheme(props.theme)
 		created.setStoneStyle(props.stoneStyle)
 		let live = true

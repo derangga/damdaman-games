@@ -1,9 +1,7 @@
 import type { BoardTheme } from "../renderer"
 
-// Every size is in grid steps, so a theme looks the same on both boards. Colours and textures were measured from
-// design artboards whose frame is 72 px a step.
+// Every size is in grid steps, so a theme looks the same on both boards.
 
-/** A second stroke next to a line: the lit lower edge of a groove, or a highlight on brass. */
 export type LineLight = { color: string; width: number; dx: number; dy: number; over: boolean }
 export type Texture =
 	| { kind: "none" }
@@ -14,18 +12,13 @@ export type Texture =
 export type ThemeSpec = {
 	label: string
 	frame: string
-	/** The frame's drop edge: a copy of the frame shifted by (dx, dy). */
 	edge: { color: string; alpha: number; dx: number; dy: number }
-	/** The two gunungan triangles of the 37-point board. `null` draws none. */
 	triangle: {
 		theirs: string
 		yours: string
-		/** A stroke around each, in the same size units. */
 		outline: { color: string; width: number } | null
 	} | null
-	/** The square between the triangles, when it differs from the frame. */
 	field: string | null
-	/** Film grain over the board, 0 to 1. */
 	grain: number
 	texture: Texture
 	line: {
@@ -33,7 +26,6 @@ export type ThemeSpec = {
 		width: number
 		alpha: number
 		light: LineLight | null
-		/** Chalk: how far a line may wander sideways. 0 draws it straight. */
 		wobble: number
 	}
 	dot: { color: string; r: number }
@@ -127,7 +119,6 @@ export const THEMES: Record<BoardTheme, ThemeSpec> = {
 	},
 }
 
-/** The themes in the order a picker lists them. */
 export const THEME_IDS = [
 	"toy",
 	"kite",

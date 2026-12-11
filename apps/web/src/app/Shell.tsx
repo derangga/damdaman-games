@@ -51,7 +51,7 @@ const Face = (props: { tab: (typeof tabs)[number] }) => (
 	</>
 )
 
-/** The clip that shows the current tab, and only it, out of the copy. Measured, because desktop tabs differ in width. */
+/** Measured, because desktop tabs differ in width. */
 const clipOf = (nav: HTMLElement) => {
 	const link = nav.querySelector<HTMLElement>('a[aria-current="page"]')
 	// The bar CSS hides measures 0 wide. Its first real clip comes when a resize shows it, and from no clip it cannot slide.
@@ -64,10 +64,7 @@ const clipOf = (nav: HTMLElement) => {
 	return `inset(${link.offsetTop}px ${right}px ${bottom}px ${link.offsetLeft}px round ${radius})`
 }
 
-/**
- * The tab links, with a copy of them in the current tab's colours laid on top. Clipping the copy to the current tab
- * draws its paper and its navy label as one piece, so a tab change slides the clip and both move together.
- */
+/** A copy of the links in the current tab's colours, clipped to that tab, so paper and label slide as one. */
 const TabLinks = (props: { route: Route; class: string }) => {
 	const active = createMemo(() => currentTab(props.route))
 	let nav: HTMLElement | undefined
@@ -110,7 +107,6 @@ const TabLinks = (props: { route: Route; class: string }) => {
 	)
 }
 
-/** From 900px up: the wordmark, the three links and the player. */
 const HeaderBar = (props: { route: Route }) => {
 	const { me } = useMe()
 	return (
@@ -131,7 +127,6 @@ const HeaderBar = (props: { route: Route }) => {
 	)
 }
 
-/** The frame of the signed-in screens: a header on wide screens, a tab bar at the foot of narrow ones. CSS picks one. */
 export const Shell = (props: { route: Route; children: Element }) => (
 	<div class="shell">
 		<HeaderBar route={props.route} />

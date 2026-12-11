@@ -7,7 +7,6 @@ const RING = 2 * Math.PI * 28
 
 export type Clock = { seconds: number; fraction: number; warning: boolean }
 
-/** One ring that empties as the time runs, with the time left in the middle as `m:ss`. Red near the end. */
 export const TimerRing = (props: Clock) => (
 	<div
 		class="ring"

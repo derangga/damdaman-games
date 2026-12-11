@@ -6,7 +6,6 @@ const xy = (id: PointId) => {
 	return { x: x ?? 0, y: y ?? 0 }
 }
 
-/** How many edges of the path jump an opposing stone: the number on the Play button's badge. */
 export const jumpCount = (game: GameState, path: ReadonlyArray<PointId>) => {
 	let jumps = 0
 	for (const [i, from] of path.slice(0, -1).entries()) {

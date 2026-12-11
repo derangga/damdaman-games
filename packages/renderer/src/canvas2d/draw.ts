@@ -9,9 +9,7 @@ import type { ResolvedStyle } from "../shared/style"
 
 type Ctx = Ctx2D
 
-// Hints, path and stones. The board is in board-art.ts.
 const INK = "#14110B"
-// A crown on a stone of radius 1, centred on the stone.
 const CROWN: ReadonlyArray<readonly [number, number]> = [
 	[-0.55, 0.19],
 	[-0.55, -0.3],
@@ -27,7 +25,6 @@ const circle = (c: Ctx, x: number, y: number, r: number) => {
 	c.arc(x, y, r, 0, Math.PI * 2)
 }
 
-/** A dashed yellow ring on a point a stone can land on. A ring around a stone is drawn larger and without the fill. */
 export const drawHints = (
 	c: Ctx,
 	l: Layout,
@@ -57,7 +54,6 @@ export const drawHints = (
 	}
 }
 
-/** The jump path in sun yellow, with a numbered ring on each landing point. */
 export const drawPath = (c: Ctx, l: Layout, path: ReadonlyArray<PointId>) => {
 	const s = l.scale
 	const pts = path.flatMap((id) => toScreen(l, id) ?? [])
@@ -105,10 +101,7 @@ const drawCrown = (c: Ctx, x: number, y: number, r: number, look: typeof LOOK.yo
 	c.stroke()
 }
 
-/**
- * You are white with a navy ring and dot, the opponent is solid red, so the sides differ in shape too. Glossy has a
- * highlight and a soft shadow, Paper a flat face with a navy cut-out shadow. A king carries the same crown in both.
- */
+/** The two sides differ in shape as well as colour. */
 export const drawStone = (
 	c: Ctx,
 	l: Layout,
@@ -127,7 +120,6 @@ export const drawStone = (
 	const paint = STONE_STYLES[style]
 	c.save()
 	c.globalAlpha = alpha
-	// The shadow stays on the ground and widens as the stone floats.
 	circle(
 		c,
 		x + base * paint.offset.x,
@@ -180,7 +172,6 @@ export const drawStone = (
 	c.restore()
 }
 
-/** Every stone but `hidden`, which the caller draws itself. `fx` says how a stone differs from resting. */
 export const drawStones = (
 	c: Ctx,
 	l: Layout,

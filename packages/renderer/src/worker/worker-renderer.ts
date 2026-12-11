@@ -2,14 +2,9 @@ import type { BoardTheme, PointId, Renderer, StoneStyle } from "../renderer"
 import { observeSize } from "../shared/observe"
 import type { ToMain, ToWorker } from "./protocol"
 
-/** A `Renderer` that draws in a worker, plus the frame count the dev page uses to prove it kept drawing. */
 export type WorkerRenderer = Renderer & { frames(): Promise<number> }
 
-/**
- * Draws in a dedicated worker. `init` hands the canvas to the worker for good, so a canvas that fails here cannot fall
- * back to the main thread. The pointer stays on the page: `pick` posts the point and the worker answers.
- * Before `init` only the theme and the style are kept, and they travel with it.
- */
+/** `init` hands the canvas to the worker for good, so a canvas that fails here cannot fall back to the main thread. */
 export const createWorkerRenderer = (
 	// The URL is spelled out here so a bundler sees the worker and builds it.
 	makeWorker = () => new Worker(new URL("./render-worker.ts", import.meta.url), { type: "module" }),
@@ -27,7 +22,6 @@ export const createWorkerRenderer = (
 	const post = (message: ToWorker, transfer: Array<Transferable> = []) =>
 		worker?.postMessage(message, transfer)
 
-	/** Posts a request and waits for the reply with the same id. With no worker it answers `none` at once. */
 	const ask = <T>(
 		pending: Map<number, (value: T) => void>,
 		none: T,
@@ -60,7 +54,6 @@ export const createWorkerRenderer = (
 		}
 	}
 
-	/** Lets nobody wait on a worker that is gone. */
 	const stop = () => {
 		stopObserving?.()
 		stopObserving = null

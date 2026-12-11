@@ -1,4 +1,3 @@
-/* The Friends tab and the friend sheet. They follow the History and Settings screens, with the Settings username field and its confirm dialog. */
 .friends {
 	box-sizing: border-box;
 	display: flex;
@@ -38,7 +37,6 @@
 	list-style: none;
 }
 
-/* The search: its own card, the same field as the username in Settings. */
 .friends-search {
 	display: flex;
 	flex-direction: column;
@@ -75,14 +73,13 @@
 .friends-input[aria-invalid="true"] {
 	border-color: #ffb4a6;
 }
-/* Icon only: a square as tall as the field. */
 .friends-search .gb {
 	flex: none;
 	width: 48px;
 	min-height: 48px;
 	padding: 0;
 }
-/* One line that is the hint or the answer, so the card never changes height. */
+/* Always one line, so the card never changes height. */
 .friends-note {
 	min-height: 1.4em;
 	margin: 0;
@@ -96,12 +93,10 @@
 .friends-problem {
 	color: #ffb4a6;
 }
-/* A request that went out: full white, so it reads as an answer and not a hint. */
 .friends-done {
 	color: var(--color-text);
 	font-weight: 500;
 }
-/* "Requests from other players" and "Requests you sent": quiet labels over each list. */
 .friends-subheading {
 	margin: var(--space-1) 0 0;
 	font-size: var(--text-sm);
@@ -129,7 +124,6 @@
 	color: var(--color-text-muted);
 }
 
-/* A player: avatar, name and username, then what the row does. It wraps, so two buttons fit a 360px phone. */
 .friends-row {
 	box-sizing: border-box;
 	display: flex;
@@ -139,7 +133,6 @@
 	padding: var(--space-3);
 	border-radius: var(--radius-xl);
 	background: var(--color-sky-card);
-	/* A row that arrives (a request just sent or accepted) settles in, so the eye finds where the player went. */
 	transition:
 		opacity 200ms var(--ease-out),
 		transform 200ms var(--ease-out);
@@ -185,7 +178,6 @@
 	padding-inline: 10px 12px;
 }
 
-/* Accept and Decline on a request: round, flat and quiet next to the chunky game buttons. 44px for a thumb. */
 .friends-icon-button {
 	flex: none;
 	display: grid;
@@ -230,7 +222,6 @@
 	outline-offset: 3px;
 }
 
-/* A friend opens the sheet: the whole row is the button. */
 .friends-open {
 	width: 100%;
 	flex-wrap: nowrap;
@@ -261,9 +252,8 @@
 	}
 }
 
-/* The sheet. A phone gets it at the foot of the screen, rising; from 900px up it is a card in the middle, fading in.
-   Layout and place live on the base rule, not on [open] or :modal: both stop matching while the close still plays.
-   Closing is faster than opening. `max-width` and `max-height` undo the browser's own dialog limits. */
+/* Layout lives on the base rule, not on [open] or :modal: both stop matching while the close still plays.
+`max-width` and `max-height` undo the browser's own dialog limits. */
 .friends-sheet {
 	box-sizing: border-box;
 	position: fixed;
@@ -370,7 +360,6 @@
 	font-size: var(--text-xl);
 	overflow-wrap: anywhere;
 }
-/* Side by side: the two records are read together. */
 .friends-records {
 	display: grid;
 	grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
@@ -434,7 +423,6 @@
 		transform: translateY(4px);
 	}
 }
-/* Remove friend: a quiet text button with an icon, not a game button. */
 .friends-sheet-remove {
 	display: flex;
 	justify-content: center;
@@ -542,7 +530,6 @@
 	.friends-remove:active {
 		transform: none;
 	}
-	/* Rows and the confirmation still fade in, without the movement. */
 	.friends-row,
 	.friends-confirm {
 		transition: opacity 200ms ease;

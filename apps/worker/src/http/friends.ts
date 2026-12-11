@@ -22,10 +22,7 @@ const notFound = () => Effect.fail(new Api.NotFound())
 const friendLimit = () => Effect.fail(new Api.FriendLimit())
 const d1Failed = unavailableAs("D1Failed", Api.D1Failed)
 
-/**
- * "Error policy": the write is done, so a User object that does not answer is logged and the route still succeeds.
- * `other`'s client then shows the change at its next fetch. Only `other` is told: the caller's client fetches by itself.
- */
+// The write is done, so a failed notify is only logged. Only `other` is told: the caller's client refetches itself.
 const notifyFriendsChanged = Effect.fn("http.notifyFriendsChanged")(
 	function* (other: UserId) {
 		yield* retryRpc(
@@ -39,14 +36,12 @@ const notifyFriendsChanged = Effect.fn("http.notifyFriendsChanged")(
 		),
 )
 
-/** The Origin of a write, then the session's user. */
 const writer = Effect.fn("http.friendsWriter")(function* (appOrigin: string) {
 	const request = yield* HttpServerRequest.HttpServerRequest
 	yield* checkOrigin(appOrigin, request.headers.origin)
 	return (yield* Api.CurrentSession).userId
 })
 
-/** A route that changes friendships: it tells `other` only when the write changed something. */
 const write = <E, R>(
 	appOrigin: string,
 	other: UserId,
@@ -59,16 +54,12 @@ const write = <E, R>(
 		}
 	})
 
-/** How many friends' User objects are asked for their presence at once. */
 const PRESENCE_CONCURRENCY = 10
 
-/** How long one friend's `presence()` may take. A call that hangs must not hold up the whole list. */
+/** A call that hangs must not hold up the whole list. */
 const PRESENCE_TIMEOUT = "2 seconds"
 
-/**
- * "Friends and presence": one try, no retry, to keep the list fast. A friend whose object fails, dies or takes longer
- * than `PRESENCE_TIMEOUT` shows as offline and not invitable, and the list still succeeds.
- */
+/** No retry, to keep the list fast: a friend whose object fails shows as offline and the list still succeeds. */
 const presenceOfFriend = Effect.fn("http.friendPresence")(
 	function* (friend: Api.FriendCard) {
 		const info = yield* UserNs.use((users) => users.presence(friend.userId)).pipe(
@@ -90,10 +81,6 @@ const presenceOfFriend = Effect.fn("http.friendPresence")(
 		),
 )
 
-/**
- * GET /api/friends: "List friends". The friends (with presence, asked in parallel) and both kinds of request, as
- * cards. A D1 failure retries once.
- */
 const list = Effect.fn("http.listFriends")(
 	function* () {
 		const lists = yield* listFriends((yield* Api.CurrentSession).userId)
@@ -106,10 +93,7 @@ const list = Effect.fn("http.listFriends")(
 		effect.pipe(Effect.retry({ times: 1, while: onlyD1 }), Effect.catchTag("D1Failed", d1Failed)),
 )
 
-/**
- * POST /api/friends/requests: "Send a request". The rate limit counts first, on the binding the search shares, then the
- * write. 204.
- */
+/** The rate limit, shared with the user search, counts before the write. */
 const send = (appOrigin: string) =>
 	Effect.fn("http.sendFriendRequest")(
 		function* ({ userId }: { readonly userId: UserId }) {
@@ -133,7 +117,6 @@ const send = (appOrigin: string) =>
 			),
 	)
 
-/** POST /api/friends/requests/:userId/accept: "Accept a request". 204. */
 const accept = (appOrigin: string) =>
 	Effect.fn("http.acceptFriendRequest")(
 		function* ({ userId }: { readonly userId: UserId }) {
@@ -151,7 +134,6 @@ const accept = (appOrigin: string) =>
 			),
 	)
 
-/** DELETE /api/friends/requests/:userId: "Decline or cancel a request". 204, also when there is none. */
 const decline = (appOrigin: string) =>
 	Effect.fn("http.deleteFriendRequest")(
 		function* ({ userId }: { readonly userId: UserId }) {
@@ -164,7 +146,6 @@ const decline = (appOrigin: string) =>
 			),
 	)
 
-/** DELETE /api/friends/:userId: "Remove a friend". 204, also when they are not friends. */
 const remove = (appOrigin: string) =>
 	Effect.fn("http.removeFriend")(
 		function* ({ userId }: { readonly userId: UserId }) {
@@ -177,7 +158,6 @@ const remove = (appOrigin: string) =>
 			),
 	)
 
-/** GET /api/friends/:userId/stats: "Friend stats". `NotFriends` 403 for anyone who is not a friend. */
 const stats = Effect.fn("http.friendStats")(
 	function* ({ userId }: { readonly userId: UserId }) {
 		return yield* friendStats((yield* Api.CurrentSession).userId, userId)
@@ -189,7 +169,6 @@ const stats = Effect.fn("http.friendStats")(
 		),
 )
 
-/** The `friends` group of `Api.DamdamanApi`. */
 export const friendsGroup = (appOrigin: string) =>
 	HttpApiBuilder.group(Api.DamdamanApi, "friends", (handlers) =>
 		handlers

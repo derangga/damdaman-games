@@ -59,7 +59,6 @@ const BLEND: GPUBlendState = {
 	alpha: { srcFactor: "one", dstFactor: "one-minus-src-alpha", operation: "add" },
 }
 
-/** Every WebGPU object the renderer owns. Make a new one after the device is restored. */
 export const createGpuLayer = (
 	device: GPUDevice,
 	context: GPUCanvasContext,
@@ -87,7 +86,6 @@ export const createGpuLayer = (
 	const uniformBuffer = buffer(uniformData.byteLength, BUFFER.UNIFORM)
 	uniformData.set([...rgb(SUN)], RING)
 
-	/** One float buffer slot with its attribute at `shaderLocation`. */
 	const perVertex = (shaderLocation: number, floats: 2 | 3): GPUVertexBufferLayout => ({
 		arrayStride: floats * FLOAT,
 		attributes: [{ format: floats === 2 ? "float32x2" : "float32x3", offset: 0, shaderLocation }],
@@ -138,7 +136,6 @@ export const createGpuLayer = (
 		entries: [uniformEntry],
 	})
 
-	/** A texture the pipeline samples, with its bind group. It is remade when the source size changes. */
 	const slot = (target: GPURenderPipeline, filter: GPUSampler) => {
 		const make = (width: number, height: number, mips: number) => {
 			const texture = device.createTexture({
@@ -158,11 +155,10 @@ export const createGpuLayer = (
 			})
 			return { texture, bindGroup }
 		}
-		let current = make(1, 1, 1) // transparent until the first upload
+		let current = make(1, 1, 1)
 		undo.push(() => current.texture.destroy())
 		return {
 			bindGroup: () => current.bindGroup,
-			/** `levels[0]` is the full size, each next one half. */
 			upload: (levels: Array<AnyCanvas>) => {
 				const [first] = levels
 				if (!first) {
@@ -198,7 +194,7 @@ export const createGpuLayer = (
 	}
 	setStyle(style)
 
-	// The multisampled targets follow the canvas, which the host resizes. They are remade in `draw`.
+	// The host resizes the canvas, so `draw` remakes the multisampled targets to match.
 	let targets: { color: GPUTexture; depth: GPUTexture } | null = null
 	const ensureTargets = (width: number, height: number) => {
 		if (targets?.color.width === width && targets.color.height === height) {
@@ -240,7 +236,7 @@ export const createGpuLayer = (
 					resolveTarget: frame.createView(),
 					clearValue: { r: 0, g: 0, b: 0, a: 0 },
 					loadOp: "clear",
-					storeOp: "discard", // only the resolved image is kept
+					storeOp: "discard",
 				},
 			],
 			depthStencilAttachment: {

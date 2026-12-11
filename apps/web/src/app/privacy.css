@@ -1,4 +1,3 @@
-/* The privacy page: one column of text, a heading for each question a player asks. */
 .privacy {
 	display: flex;
 	flex-direction: column;

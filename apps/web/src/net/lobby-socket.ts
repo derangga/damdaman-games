@@ -3,13 +3,12 @@ import { Effect, Exit, Schema } from "effect"
 import { runApi } from "./api"
 import { RETRY_LAST_MS, RETRY_MS } from "./room-socket"
 
-/** What the socket needs from the browser. Tests swap in fakes. */
 export type LobbySocketDeps = {
 	origin: string
 	WebSocket: typeof WebSocket
 	setTimeout: (run: () => void, ms: number) => number
 	clearTimeout: (handle: number) => void
-	/** A browser hides the status of a refused upgrade. After a socket that never opened, this says whether the session is still good. */
+	/** A browser hides the status of a refused upgrade, so this asks whether the session is still good. */
 	signedIn: () => Promise<boolean>
 	document: Pick<Document, "visibilityState" | "addEventListener" | "removeEventListener">
 }
@@ -23,7 +22,7 @@ export const browserDeps = (): LobbySocketDeps => ({
 	document,
 })
 
-/** False only when the Worker says `NotSignedIn`. A network error or any other failure is not a sign-out: the retry decides. */
+/** A network error is not a sign-out, so only `NotSignedIn` is false. */
 const signedIn = () =>
 	runApi((client) =>
 		client.auth.me().pipe(
@@ -37,38 +36,31 @@ const signedIn = () =>
 		),
 	)
 
-/** `limited` is a socket the Worker refused for too many upgrades: it stays down until the player reloads. */
 export type LobbyConnection = "connecting" | "live" | "closed" | "limited"
 
 export type LobbyEvent =
 	| { readonly kind: "message"; readonly msg: ServerMsg }
 	| { readonly kind: "connection"; readonly state: LobbyConnection }
 
-/** The lobby socket as the store sees it. */
 export type LobbySource = {
-	/** Delivers every decoded frame and every change of connection. The first subscriber opens the socket, the last one closes it. */
 	subscribe: (onEvent: (event: LobbyEvent) => void) => () => void
 	send: (msg: ClientMsg) => void
 }
 
-/** "Socket close codes": too many bad messages. Retrying would only send more. */
+// Too many bad messages. Retrying would only send more.
 const CLOSE_BAD_MESSAGES = 1008
-/** "Socket close codes": too many upgrades. Every retry counts against the limit, so none is made. */
+// Too many upgrades. Every retry counts against the limit.
 const CLOSE_RATE_LIMITED = 4029
 const OPEN = 1
-/** A phone can lose the connection with no close event, and the push that ends a match goes with it. A ping finds that out. */
+/** A phone can lose the connection with no close event. A ping finds that out. */
 export const PING_MS = 30_000
-/** How long a ping may go unanswered before the socket is treated as dropped. Keeps reconnects far under the upgrade limit. */
+/** Long enough to keep reconnects far under the upgrade limit. */
 export const PONG_TIMEOUT_MS = 10_000
 
 const decodeFrame = Schema.decodeUnknownExit(Schema.fromJsonString(ServerMsg))
 const encodeMsg = Schema.encodeSync(Schema.fromJsonString(ClientMsg))
 
-/**
- * The lobby over a WebSocket. Every frame is decoded with `ServerMsg`. It reconnects on every drop with the room
- * socket's schedule and never gives up: the lobby stays open while the app is open. It stops for good on 1008, on 4029 and
- * when the session is gone. The server sends `lobby:status` first on every socket, so nothing is replayed.
- */
+// Nothing is replayed after a reconnect: the server sends `lobby:status` first on every socket.
 export const lobbySource = (deps: LobbySocketDeps = browserDeps()): LobbySource => {
 	const url = `${deps.origin.replace(/^http/, "ws")}/ws/lobby`
 	const listeners = new Set<(event: LobbyEvent) => void>()
@@ -79,7 +71,7 @@ export const lobbySource = (deps: LobbySocketDeps = browserDeps()): LobbySource 
 	let timer: number | null = null
 	let pingTimer: number | null = null
 	let pongTimer: number | null = null
-	let attempt = 0 // failed tries since the last frame
+	let attempt = 0
 	let active = false
 
 	const stop = (state: "closed" | "limited" = "closed") => {
@@ -105,7 +97,6 @@ export const lobbySource = (deps: LobbySocketDeps = browserDeps()): LobbySource 
 		pingTimer = null
 		pongTimer = null
 	}
-	/** Any frame proves the socket is alive: the next ping is due PING_MS after it. */
 	const heardFrame = () => {
 		clearPing()
 		pingTimer = deps.setTimeout(sendPing, PING_MS)
@@ -118,7 +109,6 @@ export const lobbySource = (deps: LobbySocketDeps = browserDeps()): LobbySource 
 		socket.send("ping")
 		pongTimer = deps.setTimeout(onSilent, PONG_TIMEOUT_MS)
 	}
-	/** No frame after a ping: drop the socket by hand, as onclose would after a heard socket. */
 	function onSilent() {
 		clearPing()
 		if (socket) {
@@ -135,7 +125,7 @@ export const lobbySource = (deps: LobbySocketDeps = browserDeps()): LobbySource 
 		timer = null
 		const ws = new deps.WebSocket(url)
 		socket = ws
-		// A socket stuck connecting on a dead network gets the same deadline as a ping: its first frame clears it.
+		// A socket stuck connecting on a dead network needs a deadline too. Its first frame clears it.
 		clearPing()
 		pongTimer = deps.setTimeout(onSilent, PONG_TIMEOUT_MS)
 		let heard = false
@@ -189,7 +179,6 @@ export const lobbySource = (deps: LobbySocketDeps = browserDeps()): LobbySource 
 			}
 			return
 		}
-		// A retry is waiting: the page is back, so connect now instead of at its delay.
 		if (active && socket === null && timer !== null) {
 			deps.clearTimeout(timer)
 			connect()

@@ -6,17 +6,14 @@ import type { AnyCanvas } from "./canvas"
 
 export type Maker = () => Backend
 
-/** WebGPU when a device can be had, then WebGL2 when a context can be made, and Canvas 2D always last. */
 export const defaultMakers = async (): Promise<ReadonlyArray<Maker>> => [
 	...((await supportsWebGPU()) ? [createWebGPURenderer] : []),
 	...(supportsWebGL2() ? [createWebGL2Renderer] : []),
 	createCanvas2DRenderer,
 ]
 
-/**
- * Starts the first backend that inits on the canvas. A backend that fails must leave the canvas's context untaken,
- * or the next one cannot get its own kind; the WebGPU driver does so by probing a device before it takes the context.
- */
+// A backend that fails `init` must leave the canvas's context untaken, or the next one cannot get its own kind.
+// The WebGPU driver does so by probing a device before it takes the context.
 export const startBackend = async (
 	canvas: AnyCanvas,
 	theme: BoardTheme,

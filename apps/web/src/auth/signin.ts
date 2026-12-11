@@ -1,7 +1,7 @@
 import { Option, Schema } from "effect"
 import { m } from "../paraglide/messages.js"
 
-/** The `signin_error` values the Worker redirects to `/` with. The Worker owns the list; this copy decodes it. */
+/** The Worker owns this list of `signin_error` values. This is a copy that decodes it. */
 const SignInErrorCode = Schema.Literals([
 	"state_mismatch",
 	"token_exchange",
@@ -15,7 +15,6 @@ const decodeCode = Schema.decodeUnknownOption(SignInErrorCode)
 
 export type SignInProblem = typeof SignInErrorCode.Type | "unknown"
 
-/** Each message says what happened, then what to do next. Every one is a message in `messages/`: call it. */
 const messages: Record<SignInProblem, () => string> = {
 	state_mismatch: m.signin_state_mismatch,
 	token_exchange: m.signin_token_exchange,
@@ -29,7 +28,6 @@ const messages: Record<SignInProblem, () => string> = {
 
 export const signInMessage = (problem: SignInProblem): string => messages[problem]()
 
-/** The problem named by `?signin_error=` in a URL query string, or null when there is none. An unknown value is `"unknown"`. */
 export const signInProblemOf = (search: string): SignInProblem | null => {
 	const value = new URLSearchParams(search).get("signin_error")
 	return value === null ? null : Option.getOrElse(decodeCode(value), () => "unknown" as const)

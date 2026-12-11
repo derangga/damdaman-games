@@ -17,7 +17,6 @@ type StatsState =
 	| { readonly kind: "loading" | "failed" }
 	| { readonly kind: "ready"; readonly stats: Stats }
 
-/** Wins, losses and draws, in the labels the History totals use. */
 const RecordBlock = (props: { title: string; id: string; totals: Stats["overall"] | null }) => (
 	<section class="friends-record" aria-labelledby={props.id}>
 		<h3 id={props.id} class="friends-record-title">
@@ -44,15 +43,10 @@ const RecordBlock = (props: { title: string; id: string; totals: Stats["overall"
 	</section>
 )
 
-/** The confirmation and the Remove button take each other's place, so focus is sent after the swap. */
+/** The buttons swap places, so focus is sent after the swap. */
 const focusIn = (box: () => HTMLDivElement | undefined) =>
 	requestAnimationFrame(() => box()?.querySelector("button")?.focus())
 
-/**
- * What is inside the sheet. It mounts when the sheet opens, so each open starts with a fresh fetch, and the remove
- * confirmation starts closed. Remove asks first, inside the sheet: focus moves to the safe choice, and back to Remove
- * when the player keeps the friend.
- */
 const Body = (props: {
 	friend: Api.FriendWithPresence
 	onRemove: (userId: UserId) => Promise<WriteResult>
@@ -84,7 +78,7 @@ const Body = (props: {
 				if (result.kind === "stats") {
 					setState({ kind: "ready", stats: result.stats })
 				} else if (result.kind === "notFriends") {
-					// They removed this player meanwhile. The list is fetched again by `friends:changed`.
+					// They removed this player meanwhile.
 					props.onClose()
 				} else {
 					setState({ kind: "failed" })
@@ -185,7 +179,6 @@ const Body = (props: {
 				when={confirming()}
 				fallback={
 					<div ref={(node) => (removeButton = node)} class="friends-sheet-remove">
-						{/* Quiet on purpose: the sheet is about playing together, and removing asks again first. */}
 						<button type="button" class="friends-remove" onClick={ask}>
 							<UserMinusIcon />
 							{m.friends_remove()}
@@ -200,7 +193,6 @@ const Body = (props: {
 						<p role="alert">{m.friends_remove_failed()}</p>
 					</Show>
 					<div ref={(node) => (keepButton = node)} class="friends-confirm-buttons">
-						{/* Focus starts on the safe choice, so a stray Enter keeps the friend. */}
 						<Button.Paper disabled={removing()} onClick={keep}>
 							{m.friends_remove_keep()}
 						</Button.Paper>
@@ -214,21 +206,13 @@ const Body = (props: {
 	)
 }
 
-/**
- * A friend's profile as a modal sheet over the Friends screen: a native `<dialog>`, so Escape closes it, Tab stays
- * inside, and focus returns to the row that opened it. It stays in the page while closed, with the last friend in it,
- * so the exit can play: `target` going to null closes it, and `onClose` runs for every way it closes (Escape, the
- * close button and the backdrop). `target.opens` changes at each opening, so the body starts over. The sheet rises
- * from the bottom on a phone and fades in on a wide screen. A friend who can take an invite has "Invite to play",
- * which opens Setup for that friend.
- */
+/** Stays in the page while closed, with the last friend in it, so the exit animation can play. */
 export const FriendSheet = (props: {
 	target: { readonly friend: Api.FriendWithPresence; readonly opens: number } | null
 	onRemove: (userId: UserId) => Promise<WriteResult>
 	onClose: () => void
 }) => {
 	let dialog: HTMLDialogElement | undefined
-	// The last target, kept through the exit, so the sheet does not empty while it closes.
 	const shown = createMemo<typeof props.target>((last) => props.target ?? last ?? null)
 	const closed = createMemo(() => props.target === null)
 	createEffect(closed, (isClosed) => {
@@ -258,9 +242,8 @@ export const FriendSheet = (props: {
 			aria-labelledby="friends-sheet-title"
 			onClose={() => props.onClose()}
 		>
-			{/* The padding and the layout live here, so a click that lands on the dialog itself is a click on the backdrop. */}
+			{/* The padding lives here, so a click on the dialog itself is always on the backdrop. */}
 			<div class="friends-sheet-inner">
-				{/* `opens` changes at each opening: keyed on it, the body starts over. */}
 				<Show when={shown()?.opens} keyed>
 					{(_opens) => (
 						<Show when={shown()}>

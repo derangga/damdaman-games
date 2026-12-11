@@ -3,7 +3,6 @@ import { For, Show } from "solid-js"
 import "../app/history.css"
 import { OUTCOME_LABELS } from "./format"
 
-/** Outcome icons. A match that never finished has none. */
 const PATHS = {
 	win: {
 		width: 2.2,
@@ -34,7 +33,6 @@ export const OutcomeIcon = (props: { outcome: HistoryEntry["outcome"] }) => (
 	</Show>
 )
 
-/** The result of a match as a chip: Win, Loss, Draw or Aborted. The History screen and the lobby share it. */
 export const OutcomeChip = (props: { outcome: HistoryEntry["outcome"] }) => (
 	<span class="history-outcome" data-outcome={props.outcome}>
 		<OutcomeIcon outcome={props.outcome} />

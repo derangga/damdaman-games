@@ -4,10 +4,7 @@ import { fetchMe } from "./api"
 import type { Me } from "./api"
 import { meCache } from "./cache"
 
-/**
- * The signed-in player: the last one seen at once, then a fresh copy on every mount. A failed fetch keeps what is
- * there, because `fetchMe` cannot tell offline from signed out, and a real sign-out clears the cache.
- */
+/** A failed fetch keeps the cached player: `fetchMe` cannot tell offline from signed out. */
 export const useMe = () => {
 	const [me, setMe] = createSignal<Me | null>(meCache.get())
 	onSettled(() => {

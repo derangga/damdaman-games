@@ -6,7 +6,7 @@ import type { D1Failed } from "./db.ts"
 
 export type Profile = { readonly name: string; readonly avatarUrl: string | null }
 
-/** The card a player shows to an opponent. A player who is signed in and has a lobby open shows as connected. */
+/** `connected` is always true: a player who is signed in with a lobby open shows as connected. */
 export const cardOf = (userId: UserId, profile: Profile): PlayerCard => ({
 	userId,
 	name: profile.name,
@@ -14,13 +14,11 @@ export const cardOf = (userId: UserId, profile: Profile): PlayerCard => ({
 	connected: true,
 })
 
-/** The name and avatar a player shows to the opponent. Production reads D1 ("Load a profile"); tests read a map. */
 export class Profiles extends Context.Service<
 	Profiles,
 	{ readonly load: (userId: UserId) => Effect.Effect<Profile, D1Failed> }
 >()("Profiles") {}
 
-/** A player whose row is gone shows as "Deleted player", like in the history. */
 const deleted: Profile = { name: "Deleted player", avatarUrl: null }
 
 const loadOrDeleted = (userId: UserId) =>

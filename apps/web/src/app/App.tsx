@@ -23,7 +23,7 @@ import { lastRoomAtom, useOpenMatch } from "./room"
 import { PrivacyPage } from "./PrivacyPage"
 import { RulesPage } from "./RulesPage"
 import { standalone } from "./screen-motion"
-import { routeAtom, screens, useNavigate, useRouteSync } from "./router"
+import { routeAtom, useNavigate, useRouteSync } from "./router"
 import type { Route } from "./router"
 import { Settings } from "./Settings"
 import { SettingsAccount } from "./SettingsAccount"
@@ -33,9 +33,8 @@ import { Setup } from "./Setup"
 import { Shell } from "./Shell"
 import { TutorialScreen } from "./TutorialScreen"
 
-// Screens still empty render their title until their phase builds them.
 const Screen = (props: { route: Route }) => (
-	<Switch fallback={<h1>{screens[props.route].title()}</h1>}>
+	<Switch>
 		<Match when={props.route === "lobby"}>
 			<Lobby />
 		</Match>
@@ -63,39 +62,31 @@ const Screen = (props: { route: Route }) => (
 	</Switch>
 )
 
-/** The screens that need no session: no lobby socket, and no invite dialog. */
 const openRoutes = new Set<Route>(["landing", "rules", "privacy"])
 
-/**
- * Goes to the match when the lobby finds one, and shows what the lobby has to say. It runs on every screen that has the
- * lobby socket, the match screen too: an invite accepted during a game against the computer ends in a match.
- */
+/** Runs on the match screen too: an invite accepted during a game against the computer ends in a match. */
 const LobbyWatcher = () => {
 	const lobby = useLobby()
 	const openMatch = useOpenMatch()
 	const setLastRoom = useAtomSet(() => lastRoomAtom)
 	const [accepting, setAccepting] = useAtom(() => acceptingAtom)
-	// Memos, so an effect runs when its own part of the state changes, not on every change of the state.
 	const matchFound = createMemo(() => lobby.state().matchFound)
 	const status = createMemo(() => lobby.state().status)
 	createEffect(matchFound, (found) => {
 		if (found === null) {
 			return
 		}
-		// Kept, because a player who leaves the match screen needs the room to return to.
 		setLastRoom(found.roomId)
 		openMatch(found.roomId)
 		lobby.actions.clearMatchFound()
 	})
-	// The room is only worth keeping while the player is in a match.
 	createEffect(status, (next) => {
 		if (next !== "in_match") {
 			setLastRoom(null)
 		}
 	})
-	// A hidden tab cannot show the invite card, so the browser's own notification tells the player.
 	useInviteNotifications(() => lobby.state().invitesIn)
-	// Accept waits for an answer: a new status, or the accepted invite leaving the list. A notice about something else is not an answer.
+	// A notice about something else is not an answer to Accept.
 	createEffect(status, () => {
 		setAccepting(null)
 	})
@@ -120,7 +111,6 @@ const LobbyWatcher = () => {
 	)
 }
 
-/** The page for a route. The match screen fills the page, and so does the tutorial: no tab bar, their own way out. */
 const Screens = (props: { route: Route }) => (
 	<Switch>
 		<Match when={props.route === "match"}>
@@ -132,7 +122,6 @@ const Screens = (props: { route: Route }) => (
 		<Match when={props.route === "landing"}>
 			<Landing />
 		</Match>
-		{/* Read, not played: no shell, and no lobby socket, so it works signed in or out. One frame for both pages. */}
 		<Match when={props.route === "rules" || props.route === "privacy"}>
 			<ReadingFrame route={props.route}>
 				<Switch>
@@ -145,7 +134,6 @@ const Screens = (props: { route: Route }) => (
 				</Switch>
 			</ReadingFrame>
 		</Match>
-		{/* One shell for every shell route, so it stays mounted as the player moves between its screens. */}
 		<Match when={!standalone.has(props.route)}>
 			<Shell route={props.route}>
 				<Screen route={props.route} />
@@ -158,22 +146,20 @@ export const App = () => {
 	useRouteSync()
 	const route = useAtomValue(() => routeAtom)
 	const navigate = useNavigate()
-	// Read once: Landing removes `signin_error` from the URL after it shows the message.
+	// Read once: Landing removes `signin_error` from the URL.
 	let firstSearch = window.location.search
-	// A signed-in player on the landing page goes to the lobby, however they got there. The page shows at once, so a slow answer never blanks it.
+	// The landing page shows at once, so a slow `fetchMe` never blanks it.
 	createEffect(route, (current) => {
 		if (current !== "landing") {
-			// Only the first load can carry a sign-in error. Later visits to the landing page have none.
 			firstSearch = ""
 			return
 		}
-		// Every way a session ends (sign out, delete, a 401 anywhere) lands here, so the next player never sees this one's data.
+		// Every way a session ends lands here, so the next player never sees this one's data.
 		historyCache.clear()
 		meCache.clear()
 		friendsCache.clear()
-		// The `fetchMe` below marks it again when the session is still alive.
+		// `fetchMe` below marks it again if the session is still alive.
 		clearSignedInHint()
-		// Set by the cleanup when the player moves on while we wait.
 		let stale = false
 		void fetchMe()
 			.catch(() => null)
@@ -191,8 +177,6 @@ export const App = () => {
 		}
 	})
 
-	// Every other screen is signed in and holds the lobby socket. The invite dialog is mounted here, once, so it shows on
-	// all of them: the shell, the tutorial and the match screen (the server sees a game against the computer as `idle`).
 	return (
 		<>
 			<Show when={!openRoutes.has(route())}>

@@ -29,7 +29,6 @@ import "./lobby.css"
 
 const tutorialAtom = settingAtom("tutorial")
 
-/** The guide's ring around a stone, with the arrow out of it: the tutorial's own mark. */
 const LearnIcon = () => (
 	<svg viewBox="7 2 34 46" aria-hidden="true">
 		<circle
@@ -60,7 +59,6 @@ const LearnIcon = () => (
 	</svg>
 )
 
-/** The card's title and the line under it. */
 const LearnText = (props: { title: string }) => (
 	<div class="lobby-learn-text">
 		<div class="lobby-learn-title" id="lobby-learn-title">
@@ -70,12 +68,8 @@ const LearnText = (props: { title: string }) => (
 	</div>
 )
 
-/**
- * The tutorial's place in the lobby. While it is unseen, the card offers it with Start and Skip; Start leaves the setting
- * alone, Skip hides the offer for good. After that the card is one row that replays it.
- */
 const LearnCard = (props: { offer: boolean; onStart: () => void; onSkip: () => void }) => (
-	// The two cards are two branches, so the swap from the offer to the row mounts the row with its entrance.
+	// Two branches, so the row mounts fresh and plays its entrance.
 	<Show
 		when={props.offer}
 		fallback={
@@ -107,7 +101,6 @@ const LearnCard = (props: { offer: boolean; onStart: () => void; onSkip: () => v
 	</Show>
 )
 
-/** A small machine face: the computer opponent's mark. */
 const ComputerIcon = () => (
 	<svg viewBox="0 0 24 24" aria-hidden="true">
 		<rect
@@ -126,10 +119,6 @@ const ComputerIcon = () => (
 	</svg>
 )
 
-/**
- * One row that starts a game against the computer, in the tutorial row's style. A tap opens it into a card with one
- * button per level, in the tutorial offer's style.
- */
 const ComputerRow = (props: { onPlay: (level: Level) => void }) => {
 	const [open, setOpen] = createSignal(false)
 	return (
@@ -168,7 +157,6 @@ const ComputerRow = (props: { onPlay: (level: Level) => void }) => {
 	)
 }
 
-/** The queue's waiting state. It lives in the lobby, where Setup sends the player after "Find a match". */
 const Waiting = (props: { canLeave: boolean; onLeave: () => void }) => (
 	<section class="lobby-waiting" role="status" aria-label={m.lobby_waiting_label()}>
 		<div class="lobby-spinner" aria-hidden="true" />
@@ -182,7 +170,6 @@ const Waiting = (props: { canLeave: boolean; onLeave: () => void }) => (
 	</section>
 )
 
-/** The play triangle, the same one the shell's Play tab uses. */
 const PlayIcon = () => (
 	<svg
 		viewBox="0 0 24 24"
@@ -197,13 +184,10 @@ const PlayIcon = () => (
 	</svg>
 )
 
-/** How many matches the lobby lists. The History screen has the rest. */
 const RECENT_COUNT = 3
 
-/** The last matches, each linking to History. Nothing shows while they load, when the request fails, or when there are none. Phones do not show it: CSS hides it below 900px. */
 const RecentMatches = () => {
 	const history = useHistory()
-	// Fixed at mount: "Today" and "Yesterday" do not need to tick while the lobby is open.
 	const now = Date.now()
 	const recent = createMemo(() => recentOf(history.entries(), RECENT_COUNT))
 	return (
@@ -243,12 +227,7 @@ const RecentMatches = () => {
 	)
 }
 
-/**
- * "Friends online": up to `PANEL_LIMIT` friends who are online or in a match, online first, and a link to the Friends
- * tab. It shows the last list at once, and nothing before there is one, so it never flashes empty. With nobody online
- * it keeps the heading, says so, and keeps the link. The list is fetched again every 20 seconds while the lobby is on
- * screen.
- */
+/** Shows nothing before the first list arrives, so it never flashes empty. */
 const FriendsOnline = () => {
 	const friends = useFriends()
 	const navigate = useNavigate()
@@ -297,7 +276,6 @@ const FriendsOnline = () => {
 	)
 }
 
-/** What the player can do next: wait in the queue, return to a match, or start one. */
 const Action = (props: {
 	status: UserStatus
 	room: string | null
@@ -355,7 +333,7 @@ export const Lobby = () => {
 		can(lobby.state().status, lobby.state().connection, accepting() !== null),
 	)
 	const problem = createMemo(() => connectionMessage(lobby.state().connection))
-	// Another invite is another card, with its own ring. The same one delivered again keeps its card.
+	// The same invite delivered again keeps its card and ring.
 	const inviteOut = createMemo(() => lobby.state().inviteOut, {
 		equals: (a, b) => a?.inviteId === b?.inviteId,
 	})
@@ -388,7 +366,6 @@ export const Lobby = () => {
 				)}
 			</Show>
 
-			{/* From 900px up this is the design's two columns: play on the left, learning on the right. */}
 			<div class="lobby-grid">
 				<div class="lobby-main">
 					<Action
@@ -401,7 +378,6 @@ export const Lobby = () => {
 					/>
 					<RecentMatches />
 				</div>
-				{/* Friends online fills the column the design gave it. Phones stack it under Play. */}
 				<aside class="lobby-side">
 					<FriendsOnline />
 					<LearnCard

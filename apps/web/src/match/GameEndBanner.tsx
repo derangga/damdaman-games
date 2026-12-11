@@ -5,7 +5,6 @@ import { Button } from "../ui/Button"
 import type { Over } from "./store"
 import type { MatchResult, MatchView } from "./types"
 
-/** Why a player lost, as a sentence about the loser: `reasons.resign({ name })` is "Sekar resigned." */
 export const reasons = {
 	no_stones: m.result_reason_no_stones,
 	no_moves: m.result_reason_no_moves,
@@ -21,7 +20,7 @@ export const drawReasons = {
 	agreed: m.result_draw_agreed,
 } as const
 
-/** Against the computer: the computer's win has no reason line, since the reasons are written about the loser by name ("You has no stones left"). */
+// No reason line for the computer's win: reasons name the loser ("You has no stones left").
 const Win = (props: {
 	result: Extract<MatchResult, { kind: "win" }>
 	view: MatchView
@@ -64,12 +63,10 @@ const Message = (props: { result: MatchResult | Over; view: MatchView; you?: Sea
 	</Switch>
 )
 
-/** Minimal: the full Result screen is a later issue. The result is the engine's verdict or the Room's `room:ended`. */
 export const GameEndBanner = (props: {
 	outcome: MatchResult | Over
 	view: MatchView
 	onAgain: () => void
-	/** The player's own seat against the computer. Unset on one screen, where the winner is whoever won. */
 	you?: Seat
 }) => (
 	<div class="banner" role="status">

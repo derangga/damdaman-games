@@ -4,7 +4,6 @@ import { Link } from "./Link"
 import { screens, useBackTo } from "./router"
 import type { Route } from "./router"
 
-/** The top of a screen under Settings: Back, and the screen's own title. */
 export const SubHeader = (props: { route: Route }) => {
 	const back = useBackTo("settings")
 	return (

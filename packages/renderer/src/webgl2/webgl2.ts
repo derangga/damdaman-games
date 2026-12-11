@@ -4,7 +4,7 @@ import { createGpuBackend } from "../shared/gpu-backend"
 import type { GpuDriver } from "../shared/gpu-backend"
 import { createGpu } from "./gpu"
 
-/** Whether a WebGL2 context can be made. It probes a throwaway canvas, because a canvas keeps the first context type it gets. */
+/** Probes a throwaway canvas, because a canvas keeps the first context type it gets. */
 export const supportsWebGL2 = (): boolean => {
 	try {
 		const probe = newCanvas().getContext("webgl2")

@@ -6,19 +6,14 @@ import { TimerRing } from "./TimerRing"
 import type { Clock } from "./TimerRing"
 import "./card.css"
 
-/** Plain props, so this imports nothing from a screen. `captured` is the caller's row of taken stones. */
 export const PlayerCard = (props: {
 	seat: "A" | "B"
 	name: string
 	left: number
 	captured: Element
-	/** The ring and time left of this player. Null when no clock runs. */
 	clock: Clock | null
-	/** This player is to move. */
 	active: boolean
-	/** What the other seat shows: "Waiting", or the result once the match ends. */
 	label: string | null
-	/** Set while the player has no connection: when their reconnect window closes (epoch ms), or null if unknown. */
 	away?: { deadline: number | null } | null
 }) => (
 	<section
@@ -42,7 +37,6 @@ export const PlayerCard = (props: {
 	</section>
 )
 
-/** The player's clock, or the label, or nothing. */
 const CardBadge = (props: { clock: Clock | null; label: string | null }) => (
 	<Switch>
 		<Match when={props.clock}>{(clock) => <TimerRing {...clock()} />}</Match>

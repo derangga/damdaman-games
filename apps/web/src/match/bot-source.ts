@@ -11,14 +11,9 @@ const NAMES: Record<Level, () => string> = {
 	hard: m.bot_level_hard,
 }
 
-/** The level's name for the current language, such as "Hard". */
 export const levelName = (level: Level): string => NAMES[level]()
 
-/**
- * One human against the computer, on one device. Wraps `localSource`, so nothing reaches the Worker. `you` is always
- * the human's seat. The bot waits `delayMs` before it moves, so the board has time to animate the human's turn.
- * `level` sets how well it plays, and shows on its card.
- */
+/** `delayMs` gives the board time to animate the human's turn before the bot moves. */
 export const botSource = (
 	setup: MatchSetup,
 	human: Seat,
@@ -42,7 +37,7 @@ export const botSource = (
 		if (!game || stopped) {
 			return
 		}
-		// The bot's own events come back through `subscribe`: `acting` keeps them from scheduling another move.
+		// `acting` keeps the bot's own events, which come back through `subscribe`, from scheduling another move.
 		acting = true
 		try {
 			if (game.pendingDam?.against === human) {

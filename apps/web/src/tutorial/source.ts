@@ -6,7 +6,6 @@ import type { MatchView } from "../match/types"
 import type { Lesson, PlayerStep, Progress, ReplyStep, Step, TutorialSource } from "./lesson"
 import { startState } from "./lessons"
 
-/** How long the opponent thinks before the scripted reply. */
 const REPLY_MS = 600
 
 const isReply = (step: Step): step is ReplyStep => step.kind === "reply" || step.kind === "replyDam"
@@ -14,26 +13,21 @@ const isReply = (step: Step): step is ReplyStep => step.kind === "reply" || step
 const samePath = (a: ReadonlyArray<PointId>, b: ReadonlyArray<PointId>) =>
 	a.length === b.length && a.every((id, i) => id === b[i])
 
-/** `localSource` on the lesson's position, with the lesson's steps checked before the engine sees a move. The player is always seat A. */
 export const tutorialSource = (lesson: Lesson): TutorialSource => {
 	const inner = localSource(defaultSetup, lesson.turn, startState(lesson))
 	const outs = new Set<(event: MatchEvent) => void>()
 	const watchers = new Set<(progress: Progress) => void>()
 	let latest: MatchView | null = null
 	let timer: ReturnType<typeof setTimeout> | null = null
-	let index = 0 // the step to play next
-	let done = false // every step is played
+	let index = 0
+	let done = false
 
-	/**
-	 * The view as the player sees it. Without `you`, the player would be whoever is to move, and B's stones would be the
-	 * player's during the reply gap. A finished lesson is `ended`, so the board offers no moves the card has no Play for.
-	 */
+	// Forcing `you` keeps B's stones B's during the reply gap. `ended` offers no moves once the lesson is done.
 	const asPlayer = (event: MatchEvent): MatchEvent =>
 		"view" in event
 			? { ...event, view: { ...event.view, you: "A", status: done ? "ended" : event.view.status } }
 			: event
 
-	/** The player step at `i`, or null: past the end, or the opponent's turn to reply. */
 	const playerAt = (i: number): PlayerStep | null => {
 		const step = lesson.steps[i]
 		return step && !isReply(step) ? step : null
@@ -52,7 +46,6 @@ export const tutorialSource = (lesson: Lesson): TutorialSource => {
 		}
 	}
 
-	/** Moves past the step just played. A scripted reply follows after a pause, with the card still on `played`. */
 	const advance = (played: PlayerStep) => {
 		index += 1
 		const next = lesson.steps[index]
@@ -72,14 +65,14 @@ export const tutorialSource = (lesson: Lesson): TutorialSource => {
 		}, REPLY_MS)
 	}
 
-	/** Runs `play` on the inner source, and says whether the engine took it: only a taken move bumps `seq`. */
+	// Only a move the engine takes bumps `seq`.
 	const accepted = (play: () => void) => {
 		const before = latest?.seq
 		play()
 		return latest?.seq !== before
 	}
 
-	/** Puts the stone back: the same view again, so the store sees no rule error. */
+	// Resending the same view puts the stone back without a rule error.
 	const snapshot = (view: MatchView) => outs.forEach((out) => out(MatchEvent.snapshot({ view })))
 
 	return {
@@ -107,7 +100,7 @@ export const tutorialSource = (lesson: Lesson): TutorialSource => {
 				return
 			}
 			if (!step) {
-				return snapshot(latest) // the reply is pending, or the lesson is done
+				return snapshot(latest)
 			}
 			if (step.kind === "turn" && samePath(step.path, path)) {
 				if (accepted(() => inner.submitTurn(path))) {

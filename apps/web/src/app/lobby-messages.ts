@@ -54,7 +54,6 @@ export const errorMessage = (tag: string): string => {
 export const noticeMessage = (notice: LobbyNotice): string =>
 	notice.kind === "closed" ? closedMessage(notice.reason, notice.mine) : errorMessage(notice.tag)
 
-/** Plain text for a lobby socket that is not live. */
 export const connectionMessage = (connection: LobbyState["connection"]): string | null => {
 	switch (connection) {
 		case "live":
@@ -68,14 +67,11 @@ export const connectionMessage = (connection: LobbyState["connection"]): string 
 	}
 }
 
-/** "Klasik, 16 stones". */
 export const rulesLabel = (preset: MatchSetup["preset"], mode: Mode): string =>
 	`${PRESET_LABELS[preset]()}, ${m.stones_count({ count: mode })}`
 
-/** "Klasik, 16 stones". */
 export const setupLabel = (setup: MatchSetup): string => rulesLabel(setup.preset, setup.rules.mode)
 
-/** What each button may do. Joining the queue works from `idle` or `invited`, sending an invite only from `idle`. `accepting` is true after Accept, until the server answers. */
 export const can = (
 	status: UserStatus,
 	connection: LobbyState["connection"],
@@ -91,13 +87,11 @@ export const can = (
 	}
 }
 
-/** "9:41" from 581, "42s" from 42. */
 export const formatLeft = (seconds: number): string =>
 	seconds < 60
 		? `${seconds}s`
 		: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
 
-/** Up to two capital letters for an avatar. */
 export const initials = (name: string): string =>
 	name
 		.split(/\s+/)

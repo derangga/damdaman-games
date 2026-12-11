@@ -9,10 +9,6 @@ const idle = () => undefined
 
 export type TabClaim = { readonly claim: Accessor<Claim>; readonly takeOver: () => void }
 
-/**
- * Whether this tab may play `room`. A local game (`null`) and a browser without `BroadcastChannel` always may.
- * `takeOver` makes this tab the player and turns the other tab into the message. The rules are in `tab-claim.ts`.
- */
 export const useTabClaim = (room: () => RoomId | null): TabClaim => {
 	const [stored, setStored] = createSignal<{ room: RoomId | null; claim: Claim }>({
 		room: null,

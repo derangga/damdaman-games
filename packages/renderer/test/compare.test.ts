@@ -25,7 +25,6 @@ const chunk = (type: string, body: Uint8Array) => {
 	return out
 }
 
-/** A 2x2 RGB PNG whose rows use the Sub filter and the Up filter, so both are unfiltered on the way in. */
 const png = (p: ReadonlyArray<number>) => {
 	const header = new Uint8Array(13)
 	new DataView(header.buffer).setUint32(0, 2)
@@ -72,8 +71,8 @@ const run = async (a: ReadonlyArray<number>, b: ReadonlyArray<number>, ...flags:
 describe("compare", () => {
 	const a = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120]
 	const b = [...a]
-	b[0] = 50 // one pixel of four is off by 40
-	b[3] = 45 // within the tolerance of 16
+	b[0] = 50
+	b[3] = 45
 
 	test("passes identical images", async () => {
 		const { out, code } = await run(a, a)

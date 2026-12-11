@@ -23,7 +23,6 @@ const framePath = (c: Ctx, l: Layout, dx = 0, dy = 0) => {
 	c.roundRect(f.x + dx, f.y + dy, f.w, f.h, f.radius)
 }
 
-/** Grain as a tiling pattern of black pixels at about one CSS pixel, so it does not grow with the board. */
 const grainPattern = (c: Ctx, theme: BoardTheme): CanvasPattern | null => {
 	const tile = newCanvas(GRAIN_TILE, GRAIN_TILE)
 	const t = tile.getContext("2d")
@@ -84,7 +83,7 @@ const drawTexture = (c: Ctx, l: Layout, spec: ThemeSpec, theme: BoardTheme) => {
 	c.globalAlpha = 1
 }
 
-/** The 20 lines. Every line is straight, so its two ends are enough, and chalk wanders between them. */
+/** Every line is straight, so its two ends are enough. */
 const strokeLines = (
 	c: Ctx,
 	l: Layout,
@@ -126,7 +125,6 @@ const strokeLines = (
 	c.globalAlpha = 1
 }
 
-/** One theme's board, all of it: the frame, its texture, the triangles, the lines and the points. */
 const paintTheme = (
 	c: Ctx,
 	l: Layout,
@@ -167,7 +165,6 @@ const paintTheme = (
 	if (tri) {
 		c.lineJoin = "round"
 		for (const t of l.triangles) {
-			// Yours is the one at the bottom of the screen.
 			const yours = t.reduce((sum, p) => sum + p.y, 0) / t.length > f.y + f.h / 2
 			c.fillStyle = c.strokeStyle = yours ? tri.yours : tri.theirs
 			c.beginPath()
@@ -211,7 +208,6 @@ const paintTheme = (
 	c.restore()
 }
 
-/** Everything that decides how a board looks at one size, as a string. */
 const keyOf = (c: Ctx, l: Layout, board: BoardData, theme: BoardTheme) => {
 	const { frame: f } = l
 	const first = l.positions.values().next().value
@@ -232,11 +228,7 @@ const keyOf = (c: Ctx, l: Layout, board: BoardData, theme: BoardTheme) => {
 	].join()
 }
 
-/**
- * The textured boards of one renderer. A board is painted once per theme and size into an offscreen canvas, and every
- * frame after that copies it, so noise is never generated while a stone moves. It holds one canvas per theme, and
- * a resize or a new board replaces it. Each renderer makes its own, so nothing is shared between two screens.
- */
+/** Paints each board once per theme and size, so noise is never generated while a stone moves. */
 export const createBoardArt = () => {
 	const cache = new Map<BoardTheme, { key: string; canvas: AnyCanvas }>()
 	const grains = new Map<BoardTheme, CanvasPattern | null>()
@@ -269,7 +261,6 @@ export const createBoardArt = () => {
 		return canvas
 	}
 
-	/** Draws the board of `fade.to` over that of `fade.from`, at the context's current transform. */
 	return (c: Ctx, l: Layout, board: BoardData, fade: ThemeFade) => {
 		const alpha = c.globalAlpha
 		const dpr = c.getTransform().a

@@ -20,7 +20,6 @@ import { Avatar } from "./Avatar"
 import { useNavigate } from "./router"
 import "./history.css"
 
-/** Wins, losses and draws over all matches. It shows once the first answer is in, and a filter does not change it. */
 export const HistoryTotals = (props: { totals: Totals }) => (
 	<section class="history-totals" aria-label={m.history_totals_label()}>
 		<For
@@ -43,7 +42,6 @@ export const HistoryTotals = (props: { totals: Totals }) => (
 	</section>
 )
 
-/** Real buttons in a group: `aria-pressed` says which one is on, and Tab and Enter work without extra code. */
 const HistoryFilters = (props: {
 	filter: HistoryFilter | null
 	onFilter: (filter: HistoryFilter | null) => void
@@ -79,7 +77,6 @@ const HistoryFilters = (props: {
 	</div>
 )
 
-/** The phone rows. Keyed by room, so a refresh with the same matches keeps every row as it is. */
 const HistoryList = (props: {
 	entries: ReadonlyArray<HistoryEntry>
 	now: number
@@ -104,7 +101,7 @@ const HistoryList = (props: {
 	</ul>
 )
 
-/** The desktop table. CSS shows one of the list and the table, and `display: none` keeps the other out of the accessibility tree. */
+/** CSS shows only one of the list and the table, and `display: none` hides the other from screen readers. */
 const HistoryTable = (props: {
 	entries: ReadonlyArray<HistoryEntry>
 	now: number
@@ -149,10 +146,6 @@ const HistoryTable = (props: {
 	</div>
 )
 
-/**
- * The list for one filter. While a fresh first page loads, or after that load failed, the last list stays on screen,
- * so the screen says "Loading" only on the first visit.
- */
 export const HistoryView = (props: {
 	list: AsyncData<HistoryData, "unavailable">
 	filter: HistoryFilter | null
@@ -218,7 +211,7 @@ export const HistoryView = (props: {
 export const History = () => {
 	const navigate = useNavigate()
 	const history = useHistory()
-	// Fixed at mount: "Today" and "Yesterday" do not need to tick while the list is open.
+	// Fixed at mount: "Today" does not need to tick.
 	const [now] = createSignal(Date.now())
 	return (
 		<div class="history">

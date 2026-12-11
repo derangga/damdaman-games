@@ -21,7 +21,6 @@ import { mutedAtom, playInviteSound } from "../audio/sound"
 import { lobbySource } from "../net/lobby-socket"
 import type { LobbyConnection, LobbyEvent, LobbySource } from "../net/lobby-socket"
 
-/** Something to tell the player once. `mine` is true when the closed invite is the one this player sent. */
 export type LobbyNotice =
 	| {
 			readonly kind: "closed"
@@ -38,7 +37,6 @@ export type LobbyState = {
 	readonly inviteOut: InviteOut | null
 	readonly notice: LobbyNotice | null
 	readonly matchFound: { readonly roomId: RoomId; readonly opponent: PlayerCard } | null
-	/** Counts the reasons to fetch the friend list again: `friends:changed`, and a socket that came back. The Friends screen watches it. */
 	readonly friendsVersion: number
 }
 
@@ -50,7 +48,6 @@ export type LobbyActions = {
 	readonly acceptInvite: (inviteId: InviteId) => void
 	readonly declineInvite: (inviteId: InviteId) => void
 	readonly dismissNotice: () => void
-	/** Clears `matchFound` once the screen has moved to the match. */
 	readonly clearMatchFound: () => void
 }
 
@@ -68,14 +65,11 @@ export const lobbyAtom = Atom.keepAlive(Atom.make<LobbyState>(initial))
 
 const msg = ClientMsg.cases
 
-/**
- * Wires the store to a source. Returns the actions the screen calls. `lobby:status` is the server's whole truth
- * and follows every change, so the other messages only have to be right until it arrives.
- */
+/** `lobby:status` follows every change, so the other messages only have to be right until it arrives. */
 export const connectLobby = (registry: AtomRegistry.AtomRegistry, source: LobbySource) => {
 	const update = (f: (state: LobbyState) => LobbyState) => registry.update(lobbyAtom, f)
 	const state = () => registry.get(lobbyAtom)
-	// The invite this tab asked to cancel. The server also closes an invite as `cancelled` when the room fails to start, and that one must still be told.
+	// The server also closes an invite as `cancelled` when the room fails to start, and that one must be told.
 	let cancelling: InviteId | null = null
 
 	const fold = (message: ServerMsg) =>
@@ -118,7 +112,6 @@ export const connectLobby = (registry: AtomRegistry.AtomRegistry, source: LobbyS
 				error: ({ tag, message }) =>
 					update((s) => ({ ...s, notice: { kind: "error", tag, message } })),
 			},
-			// Room messages do not come on this socket.
 			() => undefined,
 		)
 
@@ -169,12 +162,7 @@ type Shared = {
 }
 let shared: Shared | null = null
 
-/**
- * Opens the app's one lobby connection unless a live one exists. Safe to call twice (StrictMode) and from every lobby
- * screen. A different registry (a hot reload) or a connection that stopped for good (1008, signed out) is replaced,
- * so the next screen after a new sign-in gets a fresh socket. A `limited` one stays, because every new socket counts
- * against the limit: the player reloads the page instead.
- */
+/** A `limited` connection is kept: every new socket counts against the limit, so the player reloads instead. */
 export const openLobby = (
 	registry: AtomRegistry.AtomRegistry,
 	source: () => LobbySource = lobbySource,
@@ -186,13 +174,11 @@ export const openLobby = (
 	shared = { registry, ...connectLobby(registry, source()) }
 }
 
-/** Closes the lobby socket and clears its state. Sign-out calls it. The next lobby screen opens a new one. */
 export const disconnectLobby = (): void => {
 	shared?.dispose()
 	shared = null
 }
 
-/** The actions of whichever connection is open. They do nothing before `openLobby`, and keep working across a reopen. */
 export const lobbyActions: LobbyActions = {
 	joinQueue: (mode, preset) => shared?.actions.joinQueue(mode, preset),
 	leaveQueue: () => shared?.actions.leaveQueue(),
@@ -206,12 +192,8 @@ export const lobbyActions: LobbyActions = {
 
 export type Lobby = { readonly state: Accessor<LobbyState>; readonly actions: LobbyActions }
 
-/**
- * Opens the lobby socket when the first lobby screen mounts and returns the actions. There is no cleanup on
- * unmount: the socket stays open across lobby screens and through a match, as the design says, and closes with
- * `disconnectLobby`. Closing it on the last unmount would reopen it on the way back from a match, and the server
- * resends `match:found` to a socket that connects while the player is still `in_match`.
- */
+// No cleanup on unmount: a socket reopened on the way back from a match, while the player is still
+// `in_match`, makes the server resend `match:found`.
 export const useLobby = (): Lobby => {
 	const registry = useContext(RegistryContext)
 	onSettled(() => openLobby(registry))

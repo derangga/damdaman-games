@@ -179,7 +179,7 @@ Timer lengths come from `Config` in the Worker. The clock defaults are `CLOCK` i
 | `bun run test:e2e`    | Starts `bun run dev` and runs the Playwright tests, which play matches in two browser contexts                                                                |
 | `bun run messages`    | Compiles `apps/web/messages` into `apps/web/src/paraglide`. `typecheck`, `lint` and `test` run it first, and the Vite plugin runs it on every build and save. |
 | `bun run typecheck`   | Runs `tsc --build` on the whole workspace                                                                                                                     |
-| `bun run lint`        | Runs oxlint and the ast-grep rules                                                                                                                            |
+| `bun run lint`        | Runs oxlint and the ast-grep rules, and fails if a file has more comment lines than `.comment-cap` allows. A new file is allowed none.                        |
 | `bun run format`      | Formats the repo with oxfmt. `bun run format:check` only reports differences, for CI.                                                                         |
 | `bun run db:reset`    | Deletes `.alchemy/local`: the local D1 data and the objects' local storage. Alchemy's state stays.                                                            |
 | `bun run deploy`      | Deploys your personal stage with `alchemy deploy`. Needs a Cloudflare account.                                                                                |

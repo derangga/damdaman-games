@@ -1,6 +1,4 @@
-/* The invite dialog: centred over the page. It fades in from scale(0.95) in 200 ms and out in 150 ms. A modal is not
-   anchored to anything, so it scales from its centre. Layout lives on the base rule, not on [open]: [open] stops
-   matching while the exit still plays. */
+/* Layout lives on the base rule, not on [open]: [open] stops matching while the exit still plays. */
 .invite-dialog {
 	box-sizing: border-box;
 	width: min(440px, calc(100vw - 2 * var(--space-4)));

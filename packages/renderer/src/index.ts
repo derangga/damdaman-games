@@ -32,15 +32,10 @@ export { MS, plan } from "./shared/timeline"
 export type { Plan, Segment } from "./shared/timeline"
 
 const isElement = (canvas: HTMLCanvasElement | OffscreenCanvas): canvas is HTMLCanvasElement =>
-	"getBoundingClientRect" in canvas // an OffscreenCanvas is not in the DOM
+	"getBoundingClientRect" in canvas
 
-/**
- * Draws in a dedicated worker when the canvas can hand over its control and the browser has workers, so a busy main
- * thread does not drop board frames. The choice, in the worker or on the main thread, is WebGPU when a device can be had,
- * else WebGL2 when a context can be made, else Canvas 2D. On the main thread it sizes the backend from the canvas's CSS box.
- * The choice is made in `init`, before the canvas gets a context of either kind. Call `init` first: the other methods
- * do nothing before it, except the theme and the style, which wait for it.
- */
+// Call `init` first: until then only the theme and the style are kept. The backend is chosen there, before the
+// canvas gets a context, and draws in a worker where it can, so a busy main thread drops no frames.
 export const createRenderer = (): Renderer => {
 	let backend: Renderer | null = null
 	let stopObserving: (() => void) | null = null

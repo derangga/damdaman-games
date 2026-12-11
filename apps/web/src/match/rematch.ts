@@ -3,18 +3,11 @@ import type { RoomStatus } from "@damdaman/protocol"
 import { reading } from "./clock"
 import type { Rematch } from "./store"
 
-/** "Timers": the window for a rematch after the match ends. */
+/** Must match `REMATCH_SECONDS` in the Worker. */
 export const REMATCH_MS = 15_000
 
-/** The ring: seconds and how full it is, counted down over the window. */
 type Ring = ReturnType<typeof reading>
 
-/**
- * What the rematch zone of the result screen shows. `pending`: the Room has not said who is ready or when the window
- * closes yet (the message follows the snapshot at once). `open`: nobody or only the opponent is ready, so Rematch can be
- * pressed. `waiting`: this player pressed. `starting`: both pressed, and the move to the new room is on its way.
- * `closed`: the window passed, or a Back to lobby ended it.
- */
 export type RematchStatus =
 	| { readonly kind: "pending" }
 	| { readonly kind: "open"; readonly opponentReady: boolean; readonly ring: Ring }
@@ -22,7 +15,7 @@ export type RematchStatus =
 	| { readonly kind: "starting" }
 	| { readonly kind: "closed" }
 
-/** Back to lobby is off while the move is on: the Room ignores a leave once both seats are ready, so the player would be moved without the screen. */
+/** The Room ignores a leave once both seats are ready, so leaving then would still move the player to the new room. */
 export const canLeave = (status: RematchStatus) => status.kind !== "starting"
 
 /** `now` is epoch ms on this client's clock, like `rematch.deadline`. */

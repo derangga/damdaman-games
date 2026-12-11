@@ -5,10 +5,7 @@ import { searchUser } from "../domain/auth.ts"
 import { SearchLimiter } from "../services/rate-limit.ts"
 import { onlyD1, unavailableAs } from "./respond.ts"
 
-/**
- * GET /api/users/search?username=: "Search a user". The limit counts first, for each user, so a query that is not a
- * username counts too. Then `searchUser` answers the card or null. Over the limit is `RateLimited` 429.
- */
+/** The limit counts before the search, so a query that is not a username counts too. */
 const search = Effect.fn("http.searchUser")(
 	function* (query: { readonly username: string }) {
 		const { userId } = yield* Api.CurrentSession
@@ -25,7 +22,6 @@ const search = Effect.fn("http.searchUser")(
 		),
 )
 
-/** The `users` group of `Api.DamdamanApi`. */
 export const usersGroup = HttpApiBuilder.group(Api.DamdamanApi, "users", (handlers) =>
 	handlers.handle("search", ({ query }) => search(query)),
 )

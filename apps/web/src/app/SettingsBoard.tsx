@@ -19,7 +19,6 @@ export const STONE_LABELS: Record<StoneStyle, () => string> = {
 	random: m.settings_stone_random,
 }
 
-/** The renderer names its themes in English, so the screen names them from the messages. */
 export const THEME_LABELS: Record<BoardTheme, () => string> = {
 	toy: m.settings_theme_toy,
 	kite: m.settings_theme_kite,
@@ -45,7 +44,6 @@ const Check = () => (
 	</svg>
 )
 
-/** Theme and stones, with a live preview. Saved on this device as they change, and never sent to the opponent. */
 export const SettingsBoard = () => {
 	const [settings, setSettings] = useAtom(() => settingsAtom)
 	const change = (patch: Partial<Settings>) =>

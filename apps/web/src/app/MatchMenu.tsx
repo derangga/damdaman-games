@@ -5,10 +5,6 @@ import { m } from "../paraglide/messages.js"
 
 export type Panel = "menu" | "resign" | null
 
-/**
- * The match menu, and the confirm step of Resign. A modal dialog: Escape closes it, Tab stays inside, and focus goes
- * back to the button that opened it. Offer draw and Resign are online only.
- */
 export const MatchMenu = (props: {
 	panel: Panel
 	onPanel: (panel: Panel) => void
@@ -17,7 +13,6 @@ export const MatchMenu = (props: {
 	offered: boolean
 	/** Any draw offer is waiting: Offer draw is off. */
 	locked: boolean
-	/** The rules line, online only. */
 	hint: string | null
 	opponent: string
 	actions: Pick<MatchActions, "offerDraw" | "resign">

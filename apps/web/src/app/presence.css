@@ -1,4 +1,3 @@
-/* A friend's presence: a dot and its label. The dot is never the only cue. */
 .presence {
 	display: inline-flex;
 	align-items: center;
@@ -14,7 +13,6 @@
 	border-radius: 50%;
 	border: 2px solid var(--color-line);
 	background: transparent;
-	/* The row does not move when presence changes, so only the dot eases between states. */
 	transition:
 		background-color var(--dur-ui) ease,
 		border-color var(--dur-ui) ease;
