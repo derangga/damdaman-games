@@ -113,12 +113,32 @@ Reduce motion means less movement, not none. Changes that explain the game stay,
 - Screen changes, the match skeleton, the menu sheet and the result keep their fades but do not rise, drop or grow. The current tab's paper moves to the new tab at once.
 - Sounds play as normal.
 
+### Menu sounds
+
+Every screen except the sign-in page, the match and the tutorial (`apps/web/src/app/hushed.ts`) plays a sound on a click, from one listener in `apps/web/src/audio/ui-sounds.ts`. Mute and the Sound effects slider apply to them like any other sound.
+
+| Click on                                           | Sound   | Feel                         |
+| -------------------------------------------------- | ------- | ---------------------------- |
+| A button or link                                   | Tap     | Short rising bloop           |
+| A tab in the bar                                   | Nav     | Two-step hop up              |
+| A Back link (Settings sub-screens, Rules, Privacy) | Back    | Two-step hop down            |
+| A switch                                           | On, Off | Two notes up, two notes down |
+| Play, Find a match, Rematch                        | Click   | Plays its own, no Tap on top |
+
+A match found from the queue plays Found, a short rising fanfare, before the match opens. All of them are ZzFX, so there are no files and no licences.
+
+### Lobby music
+
+The same screens play a looping song, from `apps/web/src/audio/music.ts` and the score in `score.ts`. It is made in the browser with oscillators, so it has no file and no licence. It is 8 bars at 96 BPM (20 s) over Am, F, C, G twice. A bell melody on the pentatonic scale C D E G A, a pad, a bass line, a soft kick, a hat and a wood-block tick play together. On every second pass the bells double an octave up, so the loop does not repeat exactly.
+
+The song fades in over about 1.5 s on the first tap, which is when the audio unlocks. It fades out when the player enters the sign-in page, a match or the tutorial, and fades back in on return, at the next bar. It pauses with the tab. The Music slider and Mute everything control it.
+
 ### Audio settings
 
 - The Sound and notifications screen in Settings has two sliders, Sound effects (default 80%) and Music (default 40%), and one Mute everything switch.
 - All sounds are decoded once into `AudioBuffer`s when the audio unlocks.
 - Mobile browsers need a tap before any sound can play. The first tap anywhere unlocks the audio context, and signing out closes it.
-- Effects, music and mute are three gains on one graph. Music has its own volume and no music yet.
+- Effects, music and mute are three gains on one graph. Music has its own volume and plays the lobby song.
 - When the tab is hidden, sounds stop. An invite then uses a browser notification instead of a sound, once notifications are built. Until then it is silent.
 - The Kenney packs ("Impact Sounds", "UI Audio") are not used yet, so every sound is ZzFX. Credits for every downloaded file go in `CREDITS.md`. Use CC0 or CC BY sounds only.
 - A DAM claim pops its stones 60 ms apart, so they stay separate sounds.

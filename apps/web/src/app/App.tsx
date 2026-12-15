@@ -2,8 +2,11 @@ import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-solid"
 import { createEffect, createMemo, Match, Show, Switch } from "solid-js"
 import { fetchMe } from "../auth/api"
 import { meCache } from "../auth/cache"
+import { playSound } from "../audio/engine"
+import { setMusic } from "../audio/music"
 import { clearSignedInHint } from "../auth/hint"
 import { friendsCache } from "../friends/cache"
+import { hushed } from "./hushed"
 import { historyCache } from "../history/cache"
 import { useLobby } from "../lobby/store"
 import { acceptingAtom } from "./accepting"
@@ -77,6 +80,7 @@ const LobbyWatcher = () => {
 			return
 		}
 		setLastRoom(found.roomId)
+		playSound("found")
 		openMatch(found.roomId)
 		lobby.actions.clearMatchFound()
 	})
@@ -146,6 +150,9 @@ export const App = () => {
 	useRouteSync()
 	const route = useAtomValue(() => routeAtom)
 	const navigate = useNavigate()
+	createEffect(route, (current) => {
+		setMusic(!hushed.has(current))
+	})
 	// Read once: Landing removes `signin_error` from the URL.
 	let firstSearch = window.location.search
 	// The landing page shows at once, so a slow `fetchMe` never blanks it.

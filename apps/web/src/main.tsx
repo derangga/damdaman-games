@@ -4,6 +4,9 @@ import { render } from "@solidjs/web"
 import { App } from "./app/App"
 import { installAudioUnlock } from "./audio/engine"
 import { AudioLevels } from "./audio/AudioLevels"
+import { installUiSounds } from "./audio/ui-sounds"
+import { hushed } from "./app/hushed"
+import { screens } from "./app/router"
 import { resolveLocale } from "./locale"
 import * as paraglide from "./paraglide/runtime.js"
 import { registerServiceWorker } from "./pwa/register"
@@ -18,6 +21,7 @@ if (!root) {
 document.documentElement.lang = resolveLocale(paraglide, () => localStorage)
 
 installAudioUnlock()
+installUiSounds(new Set([...hushed].map((route) => screens[route].path)))
 // Dev has no worker: it would cache the files Vite rebuilds on every save.
 if (import.meta.env.PROD) {
 	registerServiceWorker()

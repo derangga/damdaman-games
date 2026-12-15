@@ -120,6 +120,7 @@ export const createAudio = ({
 				// A sound that cannot play is not worth a broken move.
 			}
 		},
+		output: () => (audio && gains ? { audio, music: gains.music } : null),
 		setLevels: (next: Levels) => {
 			levels = next
 			apply()
@@ -170,6 +171,7 @@ export const unlockAudio = shared.unlock
 export const playSound = shared.play
 export const setAudioLevels = shared.setLevels
 export const closeAudio = shared.close
+export const audioOutput = shared.output
 
 /** Mobile browsers play nothing until a tap, so the context is made inside the first one. Call it once. */
 export const installAudioUnlock = (target: Document = document): (() => void) => {
