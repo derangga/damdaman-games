@@ -30,9 +30,9 @@ describe("the privacy page", () => {
 	})
 
 	test("shows the last updated date in the language of the page", () => {
-		expect(new Date(LAST_UPDATED).toISOString()).toBe("2026-12-09T00:00:00.000Z")
-		expect(page("en")).toContain("Last updated 9 December 2026")
-		expect(page("id")).toContain("Terakhir diperbarui 9 Desember 2026")
+		expect(new Date(LAST_UPDATED).toISOString()).toBe("2026-12-15T00:00:00.000Z")
+		expect(page("en")).toContain("Last updated 15 December 2026")
+		expect(page("id")).toContain("Terakhir diperbarui 15 Desember 2026")
 	})
 
 	test("deletion is the Settings button, and the page says what it does and does not reach", () => {
@@ -49,6 +49,11 @@ describe("the privacy page", () => {
 		const id = page("id")
 		expect(id).toContain("buka Pengaturan, lalu Akun, lalu Hapus akun")
 		expect(id).toContain("Pemain yang dihapus")
+	})
+
+	test("a rating and its feedback are kept and deleted with the account", () => {
+		expect(page("en")).toContain("deleting your account deletes it")
+		expect(page("id")).toContain("menghapus akun juga menghapusnya")
 	})
 
 	test("the email is for a copy, a fix, and a player who can no longer sign in", () => {

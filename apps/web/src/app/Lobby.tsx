@@ -1,6 +1,6 @@
 import type { UserStatus } from "@damdaman/protocol"
 import { useAtom, useAtomValue } from "@effect/atom-solid"
-import { createMemo, createSignal, For, Match, Show, Switch } from "solid-js"
+import { createEffect, createMemo, createSignal, For, Match, Show, Switch } from "solid-js"
 import { useMe } from "../auth/use-me"
 import { onlineForPanel } from "../friends/presence"
 import { useFriends } from "../friends/use-friends"
@@ -12,6 +12,9 @@ import { useLobby } from "../lobby/store"
 import type { Level } from "../match/bot"
 import { m } from "../paraglide/messages.js"
 import { useAskNotifications } from "../pwa/notify"
+import { createPromptGate } from "../rating/gate"
+import { recordDismiss } from "../rating/prompt"
+import { RatingDialog } from "../rating/RatingDialog"
 import { settingAtom } from "../settings/settings"
 import { Button } from "../ui/Button"
 import { acceptingAtom } from "./accepting"
@@ -322,7 +325,13 @@ export const Lobby = () => {
 	const lobby = useLobby()
 	useAskNotifications()
 	const navigate = useNavigate()
-	const { me } = useMe()
+	const { me, markRated } = useMe()
+	const rating = createPromptGate({ me, invitesIn: () => lobby.state().invitesIn.length })
+	createEffect(rating.open, (open) => {
+		if (open) {
+			rating.shown()
+		}
+	})
 
 	const openMatch = useOpenMatch()
 	const openComputer = useOpenComputer()
@@ -392,6 +401,22 @@ export const Lobby = () => {
 			<Show when={import.meta.env.DEV}>
 				<DevPanel />
 			</Show>
+
+			<RatingDialog
+				open={rating.open()}
+				onDismiss={() => {
+					const user = me()
+					if (user !== null) {
+						recordDismiss(user.userId, Date.now())
+					}
+					rating.handle()
+				}}
+				onSent={() => {
+					rating.sent()
+					markRated()
+				}}
+				onDone={() => rating.handle()}
+			/>
 		</div>
 	)
 }

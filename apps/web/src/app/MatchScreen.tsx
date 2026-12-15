@@ -14,6 +14,7 @@ import {
 	useContext,
 } from "solid-js"
 import { playSound } from "../audio/engine"
+import { useMe } from "../auth/use-me"
 import { watchMatchSounds } from "../audio/match-sounds"
 import { ActionBar } from "../match/ActionBar"
 import { BoardView } from "../match/BoardView"
@@ -48,6 +49,7 @@ import type { MatchActions, Over } from "../match/store"
 import type { Connection, MatchResult, MatchView } from "../match/types"
 import { roomSource } from "../net/room-socket"
 import { m } from "../paraglide/messages.js"
+import { countsAsFinish, recordFinish } from "../rating/prompt"
 import { useTabClaim } from "../pwa/use-tab-claim"
 import { useWakeLock } from "../pwa/wake-lock"
 import { Button } from "../ui/Button"
@@ -286,6 +288,17 @@ const LiveMatch = (props: {
 	createEffect(jingle, (name) => {
 		if (name) {
 			playSound(name)
+		}
+	})
+
+	const { me } = useMe()
+	const finish = createMemo(() =>
+		countsAsFinish(result(), props.room, solo()) ? `${props.room}:${round()}` : null,
+	)
+	createEffect(finish, (finished) => {
+		const user = me()
+		if (finished !== null && user !== null) {
+			recordFinish(user.userId, props.room, Date.now())
 		}
 	})
 

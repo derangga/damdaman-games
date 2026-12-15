@@ -638,6 +638,7 @@ describe("the screens under Indonesian", () => {
 			avatarUrl: null,
 			provider: null,
 			username: null,
+			rated: false,
 		})
 		friendsCache.save({
 			friends: [{ ...card("b", "Dimas"), username: "dimas", presence: "online", invitable: true }],

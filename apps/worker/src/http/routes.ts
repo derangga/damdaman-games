@@ -12,6 +12,7 @@ import { devGroup } from "./dev-match.ts"
 import { friendsGroup } from "./friends.ts"
 import { historyGroup } from "./history.ts"
 import { callback, start } from "./oauth.ts"
+import { ratingGroup } from "./rating.ts"
 import { lobbySocket, roomSocket } from "./socket.ts"
 import { usersGroup } from "./users.ts"
 
@@ -35,6 +36,7 @@ export const layerRoutes = (options: {
 					historyGroup,
 					usersGroup,
 					friendsGroup(options.appOrigin),
+					ratingGroup(options.appOrigin),
 				).pipe(Layer.provide(session)),
 			),
 			platform,

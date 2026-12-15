@@ -36,6 +36,12 @@ export class RateLimited extends Schema.TaggedError<RateLimited>()(
 	{ httpApiStatus: 429 },
 ) {}
 
+export class AlreadyRated extends Schema.TaggedError<AlreadyRated>()(
+	"AlreadyRated",
+	{},
+	{ httpApiStatus: 409 },
+) {}
+
 /** The player a friends request names does not exist, or is the caller; or there is no request to accept. */
 export class NotFound extends Schema.TaggedError<NotFound>()(
 	"NotFound",
@@ -108,8 +114,19 @@ export const Me = Schema.Struct({
 	provider: Schema.NullOr(Schema.Literals(["google", "github"])),
 	/** Null only for a user who has not signed in since usernames began: the next sign-in fills it. */
 	username: Schema.NullOr(Username),
+	rated: Schema.Boolean,
 })
 export type Me = typeof Me.Type
+
+export const Stars = Schema.Literals([1, 2, 3, 4, 5])
+export type Stars = typeof Stars.Type
+
+export const FEEDBACK_MAX = 500
+
+export const Feedback = Schema.Trim.check(Schema.isMaxLength(FEEDBACK_MAX))
+
+export const RatingPayload = Schema.Struct({ stars: Stars, feedback: Feedback })
+export type RatingPayload = typeof RatingPayload.Type
 
 /** How the caller stands with another player: no row, a request the caller sent, one the caller got, or friends. */
 export const Relation = Schema.Literals(["none", "outgoing", "incoming", "friends"])
@@ -231,11 +248,21 @@ export const FriendsGroup = HttpApiGroup.make("friends")
 	)
 	.middleware(Session)
 
+export const RatingGroup = HttpApiGroup.make("rating")
+	.add(
+		HttpApiEndpoint.post("submit", "/api/rating", {
+			payload: RatingPayload,
+			error: [BadOrigin, AlreadyRated, D1Failed],
+		}),
+	)
+	.middleware(Session)
+
 export const DamdamanApi = HttpApi.make("damdaman").add(
 	AuthGroup,
 	HistoryGroup,
 	UsersGroup,
 	FriendsGroup,
+	RatingGroup,
 )
 
 export const DevSignIn = Schema.Struct({

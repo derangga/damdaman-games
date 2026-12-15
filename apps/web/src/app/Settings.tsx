@@ -1,8 +1,9 @@
 import { useAtomValue } from "@effect/atom-solid"
-import { For, Show } from "solid-js"
+import { createSignal, For, Show } from "solid-js"
 import type { Element } from "solid-js"
 import { useMe } from "../auth/use-me"
 import { m } from "../paraglide/messages.js"
+import { RatingDialog } from "../rating/RatingDialog"
 import { settingsAtom } from "../settings/settings"
 import type { Settings as SettingsValue } from "../settings/settings"
 import { BoardIcon, ChevronRightIcon, SpeakerIcon } from "../ui/icons"
@@ -49,7 +50,8 @@ const MenuRow = (props: { to: Route; icon: Element; detail: string }) => (
 
 export const Settings = () => {
 	const settings = useAtomValue(() => settingsAtom)
-	const { me } = useMe()
+	const { me, markRated } = useMe()
+	const [rateOpen, setRateOpen] = createSignal(false)
 
 	return (
 		<div class="settings">
@@ -99,8 +101,22 @@ export const Settings = () => {
 							</li>
 						)}
 					</For>
+					<Show when={me()?.rated === false}>
+						<li>
+							<button type="button" onClick={() => setRateOpen(true)}>
+								{m.rating_row()}
+								<ChevronRightIcon size={20} />
+							</button>
+						</li>
+					</Show>
 				</ul>
 			</section>
+			<RatingDialog
+				open={rateOpen()}
+				onDismiss={() => setRateOpen(false)}
+				onSent={markRated}
+				onDone={() => setRateOpen(false)}
+			/>
 		</div>
 	)
 }

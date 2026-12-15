@@ -12,6 +12,7 @@ const me = {
 	avatarUrl: null,
 	provider: "google" as const,
 	username: "sekar",
+	rated: false,
 }
 
 let stub: ReturnType<typeof stubFetch>

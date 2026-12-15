@@ -376,6 +376,7 @@
 	"privacy_collect_session": "Sesi masuk, supaya kamu tetap masuk. Kami tidak menyimpan kode rahasianya, hanya hasil pengacakannya.",
 	"privacy_collect_history": "Riwayat pertandingan kamu: aturan, hasil, jumlah giliran, waktu mulai dan selesai, serta siapa yang bermain. Kamu bisa melihatnya di Riwayat.",
 	"privacy_collect_queue": "Posisi kamu di antrean dan undangan kamu, selama masih berlaku.",
+	"privacy_collect_rating": "Penilaian kamu, kalau kamu mengirimnya: bintang dan masukan yang kamu tulis. Hanya kami yang bisa membacanya. Penilaian ini tersimpan sampai kamu menghapus akun, dan menghapus akun juga menghapusnya.",
 	"privacy_collect_outro": "Kami tidak meminta kata sandi, lokasi, kontak, atau berkas kamu.",
 	"privacy_see_title": "Siapa yang bisa melihatnya",
 	"privacy_see_players": "Lawan kamu melihat nama tampilan kamu saat pertandingan, lalu di Riwayat miliknya. Teman yang kamu undang, atau yang mengundang kamu, juga melihatnya.",
@@ -395,6 +396,7 @@
 	"privacy_device_cookie": "Cookie yang membuat kamu tetap masuk. Berlaku hingga 30 hari, dan diperbarui kalau kamu memakai permainan di 7 hari terakhirnya. Cookie kedua berlaku 10 menit dan mengamankan proses masuk. Keduanya tidak mengikuti kamu ke situs lain.",
 	"privacy_device_settings": "Pengaturan kamu: tema papan, gaya bidak, volume, dan apakah kamu sudah menyelesaikan tutorial.",
 	"privacy_device_language": "Bahasa kamu, kalau kamu memilihnya sendiri.",
+	"privacy_device_rating": "Berapa pertandingan yang sudah kamu selesaikan dan apakah kamu menutup permintaan rating, supaya kami bertanya paling banyak dua kali.",
 	"privacy_device_files": "Salinan berkas permainan, supaya permainan terbuka lebih cepat.",
 	"privacy_device_outro": "Keluar dari akun menghapus cookie dan sesi kamu. Untuk menghapus sisanya, hapus data situs ini di browser kamu.",
 	"privacy_keep_title": "Berapa lama kami menyimpannya",
@@ -496,5 +498,31 @@
 	"friends_busy": "Sibuk",
 	"friends_online_title": "Teman yang online",
 	"friends_online_empty": "Belum ada teman yang online.",
-	"friends_online_link": "Lihat semua teman"
+	"friends_online_link": "Lihat semua teman",
+	"rating_stars_count": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=*": "{count} bintang"
+			}
+		}
+	],
+	"rating_title": "Seberapa suka kamu dengan Dam-daman?",
+	"rating_stars_legend": "Penilaian kamu",
+	"rating_word_1": "Kurang cocok",
+	"rating_word_2": "Bisa lebih baik",
+	"rating_word_3": "Lumayan",
+	"rating_word_4": "Suka",
+	"rating_word_5": "Suka banget!",
+	"rating_feedback_label": "Ceritakan lebih lanjut (boleh dikosongkan)",
+	"rating_feedback_count": "{count} dari 500",
+	"rating_submit": "Kirim penilaian",
+	"rating_sending": "Mengirim…",
+	"rating_not_now": "Nanti saja",
+	"rating_close": "Tutup",
+	"rating_error": "Penilaian kamu belum terkirim. Periksa koneksi kamu, lalu coba lagi.",
+	"rating_thanks_title": "Terima kasih!",
+	"rating_thanks_body": "Penilaian kamu membantu kami membuat Dam-daman lebih baik.",
+	"rating_row": "Beri kami penilaian"
 }

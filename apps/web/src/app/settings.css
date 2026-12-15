@@ -414,7 +414,8 @@
 	border-radius: var(--radius-xl);
 	background: var(--color-sky-card);
 }
-.settings-about a {
+.settings-about a,
+.settings-about button {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
@@ -422,6 +423,22 @@
 	min-height: 48px;
 	font-weight: 600;
 	text-decoration: none;
+}
+.settings-about button {
+	box-sizing: border-box;
+	width: 100%;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	font-weight: 600;
+	text-align: left;
+	cursor: pointer;
+}
+.settings-about button:focus-visible {
+	outline: 3px solid var(--color-sun);
+	outline-offset: 3px;
 }
 .settings-account {
 	display: flex;

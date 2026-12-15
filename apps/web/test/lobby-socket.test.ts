@@ -401,7 +401,13 @@ describe("browserDeps().signedIn", () => {
 	})
 
 	test("is true for a user, a server error and a network error", async () => {
-		const me = { userId: `us_${"a".repeat(26)}`, name: "Sekar", avatarUrl: null, provider: null }
+		const me = {
+			userId: `us_${"a".repeat(26)}`,
+			name: "Sekar",
+			avatarUrl: null,
+			provider: null,
+			rated: false,
+		}
 		stub = stubFetch(() => Response.json(me))
 		expect(await browserDeps().signedIn()).toBe(true)
 		stub.restore()

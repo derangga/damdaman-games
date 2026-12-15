@@ -164,6 +164,7 @@ Each package exports TypeScript source through `exports` in its `package.json`. 
 | D1 tables                                                                          | `apps/worker/migrations`                                                  |
 | Match store and hints                                                              | `apps/web/src/match`                                                      |
 | Lobby store and its actions                                                        | `apps/web/src/lobby`                                                      |
+| Rating prompt rules, the rating dialog and its send                                | `apps/web/src/rating`                                                     |
 | Invite dialog (the receiver), waiting card (the sender) and the 30 s ring          | `apps/web/src/app/InviteDialog.tsx`, `InviteCards.tsx`, `useCountdown.ts` |
 | Tutorial lessons, their source, the guide layer and the lesson card                | `apps/web/src/tutorial`                                                   |
 | Lobby socket                                                                       | `apps/web/src/net/lobby-socket.ts`                                        |

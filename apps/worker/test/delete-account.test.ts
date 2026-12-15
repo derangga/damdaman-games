@@ -105,7 +105,9 @@ const app = (steps: { check?: Step; close?: Step } = {}) => {
 		handler(new Request("http://localhost/api/me", { method: "DELETE", headers }))
 	const get = (path: string, cookie: string) =>
 		handler(new Request(`http://localhost${path}`, { headers: { cookie } }))
-	const rows = (table: "users" | "accounts" | "sessions" | "match_players" | "matches") =>
+	const rows = (
+		table: "users" | "accounts" | "sessions" | "match_players" | "matches" | "ratings",
+	) =>
 		(
 			db.sqlite.query(`SELECT COUNT(*) AS n FROM ${table}`).get() as {
 				n: number
@@ -146,6 +148,8 @@ describe("DELETE /api/me", () => {
 			[userId],
 		)
 		await world.save(summary(userId, other.userId))
+		world.db.sqlite.run("INSERT INTO ratings VALUES (?, 4, 'Fun', 0)", [userId])
+		world.db.sqlite.run("INSERT INTO ratings VALUES (?, 5, NULL, 0)", [other.userId])
 
 		const response = await world.remove({ origin, cookie })
 		expect(response.status).toBe(204)
@@ -161,6 +165,7 @@ describe("DELETE /api/me", () => {
 		expect(left("sessions")).toEqual({ n: 0 })
 		expect(left("accounts")).toEqual({ n: 0 })
 		expect(left("match_players")).toEqual({ n: 0 })
+		expect(left("ratings")).toEqual({ n: 0 })
 		expect(
 			world.db.sqlite.query("SELECT COUNT(*) AS n FROM users WHERE id = ?").get(userId),
 		).toEqual({ n: 0 })
@@ -169,6 +174,7 @@ describe("DELETE /api/me", () => {
 		expect(world.rows("sessions")).toBe(1)
 		expect(world.rows("matches")).toBe(1)
 		expect(world.rows("match_players")).toBe(1)
+		expect(world.rows("ratings")).toBe(1)
 		expect((await world.get("/api/me", cookie)).status).toBe(401)
 	})
 

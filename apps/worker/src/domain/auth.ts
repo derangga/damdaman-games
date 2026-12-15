@@ -25,6 +25,7 @@ const MeRow = Schema.Struct({
 	display_name: Schema.String,
 	avatar_url: Schema.NullOr(Schema.String),
 	username: Schema.NullOr(Username),
+	rated: Schema.Literals([0, 1]),
 })
 const UserCardRow = Schema.Struct({
 	id: UserId,
@@ -200,7 +201,7 @@ export const deleteUserSessions = Effect.fn("auth.deleteUserSessions")(function*
 	yield* db.batch([{ sql: "DELETE FROM sessions WHERE user_id = ?", params: [userId] }])
 })
 
-/** `ON DELETE CASCADE` removes the user's `accounts`, `sessions` and `match_players` rows. `matches` stay. */
+/** `ON DELETE CASCADE` removes the user's `accounts`, `sessions`, `match_players` and `ratings` rows. `matches` stay. */
 export const deleteUser = Effect.fn("auth.deleteUser")(function* (userId: UserId) {
 	const db = yield* Db
 	yield* db.batch([{ sql: "DELETE FROM users WHERE id = ?", params: [userId] }])
@@ -225,14 +226,19 @@ export const loadProfile = Effect.fn("auth.loadProfile")(function* (userId: User
 export const loadMe = Effect.fn("auth.loadMe")(function* (userId: UserId) {
 	const db = yield* Db
 	const rows = yield* db.query(
-		"SELECT display_name, avatar_url, username FROM users WHERE id = ?",
+		"SELECT display_name, avatar_url, username, EXISTS (SELECT 1 FROM ratings WHERE user_id = users.id) AS rated FROM users WHERE id = ?",
 		[userId],
 	)
 	const row = yield* firstRow(MeRow, rows)
 	if (row === undefined) {
 		return yield* new NotSignedIn()
 	}
-	return { name: row.display_name, avatarUrl: row.avatar_url, username: row.username }
+	return {
+		name: row.display_name,
+		avatarUrl: row.avatar_url,
+		username: row.username,
+		rated: row.rated === 1,
+	}
 })
 
 export const loadProvider = Effect.fn("auth.loadProvider")(function* (userId: UserId) {

@@ -380,6 +380,7 @@
 	"privacy_collect_session": "A sign-in session, so you stay signed in. We do not keep its secret code, only a scrambled version of it.",
 	"privacy_collect_history": "Your match history: the rule set, the result, the number of turns, when the match started and ended, and who played. You see it in History.",
 	"privacy_collect_queue": "Your place in the queue and your invites, while they last.",
+	"privacy_collect_rating": "Your rating, if you send one: the stars and any feedback you write. Only we can read it. It stays until you delete your account, and deleting your account deletes it.",
 	"privacy_collect_outro": "We do not ask for a password, your location, your contacts or your files.",
 	"privacy_see_title": "Who can see it",
 	"privacy_see_players": "Your opponent sees your display name during the match, and in their History afterward. A friend you invite, or who invites you, sees it too.",
@@ -399,6 +400,7 @@
 	"privacy_device_cookie": "A cookie that keeps you signed in. It lasts up to 30 days, and renews when you use the game in its last 7 days. A second cookie lasts 10 minutes and protects the sign-in. Neither follows you to other sites.",
 	"privacy_device_settings": "Your settings: board theme, stone style, volume and whether you finished the tutorial.",
 	"privacy_device_language": "Your language, if you chose one.",
+	"privacy_device_rating": "How many matches you finished and whether you closed the rating request, so we ask at most twice.",
 	"privacy_device_files": "A copy of the game's files, so it opens faster.",
 	"privacy_device_outro": "Signing out deletes the cookie and your session. To remove the rest, clear this site's data in your browser.",
 	"privacy_keep_title": "How long we keep it",
@@ -500,5 +502,32 @@
 	"friends_busy": "Busy",
 	"friends_online_title": "Friends online",
 	"friends_online_empty": "No friends are online right now.",
-	"friends_online_link": "See all friends"
+	"friends_online_link": "See all friends",
+	"rating_stars_count": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} star",
+				"countPlural=*": "{count} stars"
+			}
+		}
+	],
+	"rating_title": "How do you like Dam-daman?",
+	"rating_stars_legend": "Your rating",
+	"rating_word_1": "Not for me",
+	"rating_word_2": "Could be better",
+	"rating_word_3": "It's okay",
+	"rating_word_4": "I like it",
+	"rating_word_5": "Love it!",
+	"rating_feedback_label": "Tell us more (optional)",
+	"rating_feedback_count": "{count} of 500",
+	"rating_submit": "Send rating",
+	"rating_sending": "Sending…",
+	"rating_not_now": "Not now",
+	"rating_close": "Close",
+	"rating_error": "We could not send your rating. Check your connection and try again.",
+	"rating_thanks_title": "Thank you!",
+	"rating_thanks_body": "Your rating helps us make Dam-daman better.",
+	"rating_row": "Rate us"
 }
