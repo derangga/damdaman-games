@@ -170,7 +170,7 @@ const Waiting = (props: { canLeave: boolean; onLeave: () => void }) => (
 			<div class="invite-sub">{m.lobby_waiting_sub()}</div>
 		</div>
 		<Button.Slate disabled={!props.canLeave} onClick={() => props.onLeave()}>
-			{m.lobby_leave_queue()}
+			{m.button_cancel()}
 		</Button.Slate>
 	</section>
 )

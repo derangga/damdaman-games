@@ -121,7 +121,7 @@ Each player needs their own session cookie, so use two separate browser sessions
 ### Queue
 
 1. In both windows press Play in the lobby, pick the same stones and the same rules (Klasik, Wajib makan or Raja terbang), and press "Find a match". Custom rules cannot be queued.
-2. The first window shows "Looking for a player" with a "Leave the queue" button. The second window pairs with it at once.
+2. The first window shows "Looking for a player" with a "Cancel" button. The second window pairs with it at once.
 3. Both windows go to `/match?room=rm_...`: the Matchmaker puts them in the same room.
 
 Players who picked different stones or rules wait for each other and never pair.

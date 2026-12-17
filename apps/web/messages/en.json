@@ -114,7 +114,6 @@
 	"lobby_waiting_label": "Waiting for a match",
 	"lobby_waiting_title": "Looking for a player",
 	"lobby_waiting_sub": "We match you with someone who picked the same rules.",
-	"lobby_leave_queue": "Leave the queue",
 	"lobby_recent_title": "Recent matches",
 	"lobby_in_match": "You are in a match. Open its link to return to it.",
 	"lobby_return": "Return to the match",
