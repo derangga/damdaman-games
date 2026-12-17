@@ -7,7 +7,7 @@ import "./privacy.css"
 export const CONTACT_EMAIL = "contact@rangga.site"
 
 /** Bump this when the text below changes. */
-export const LAST_UPDATED = Date.UTC(2026, 11, 15)
+export const LAST_UPDATED = Date.UTC(2026, 11, 17)
 
 type Section = {
 	id: string
@@ -64,6 +64,7 @@ const SECTIONS: ReadonlyArray<Section> = [
 			m.privacy_device_settings,
 			m.privacy_device_language,
 			m.privacy_device_rating,
+			m.privacy_device_guest,
 			m.privacy_device_files,
 		],
 		after: [m.privacy_device_outro],

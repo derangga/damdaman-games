@@ -1,5 +1,7 @@
+import { useAtom } from "@effect/atom-solid"
 import { onSettled, Show } from "solid-js"
 import { takeAccountDeleted } from "../auth/api"
+import { guestAtom } from "../auth/guest"
 import { signInMessage, signInProblemOf } from "../auth/signin"
 import type { SignInProblem } from "../auth/signin"
 import { m } from "../paraglide/messages.js"
@@ -8,6 +10,7 @@ import { LanguageSwitch } from "../ui/LanguageSwitch"
 import { MiniBoard } from "../ui/MiniBoard"
 import { DevSignIn } from "./DevSignIn"
 import { Link } from "./Link"
+import { useNavigate } from "./router"
 import "./landing.css"
 
 const GoogleMark = () => (
@@ -48,6 +51,12 @@ export const Landing = () => {
 	const problem = signInProblemOf(window.location.search)
 	const deleted = takeAccountDeleted()
 	const notice = noticeOf(deleted, problem)
+	const [guest, setGuest] = useAtom(() => guestAtom)
+	const navigate = useNavigate()
+	const playAsGuest = () => {
+		setGuest(true)
+		navigate("lobby")
+	}
 	// An alert already in the page is often not announced, so move focus to it.
 	let alertEl: HTMLParagraphElement | undefined
 	onSettled(() => {
@@ -99,6 +108,9 @@ export const Landing = () => {
 							<GitHubMark />
 							{m.landing_github()}
 						</Button.PageLink>
+						<Button.Slate onClick={playAsGuest}>
+							{guest() ? m.landing_guest_continue() : m.landing_guest()}
+						</Button.Slate>
 						<Show when={import.meta.env.DEV}>
 							<DevSignIn />
 						</Show>

@@ -30,9 +30,9 @@ describe("the privacy page", () => {
 	})
 
 	test("shows the last updated date in the language of the page", () => {
-		expect(new Date(LAST_UPDATED).toISOString()).toBe("2026-12-15T00:00:00.000Z")
-		expect(page("en")).toContain("Last updated 15 December 2026")
-		expect(page("id")).toContain("Terakhir diperbarui 15 Desember 2026")
+		expect(new Date(LAST_UPDATED).toISOString()).toBe("2026-12-17T00:00:00.000Z")
+		expect(page("en")).toContain("Last updated 17 December 2026")
+		expect(page("id")).toContain("Terakhir diperbarui 17 Desember 2026")
 	})
 
 	test("deletion is the Settings button, and the page says what it does and does not reach", () => {
@@ -49,6 +49,10 @@ describe("the privacy page", () => {
 		const id = page("id")
 		expect(id).toContain("buka Pengaturan, lalu Akun, lalu Hapus akun")
 		expect(id).toContain("Pemain yang dihapus")
+	})
+
+	test("the device list names the guest flag", () => {
+		expect(page("en")).toContain("That you chose to play as a guest.")
 	})
 
 	test("a rating and its feedback are kept and deleted with the account", () => {

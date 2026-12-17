@@ -17,9 +17,24 @@ export const bootRedirect = ({
 	path,
 	search,
 	hinted,
+	guest,
 }: {
 	path: string
 	search: string
 	hinted: boolean
+	guest: boolean
 }): "lobby" | null =>
-	path === "/" ? landingRedirect({ route: "landing", signedIn: hinted, search }) : null
+	path === "/" ? landingRedirect({ route: "landing", signedIn: hinted || guest, search }) : null
+
+const signedInOnly = new Set<Route>(["friends", "history", "setup", "settingsAccount"])
+
+export const guestRedirect = ({
+	route,
+	search,
+}: {
+	route: Route
+	search: string
+}): "lobby" | null =>
+	signedInOnly.has(route) || (route === "match" && new URLSearchParams(search).has("room"))
+		? "lobby"
+		: null

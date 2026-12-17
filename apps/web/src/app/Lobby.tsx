@@ -1,6 +1,7 @@
 import type { UserStatus } from "@damdaman/protocol"
 import { useAtom, useAtomValue } from "@effect/atom-solid"
 import { createEffect, createMemo, createSignal, For, Match, Show, Switch } from "solid-js"
+import { guestAtom } from "../auth/guest"
 import { useMe } from "../auth/use-me"
 import { onlineForPanel } from "../friends/presence"
 import { useFriends } from "../friends/use-friends"
@@ -17,6 +18,7 @@ import { recordDismiss } from "../rating/prompt"
 import { RatingDialog } from "../rating/RatingDialog"
 import { settingAtom } from "../settings/settings"
 import { Button } from "../ui/Button"
+import { UserPlusIcon } from "../ui/icons"
 import { acceptingAtom } from "./accepting"
 import { DevPanel } from "./DevMatch"
 import { Avatar } from "./Avatar"
@@ -321,7 +323,47 @@ const Action = (props: {
 	</Switch>
 )
 
-export const Lobby = () => {
+const Practice = () => {
+	const navigate = useNavigate()
+	const openComputer = useOpenComputer()
+	const [tutorial, setTutorial] = useAtom(() => tutorialAtom)
+	return (
+		<>
+			<LearnCard
+				offer={tutorial() === "unseen"}
+				onStart={() => navigate("tutorial")}
+				onSkip={() => setTutorial("skipped")}
+			/>
+			<ComputerRow onPlay={(level) => openComputer(level)} />
+		</>
+	)
+}
+
+const GuestLobby = () => (
+	<div class="lobby">
+		<header class="lobby-header">
+			<h1 class="lobby-name">{m.lobby_guest()}</h1>
+		</header>
+		<div class="lobby-grid">
+			<div class="lobby-main">
+				<Link to="landing" class="lobby-learn lobby-learn-row lobby-signin">
+					<span class="lobby-learn-icon">
+						<UserPlusIcon size={30} />
+					</span>
+					<span class="lobby-learn-text lobby-learn-title">{m.lobby_signin_card()}</span>
+					<svg class="lobby-learn-chevron" viewBox="0 0 24 24" aria-hidden="true">
+						<path d="M9 5l7 7-7 7" />
+					</svg>
+				</Link>
+			</div>
+			<aside class="lobby-side">
+				<Practice />
+			</aside>
+		</div>
+	</div>
+)
+
+const SignedInLobby = () => {
 	const lobby = useLobby()
 	useAskNotifications()
 	const navigate = useNavigate()
@@ -334,10 +376,8 @@ export const Lobby = () => {
 	})
 
 	const openMatch = useOpenMatch()
-	const openComputer = useOpenComputer()
 	const room = useAtomValue(() => lastRoomAtom)
 	const accepting = useAtomValue(() => acceptingAtom)
-	const [tutorial, setTutorial] = useAtom(() => tutorialAtom)
 	const allowed = createMemo(() =>
 		can(lobby.state().status, lobby.state().connection, accepting() !== null),
 	)
@@ -389,12 +429,7 @@ export const Lobby = () => {
 				</div>
 				<aside class="lobby-side">
 					<FriendsOnline />
-					<LearnCard
-						offer={tutorial() === "unseen"}
-						onStart={() => navigate("tutorial")}
-						onSkip={() => setTutorial("skipped")}
-					/>
-					<ComputerRow onPlay={(level) => openComputer(level)} />
+					<Practice />
 				</aside>
 			</div>
 
@@ -418,5 +453,14 @@ export const Lobby = () => {
 				onDone={() => rating.handle()}
 			/>
 		</div>
+	)
+}
+
+export const Lobby = () => {
+	const guest = useAtomValue(() => guestAtom)
+	return (
+		<Show when={guest()} fallback={<SignedInLobby />}>
+			<GuestLobby />
+		</Show>
 	)
 }

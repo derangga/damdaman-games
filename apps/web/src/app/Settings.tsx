@@ -1,12 +1,13 @@
 import { useAtomValue } from "@effect/atom-solid"
 import { createSignal, For, Show } from "solid-js"
 import type { Element } from "solid-js"
+import { guestAtom } from "../auth/guest"
 import { useMe } from "../auth/use-me"
 import { m } from "../paraglide/messages.js"
 import { RatingDialog } from "../rating/RatingDialog"
 import { settingsAtom } from "../settings/settings"
 import type { Settings as SettingsValue } from "../settings/settings"
-import { BoardIcon, ChevronRightIcon, SpeakerIcon } from "../ui/icons"
+import { BoardIcon, ChevronRightIcon, SpeakerIcon, UserPlusIcon } from "../ui/icons"
 import { LanguageSwitch } from "../ui/LanguageSwitch"
 import { Avatar } from "./Avatar"
 import { Link } from "./Link"
@@ -50,32 +51,48 @@ const MenuRow = (props: { to: Route; icon: Element; detail: string }) => (
 
 export const Settings = () => {
 	const settings = useAtomValue(() => settingsAtom)
+	const guest = useAtomValue(() => guestAtom)
 	const { me, markRated } = useMe()
 	const [rateOpen, setRateOpen] = createSignal(false)
 
 	return (
 		<div class="settings">
 			<h1>{m.nav_settings()}</h1>
-			<Link to="settingsAccount" class="settings-row settings-profile">
-				<Show
-					when={me()}
-					fallback={<span class="settings-row-text settings-row-name">{m.settings_account()}</span>}
-				>
-					{(current) => (
-						<>
-							<span class="sr-only">{m.settings_account()}</span>
-							<Avatar name={current().name} />
-							<span class="settings-row-text">
-								<span class="settings-row-name">{current().name}</span>
-								<Show when={current().username}>
-									{(username) => <span class="settings-row-detail">@{username()}</span>}
-								</Show>
-							</span>
-						</>
-					)}
-				</Show>
-				<ChevronRightIcon size={20} />
-			</Link>
+			<Show
+				when={guest()}
+				fallback={
+					<Link to="settingsAccount" class="settings-row settings-profile">
+						<Show
+							when={me()}
+							fallback={
+								<span class="settings-row-text settings-row-name">{m.settings_account()}</span>
+							}
+						>
+							{(current) => (
+								<>
+									<span class="sr-only">{m.settings_account()}</span>
+									<Avatar name={current().name} />
+									<span class="settings-row-text">
+										<span class="settings-row-name">{current().name}</span>
+										<Show when={current().username}>
+											{(username) => <span class="settings-row-detail">@{username()}</span>}
+										</Show>
+									</span>
+								</>
+							)}
+						</Show>
+						<ChevronRightIcon size={20} />
+					</Link>
+				}
+			>
+				<Link to="landing" class="settings-row settings-profile">
+					<span class="settings-row-icon">
+						<UserPlusIcon />
+					</span>
+					<span class="settings-row-text settings-row-name">{m.lobby_signin_card()}</span>
+					<ChevronRightIcon size={20} />
+				</Link>
+			</Show>
 			<ul class="settings-menu">
 				<MenuRow to="settingsBoard" icon={<BoardIcon />} detail={boardSummary(settings())} />
 				<MenuRow to="settingsSound" icon={<SpeakerIcon />} detail={soundSummary(settings())} />

@@ -3,6 +3,7 @@ import { Option, Schema } from "effect"
 import { Atom } from "effect/reactivity"
 import type { AtomRegistry } from "effect/reactivity"
 import { flush, onSettled, useContext } from "solid-js"
+import { readGuest } from "../auth/guest"
 import { readSignedInHint } from "../auth/hint"
 import { m } from "../paraglide/messages.js"
 import { bootRedirect } from "./redirect"
@@ -66,6 +67,7 @@ if (
 		path: window.location.pathname,
 		search: window.location.search,
 		hinted: readSignedInHint(),
+		guest: readGuest(),
 	}) === "lobby"
 ) {
 	writeEntry(screens.lobby.path, true)

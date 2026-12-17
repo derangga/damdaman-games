@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { bootRedirect, landingRedirect } from "../src/app/redirect"
+import { bootRedirect, guestRedirect, landingRedirect } from "../src/app/redirect"
 import { signInMessage, signInProblemOf } from "../src/auth/signin"
 
 const known = [
@@ -66,13 +66,47 @@ describe("landing redirect", () => {
 
 describe("boot redirect", () => {
 	test("a cold load of / with the sign-in hint starts on the lobby", () => {
-		expect(bootRedirect({ path: "/", search: "", hinted: true })).toBe("lobby")
+		expect(bootRedirect({ path: "/", search: "", hinted: true, guest: false })).toBe("lobby")
 	})
 
 	test("no hint, a sign-in error, or another path keeps the address", () => {
-		expect(bootRedirect({ path: "/", search: "", hinted: false })).toBeNull()
-		expect(bootRedirect({ path: "/", search: "?signin_error=denied", hinted: true })).toBeNull()
-		expect(bootRedirect({ path: "/rules", search: "", hinted: true })).toBeNull()
-		expect(bootRedirect({ path: "/friends", search: "", hinted: true })).toBeNull()
+		expect(bootRedirect({ path: "/", search: "", hinted: false, guest: false })).toBeNull()
+		expect(
+			bootRedirect({ path: "/", search: "?signin_error=denied", hinted: true, guest: false }),
+		).toBeNull()
+		expect(bootRedirect({ path: "/rules", search: "", hinted: true, guest: false })).toBeNull()
+		expect(bootRedirect({ path: "/friends", search: "", hinted: true, guest: false })).toBeNull()
+	})
+})
+
+describe("guest redirects", () => {
+	test("a cold load of / as a guest starts on the lobby", () => {
+		expect(bootRedirect({ path: "/", search: "", hinted: false, guest: true })).toBe("lobby")
+	})
+
+	test("a guest with a sign-in error stays on the landing page", () => {
+		const search = "?signin_error=denied"
+		expect(bootRedirect({ path: "/", search, hinted: false, guest: true })).toBeNull()
+	})
+
+	test("a guest with no session stays on the landing page", () => {
+		expect(landingRedirect({ route: "landing", signedIn: false, search: "" })).toBeNull()
+	})
+
+	test("a guest is sent to the lobby from every screen that needs a session", () => {
+		for (const route of ["friends", "history", "setup", "settingsAccount"] as const) {
+			expect(guestRedirect({ route, search: "" })).toBe("lobby")
+		}
+		for (const search of ["?room=rm_x", "?room="]) {
+			expect(guestRedirect({ route: "match", search })).toBe("lobby")
+		}
+	})
+
+	test("a guest keeps the computer match, the tutorial and the other open screens", () => {
+		expect(guestRedirect({ route: "match", search: "?vs=computer&level=easy" })).toBeNull()
+		expect(guestRedirect({ route: "match", search: "" })).toBeNull()
+		for (const route of ["tutorial", "lobby", "settings", "landing"] as const) {
+			expect(guestRedirect({ route, search: "" })).toBeNull()
+		}
 	})
 })

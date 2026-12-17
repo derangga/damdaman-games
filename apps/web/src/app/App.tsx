@@ -4,6 +4,7 @@ import { fetchMe } from "../auth/api"
 import { meCache } from "../auth/cache"
 import { playSound } from "../audio/engine"
 import { setMusic } from "../audio/music"
+import { guestAtom } from "../auth/guest"
 import { clearSignedInHint } from "../auth/hint"
 import { friendsCache } from "../friends/cache"
 import { hushed } from "./hushed"
@@ -20,7 +21,7 @@ import { MatchScreen } from "./MatchScreen"
 import "./navigation.css"
 import { useInviteNotifications } from "../pwa/notify"
 import { noticeMessage } from "./lobby-messages"
-import { landingRedirect } from "./redirect"
+import { guestRedirect, landingRedirect } from "./redirect"
 import { ReadingFrame } from "./ReadingFrame"
 import { lastRoomAtom, useOpenMatch } from "./room"
 import { PrivacyPage } from "./PrivacyPage"
@@ -150,6 +151,15 @@ export const App = () => {
 	useRouteSync()
 	const route = useAtomValue(() => routeAtom)
 	const navigate = useNavigate()
+	const guest = useAtomValue(() => guestAtom)
+	const turnedAway = createMemo(() =>
+		guest() ? guestRedirect({ route: route(), search: window.location.search }) : null,
+	)
+	createEffect(turnedAway, (to) => {
+		if (to) {
+			navigate(to, { replace: true })
+		}
+	})
 	createEffect(route, (current) => {
 		setMusic(!hushed.has(current))
 	})
@@ -186,11 +196,11 @@ export const App = () => {
 
 	return (
 		<>
-			<Show when={!openRoutes.has(route())}>
+			<Show when={!openRoutes.has(route()) && !guest()}>
 				<LobbyWatcher />
 				<InviteDialog />
 			</Show>
-			<Screens route={route()} />
+			<Screens route={turnedAway() ?? route()} />
 		</>
 	)
 }

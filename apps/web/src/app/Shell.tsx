@@ -1,12 +1,14 @@
+import { useAtomValue } from "@effect/atom-solid"
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js"
 import type { Element } from "solid-js"
+import { guestAtom } from "../auth/guest"
 import { useMe } from "../auth/use-me"
 import { m } from "../paraglide/messages.js"
 import { Avatar } from "./Avatar"
 import { Link } from "./Link"
 import type { Route } from "./router"
-import { currentTab, tabs } from "./shell-tabs"
-import type { Tab } from "./shell-tabs"
+import { currentTab, tabsFor } from "./shell-tabs"
+import type { tabs, Tab } from "./shell-tabs"
 import "./shell.css"
 
 const icons: Record<Tab, () => Element> = {
@@ -67,23 +69,28 @@ const clipOf = (nav: HTMLElement) => {
 /** A copy of the links in the current tab's colours, clipped to that tab, so paper and label slide as one. */
 const TabLinks = (props: { route: Route; class: string }) => {
 	const active = createMemo(() => currentTab(props.route))
+	const guest = useAtomValue(() => guestAtom)
+	const shown = createMemo(() => tabsFor(guest()))
 	let nav: HTMLElement | undefined
 	const [clip, setClip] = createSignal<string | undefined>()
-	createEffect(active, () => {
-		const el = nav
-		if (!el) {
-			return
-		}
-		const measure = () => setClip(clipOf(el))
-		measure()
-		// The hidden bar measures nothing until a resize shows it, and the font loading late widens the labels.
-		const observer = new ResizeObserver(measure)
-		observer.observe(el)
-		return () => observer.disconnect()
-	})
+	createEffect(
+		() => [active(), shown()],
+		() => {
+			const el = nav
+			if (!el) {
+				return
+			}
+			const measure = () => setClip(clipOf(el))
+			measure()
+			// The hidden bar measures nothing until a resize shows it, and the font loading late widens the labels.
+			const observer = new ResizeObserver(measure)
+			observer.observe(el)
+			return () => observer.disconnect()
+		},
+	)
 	return (
 		<nav ref={(node) => (nav = node)} aria-label={m.nav_label()} class={props.class}>
-			<For each={tabs}>
+			<For each={shown()}>
 				{(tab) => (
 					<Link to={tab.to} class="shell-tab" current={tab.id === active()}>
 						<Face tab={tab} />
@@ -95,7 +102,7 @@ const TabLinks = (props: { route: Route; class: string }) => {
 				aria-hidden="true"
 				style={clip() ? { "clip-path": clip() } : { visibility: "hidden" }}
 			>
-				<For each={tabs}>
+				<For each={shown()}>
 					{(tab) => (
 						<span class="shell-tab">
 							<Face tab={tab} />

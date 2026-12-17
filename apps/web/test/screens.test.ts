@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test"
+import { describe, expect, spyOn, test } from "bun:test"
 import type { Seat } from "@damdaman/engine"
 import { pointId, presetRules } from "@damdaman/engine"
 import type {
@@ -31,6 +31,9 @@ Object.defineProperty(globalThis, "window", { value: { location }, configurable:
 const { lobbyAtom } = await import("../src/lobby/store")
 const { meCache } = await import("../src/auth/cache")
 const { friendsCache } = await import("../src/friends/cache")
+const { historyCache } = await import("../src/history/cache")
+const { guestAtom } = await import("../src/auth/guest")
+const { Settings } = await import("../src/app/Settings")
 const { lastRoomAtom } = await import("../src/app/room")
 const { Alert } = await import("../src/app/Alert")
 const { History, HistoryTotals, HistoryView } = await import("../src/app/History")
@@ -124,6 +127,11 @@ const lobbyWith = (state: Partial<LobbyState>) => {
 		...state,
 	})
 	return lobby
+}
+
+const asGuest = (registry = AtomRegistry.make()) => {
+	registry.set(guestAtom, true)
+	return registry
 }
 
 const rematchOf = (
@@ -220,7 +228,11 @@ const screens: ReadonlyArray<readonly [string, () => View]> = [
 		() => within(lobbyWith({ status: "invited", invitesIn: [inviteIn] }), h(InviteDialog)),
 	],
 	["invite dialog, nothing held", () => within(lobbyWith({}), h(InviteDialog))],
+	["Lobby, guest", () => within(asGuest(), h(Lobby))],
 	["Landing", () => h(Landing)],
+	["Landing, guest", () => within(asGuest(), h(Landing))],
+	["Settings", () => h(Settings)],
+	["Settings, guest", () => within(asGuest(), h(Settings))],
 	["Alert", () => h(Alert, { message: "x", tone: "info", onDismiss: noop })],
 	["Alert, error", () => h(Alert, { message: "x", tone: "error", onDismiss: noop })],
 	["Alert, no notice", () => h(Alert, { message: null, tone: "info", onDismiss: noop })],
@@ -729,5 +741,83 @@ describe("Setup with a friend", () => {
 		const shown = setupShows("")
 		expect(shown).toContain("Find a match")
 		expect(shown).not.toContain("Send invite")
+	})
+})
+
+describe("guest screens", () => {
+	const english = (registry: AtomRegistry.AtomRegistry, screen: View) =>
+		inLocale("en", () => renderToString(within(registry, screen)))
+
+	const lobbyRender = (registry: AtomRegistry.AtomRegistry) => {
+		const history = spyOn(historyCache, "get")
+		const friends = spyOn(friendsCache, "get")
+		try {
+			const markup = english(registry, h(Lobby))
+			return {
+				shown: shownBy(markup),
+				useHistory: history.mock.calls.length > 0,
+				useFriends: friends.mock.calls.length > 0,
+				useLobby: registry.getNodes().has(lobbyAtom),
+			}
+		} finally {
+			history.mockRestore()
+			friends.mockRestore()
+		}
+	}
+
+	test("the guest lobby calls no hook that fetches history or friends or opens the lobby socket", () => {
+		expect(lobbyRender(AtomRegistry.make())).toMatchObject({
+			useHistory: true,
+			useFriends: true,
+			useLobby: true,
+		})
+		expect(lobbyRender(asGuest())).toMatchObject({
+			useHistory: false,
+			useFriends: false,
+			useLobby: false,
+		})
+	})
+
+	test("the guest lobby shows the sign-in card in place of Play", () => {
+		const { shown } = lobbyRender(asGuest())
+		expect(shown).toContain("Guest")
+		expect(shown).toContain("Sign in to play people online")
+		expect(shown).toContain("Play vs computer")
+		expect(shown).toContain("Learn in 3 minutes")
+		expect(shown).not.toContain("Pick rules, then find a match")
+		expect(shown).not.toContain("Welcome")
+		expect(lobbyRender(AtomRegistry.make()).shown).toContain("Pick rules, then find a match")
+		expect(english(asGuest(), h(Lobby))).toContain('href="/"')
+	})
+
+	test("Settings shows a guest the sign-in card in place of the account row, and no Rate us", () => {
+		meCache.save({
+			userId: userId("a"),
+			name: "Sekar",
+			avatarUrl: null,
+			provider: null,
+			username: null,
+			rated: false,
+		})
+		try {
+			const signedIn = english(AtomRegistry.make(), h(Settings))
+			expect(signedIn).toContain('href="/settings/account"')
+			expect(shownBy(signedIn)).toContain(m.rating_row({}, { locale: "en" }))
+		} finally {
+			meCache.clear()
+		}
+		const guest = english(asGuest(), h(Settings))
+		expect(shownBy(guest)).toContain("Sign in to play people online")
+		expect(guest).not.toContain('href="/settings/account"')
+		expect(shownBy(guest)).not.toContain(m.rating_row({}, { locale: "en" }))
+	})
+
+	test("Landing offers to try as a guest, and to continue once the flag is set", () => {
+		const fresh = shownBy(english(AtomRegistry.make(), h(Landing)))
+		expect(fresh).toContain("Try as guest")
+		expect(fresh).not.toContain("Continue as guest")
+		const guest = shownBy(english(asGuest(), h(Landing)))
+		expect(guest).toContain("Continue as guest")
+		expect(guest).not.toContain("Try as guest")
 	})
 })

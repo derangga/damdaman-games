@@ -378,6 +378,10 @@
 .lobby-learn-row:active {
 	transform: scale(0.98);
 }
+.lobby-signin {
+	min-height: 88px;
+	text-decoration: none;
+}
 .lobby-learn-chevron {
 	flex: none;
 	width: 20px;
@@ -392,6 +396,9 @@
 	.lobby-learn-skip:hover,
 	.lobby-learn-row:hover {
 		background-color: var(--color-sky-deep);
+	}
+	.lobby a.lobby-signin:hover {
+		color: var(--color-text);
 	}
 }
 @media (prefers-reduced-motion: reduce) {

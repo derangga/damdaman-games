@@ -87,7 +87,7 @@ const playerOf = (players: ReadonlyArray<Player>, seat: Seat) => {
  * element for a point, but every renderer backend puts a point on the pixel `layout` gives it, so the test computes the
  * pixel from the same function.
  */
-const tapPoints = async (page: Page, seat: Seat, points: ReadonlyArray<PointId>) => {
+export const tapPoints = async (page: Page, seat: Seat, points: ReadonlyArray<PointId>) => {
 	const canvas = page.getByRole("img", { name: "Dam-daman board" })
 	await expect(canvas).toHaveAttribute("aria-busy", "false")
 	// `aria-busy` only covers animations. The board drops taps until its renderer is up, and the skeleton shows until then.

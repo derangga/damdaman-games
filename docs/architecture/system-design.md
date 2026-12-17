@@ -72,7 +72,7 @@ Every piece of state has exactly one owner. Other parts ask the owner and never 
 | Room object         | The board, the turn, the clocks, the room sockets, and the rematch window                                                                                                      |
 | D1                  | Users, sign-in accounts, sessions, friendships, and finished matches                                                                                                           |
 | Friendships         | D1, two rows for each pair. The Worker writes both in one batch. The User object keeps no friend data: it only sends `friends:changed` to its sockets when the Worker says so. |
-| Client              | Local settings, the path the player is building, and animation state                                                                                                           |
+| Client              | Local settings, the guest flag, the path the player is building, and animation state                                                                                           |
 
 Two rules follow from this table:
 
@@ -355,7 +355,7 @@ The cost of a pull is a delay of at most one poll (20 seconds). One fetch is one
 
 The client opens two sockets:
 
-- The lobby socket, `/ws/lobby`, goes to the user's User object. It stays open while the app is open. It carries no traffic during a match, so the client pings it every 30 s and reconnects when no frame answers in 10 s. `layerDurableObject` sets the Hibernation API auto-response (`ping` to `pong`) on every upgrade, so the ping never reaches `webSocketMessage` and never counts as a bad message.
+- The lobby socket, `/ws/lobby`, goes to the user's User object. For a signed-in player it stays open while the app is open. A guest opens no lobby socket. It carries no traffic during a match, so the client pings it every 30 s and reconnects when no frame answers in 10 s. `layerDurableObject` sets the Hibernation API auto-response (`ping` to `pong`) on every upgrade, so the ping never reaches `webSocketMessage` and never counts as a bad message.
 - The room socket, `/ws/room?id=rm_…`, goes to the Room. It stays open on the match and result screens.
 
 ```
@@ -1060,6 +1060,8 @@ The match screen reads one store with two parts:
 The hints come from `Engine.legalTurns(server.game)`, filtered to the paths that start with `local.path`. The Play button is active when `local.path` is a full legal turn. The DAM button lights up on this player's turn when `server.game.pendingDam.against` is the other seat.
 
 Whenever the landing page shows, the client asks `GET /api/me`, and a signed-in player goes to `/lobby`. This holds for in-app navigation too, not only the first load. The one exception is a first load with `signin_error`, which stays to show the message. A cold load of `/` does not wait for that answer when the browser holds the sign-in hint (`apps/web/src/auth/hint.ts`, the `damdaman.signedIn` key in `localStorage`): the router rewrites the address to `/lobby` before the first paint. Every `GET /api/me` that answers with a user sets the hint, and only the landing page clears it, because every way a session ends goes there. A stale hint shows the lobby until its first `NotSignedIn` answer sends the player to the landing page. **Leave match** in the match screen's menu goes to the lobby and does not send `room:leave`. The seat goes away and the reconnect window runs, and the lobby offers the way back.
+
+**Try as guest** on the landing page sets the guest flag (`apps/web/src/auth/guest.ts`, the `damdaman.guest` key in `localStorage`). Guest mode lives only in the browser: the Worker and D1 know nothing of a guest. The two redirects read the flag differently. On a cold load of `/` a guest counts like a browser with the sign-in hint, so a reload skips the landing page. The redirect on the landing page itself looks only at the session, or a guest who taps a sign-in card would bounce back to the lobby before the sign-in buttons show. The flag stays until a sign-in succeeds: the first `GET /api/me` that answers with a user clears it, as it sets the hint. OAuth returns to `/lobby` and not to `/`, so the guest lobby shows for that one round trip. [The system reference](system-reference.md#guest-mode) has what a guest can do.
 
 The room socket (`net/room-socket.ts`) checks `seq` before anything reaches the store: a message applies only when its `seq` is the last plus one. Any other `seq`, or a frame that fails to decode, sends `room:sync`, and the socket ignores messages until the snapshot comes. The turn itself is applied on the client with the same engine function the Room ran.
 

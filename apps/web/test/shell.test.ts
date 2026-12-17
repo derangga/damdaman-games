@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { currentTab, tabs } from "../src/app/shell-tabs"
+import { currentTab, tabs, tabsFor } from "../src/app/shell-tabs"
 
 describe("the app shell", () => {
 	test("each shell screen marks its own tab as current", () => {
@@ -27,5 +27,10 @@ describe("the app shell", () => {
 
 	test("the shell links only to the lobby, friends, history and settings, in that order", () => {
 		expect(tabs.map((tab) => tab.to)).toEqual(["lobby", "friends", "history", "settings"])
+	})
+
+	test("a guest sees only Play and Settings", () => {
+		expect(tabsFor(true).map((tab) => tab.id)).toEqual(["play", "settings"])
+		expect(tabsFor(false)).toEqual(tabs)
 	})
 })

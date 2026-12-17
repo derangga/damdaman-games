@@ -1,3 +1,5 @@
+import { clearGuest } from "./guest"
+
 /** Only lets the first paint open `/` on the lobby early. The session cookie still decides who the player is. */
 const HINT_KEY = "damdaman.signedIn"
 
@@ -11,6 +13,7 @@ export const readSignedInHint = (): boolean => {
 }
 
 export const markSignedIn = () => {
+	clearGuest()
 	try {
 		localStorage.setItem(HINT_KEY, "1")
 	} catch {

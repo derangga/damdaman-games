@@ -10,6 +10,9 @@ export const tabs = [
 
 export type Tab = (typeof tabs)[number]["id"]
 
+export const tabsFor = (guest: boolean) =>
+	guest ? tabs.filter((tab) => tab.id === "play" || tab.id === "settings") : tabs
+
 export const currentTab = (route: Route): Tab | null => {
 	switch (route) {
 		case "lobby":
