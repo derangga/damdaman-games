@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test"
 import type { Page } from "@playwright/test"
-import { playTurn, playTutorial, resign, signIn, startMatch } from "./helpers"
+import { openingOver, playTurn, playTutorial, resign, signIn, startMatch } from "./helpers"
 
 // Issue #86: leaving a match or the tutorial must not leave it behind the lobby in the history, so Back never
 // reopens a game the player left. Each test visits History first, so the entry before the lobby is one the test can name.
@@ -16,6 +16,7 @@ const visitHistory = async (page: Page) => {
 }
 
 const leaveMatchFromMenu = async (page: Page) => {
+	await openingOver(page)
 	await page.getByRole("button", { name: "Match menu" }).click()
 	await page.getByRole("button", { name: "Leave match" }).click()
 }

@@ -100,6 +100,10 @@ export const roomSource = (roomId: RoomId, deps: RoomSocketDeps = browserDeps())
 			// The match moved to another room. A resync would only show the old one.
 			return emit(MatchEvent.moved({ roomId: msg.newRoomId }))
 		}
+		if (ServerMsg.guards["room:titles"](msg)) {
+			// No `seq`: it is about the player and not the match, so it never waits and never resyncs.
+			return emit(MatchEvent.titles({ unlocked: msg.unlocked }))
+		}
 		if (waiting || view === null) {
 			return
 		}

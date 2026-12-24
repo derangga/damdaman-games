@@ -206,7 +206,39 @@
 	}
 }
 
+/* A new title takes the celebration's place on a phone, and the buttons stay at the bottom of the screen. */
+@media (max-width: 899px) {
+	.result:has(.new-titles) .celebration {
+		display: none;
+	}
+	/* The buttons stick inside `.result` itself, however many cards sit above them. */
+	.result:has(.new-titles) .result-body {
+		display: contents;
+	}
+	.result:has(.new-titles) .result-actions {
+		position: sticky;
+		bottom: 0;
+		padding-block: var(--space-2);
+		background: var(--color-sky);
+	}
+}
+
 @media (min-width: 900px) {
+	/* The card goes under the headline, so the table keeps the right column. */
+	.result:has(.new-titles) {
+		grid-template-areas: "head body" "titles body";
+		align-content: center;
+		row-gap: var(--space-4);
+	}
+	.result:has(.new-titles) .result-head {
+		grid-area: head;
+	}
+	.result > .new-titles {
+		grid-area: titles;
+	}
+	.result:has(.new-titles) .result-body {
+		grid-area: body;
+	}
 	.result {
 		max-width: 1100px;
 		padding: var(--space-6) var(--space-7);

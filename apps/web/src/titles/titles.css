@@ -1,0 +1,161 @@
+.titles {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+}
+.titles-loading,
+.titles-failed {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--space-3);
+	padding: var(--space-5) var(--space-4);
+	text-align: center;
+}
+.titles-loading p,
+.titles-failed p {
+	margin: 0;
+}
+.titles-worn {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--space-1);
+	padding: 14px var(--space-3);
+	border-radius: var(--radius-xl);
+	background: var(--color-sky-deep);
+	text-align: center;
+}
+.titles-worn p {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--color-text-muted);
+}
+.titles-group {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+}
+.titles-group h2 {
+	margin: 0;
+	font-size: var(--text-md);
+}
+.titles-group ul {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.titles-row {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	padding: var(--space-2) var(--space-3) var(--space-3) var(--space-2);
+	border-radius: var(--radius-lg);
+	background: var(--color-sky-card);
+}
+.titles-info {
+	flex: 1;
+	min-width: 0;
+}
+.titles-info p {
+	margin: 0 0 0 10px;
+	font-size: var(--text-sm);
+	color: var(--color-text-muted);
+}
+.titles-plate[data-locked="true"] {
+	opacity: 0.45;
+	filter: grayscale(1);
+}
+.titles-side {
+	display: flex;
+	flex: none;
+	justify-content: center;
+	min-width: 76px;
+	color: var(--color-line);
+}
+.titles-side .gb {
+	min-width: 76px;
+	min-height: 44px;
+	padding: 0 var(--space-3);
+	font-size: 15px;
+}
+.titles-wearing {
+	font-size: 15px;
+	font-weight: 700;
+	color: var(--color-sun);
+}
+.titles-rule {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--color-text-muted);
+}
+/* A light red, since --color-kite is under 3:1 on the card. */
+.titles-problem {
+	margin: 0;
+	font-weight: 600;
+	color: #ffb4a6;
+}
+/* Stays in sight from any row of the list. */
+.titles > .titles-problem {
+	position: sticky;
+	bottom: var(--space-2);
+	padding: var(--space-3) var(--space-4);
+	border-radius: var(--radius-lg);
+	background: var(--color-navy);
+}
+
+.new-titles {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+}
+.title-card {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	padding: var(--space-4);
+	border: 1px solid var(--color-sun);
+	border-radius: var(--radius-xl);
+	background: var(--color-sky-deep);
+	text-align: center;
+	transition:
+		opacity 250ms var(--ease-out),
+		transform 250ms var(--ease-out);
+	@starting-style {
+		opacity: 0;
+		transform: translateY(8px);
+	}
+}
+.title-card-news {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+}
+.title-card h2 {
+	margin: 0;
+	font-size: var(--text-lg);
+}
+.title-card-news p {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--color-text-muted);
+}
+@media (prefers-reduced-motion: reduce) {
+	.title-card {
+		transition-property: opacity;
+	}
+}
+
+/* A plate has a fixed pixel size, so narrow phones shrink it. */
+@media (max-width: 389px) {
+	.titles-plate {
+		zoom: 0.78;
+	}
+	.title-card-plate,
+	.titles-worn-plate {
+		zoom: 0.76;
+	}
+}

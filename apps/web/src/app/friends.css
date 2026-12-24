@@ -343,6 +343,16 @@
 	gap: var(--space-1);
 	text-align: center;
 }
+/* The plate's art has room around it, so it sits closer than its box. */
+.friends-sheet-title {
+	margin: -8px 0 -14px;
+}
+/* A plate has a fixed pixel size, so narrow phones shrink it. */
+@media (max-width: 371px) {
+	.friends-sheet-title {
+		zoom: 0.84;
+	}
+}
 .friends-sheet-presence {
 	display: flex;
 	align-items: center;

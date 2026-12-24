@@ -24,6 +24,9 @@ export const CLOCK = {
 /** How long both players have to connect before the match is aborted. */
 export const START_SECONDS = 20
 
+/** The opening scene plays this long once both players are there. The first turn gets it on top of its bank. */
+export const OPENING_MS = 3500
+
 export const Mode = Schema.Literals([10, 16])
 export type Mode = typeof Mode.Type
 

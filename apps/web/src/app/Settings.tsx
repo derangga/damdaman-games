@@ -7,7 +7,7 @@ import { m } from "../paraglide/messages.js"
 import { RatingDialog } from "../rating/RatingDialog"
 import { settingsAtom } from "../settings/settings"
 import type { Settings as SettingsValue } from "../settings/settings"
-import { BoardIcon, ChevronRightIcon, SpeakerIcon, UserPlusIcon } from "../ui/icons"
+import { BoardIcon, ChevronRightIcon, SpeakerIcon, TitleIcon, UserPlusIcon } from "../ui/icons"
 import { LanguageSwitch } from "../ui/LanguageSwitch"
 import { Avatar } from "./Avatar"
 import { Link } from "./Link"
@@ -96,6 +96,9 @@ export const Settings = () => {
 			<ul class="settings-menu">
 				<MenuRow to="settingsBoard" icon={<BoardIcon />} detail={boardSummary(settings())} />
 				<MenuRow to="settingsSound" icon={<SpeakerIcon />} detail={soundSummary(settings())} />
+				<Show when={!guest()}>
+					<MenuRow to="settingsTitles" icon={<TitleIcon />} detail={m.titles_row_detail()} />
+				</Show>
 			</ul>
 			<section class="settings-block" aria-labelledby="settings-language-heading">
 				<h2 id="settings-language-heading" class="settings-heading">

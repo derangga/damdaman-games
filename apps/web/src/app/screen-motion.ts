@@ -15,6 +15,7 @@ const depth = {
 	settingsAccount: 2,
 	settingsBoard: 2,
 	settingsSound: 2,
+	settingsTitles: 2,
 	tutorial: 2,
 	match: 3,
 	rules: 3,

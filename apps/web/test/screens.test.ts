@@ -61,6 +61,8 @@ const { MoveList } = await import("../src/match/MoveList")
 const { GuideLayer } = await import("../src/tutorial/GuideLayer")
 const { LessonCard, LessonDone } = await import("../src/tutorial/LessonCard")
 const { TutorialScreen } = await import("../src/app/TutorialScreen")
+const { TitlesView } = await import("../src/app/SettingsTitles")
+const { NewTitleCard } = await import("../src/titles/NewTitles")
 const { SoundToggle } = await import("../src/match/SoundToggle")
 const { OutcomeChip } = await import("../src/history/OutcomeChip")
 const { AwayNote } = await import("../src/ui/AwayNote")
@@ -155,6 +157,7 @@ const result = (
 		view,
 		result: outcome,
 		rematch,
+		titles: [],
 		connection: { kind: connection },
 		onRematch: () => {},
 		onLeave: () => {},
@@ -270,6 +273,46 @@ const screens: ReadonlyArray<readonly [string, () => View]> = [
 	["Landing, guest", () => within(asGuest(), h(Landing))],
 	["Settings", () => h(Settings)],
 	["Settings, guest", () => within(asGuest(), h(Settings))],
+	...(
+		[
+			["loading", { kind: "loading" }],
+			["failed", { kind: "failed" }],
+			["none yet", { kind: "ready", titles: { unlocked: [], wearing: null } }],
+			[
+				"wearing one",
+				{
+					kind: "ready",
+					titles: {
+						unlocked: [
+							{ title: "tuyul", unlockedAt: 1 },
+							{ title: "buto", unlockedAt: 2 },
+						],
+						wearing: "tuyul",
+					},
+				},
+			],
+		] as const
+	).map(
+		([name, state]) =>
+			[
+				`Titles, ${name}`,
+				() => h(TitlesView, { state, saving: false, failed: true, onWear: noop, onRetry: noop }),
+			] as const,
+	),
+	...([false, true] as const).map(
+		(worn) =>
+			[
+				`new title card, ${worn ? "worn" : "not worn"}`,
+				() =>
+					h(NewTitleCard, {
+						title: "rahwana",
+						worn,
+						saving: false,
+						failed: !worn,
+						onWear: noop,
+					}),
+			] as const,
+	),
 	["Alert", () => h(Alert, { message: "x", tone: "info", onDismiss: noop })],
 	["Alert, error", () => h(Alert, { message: "x", tone: "error", onDismiss: noop })],
 	["Alert, no notice", () => h(Alert, { message: null, tone: "info", onDismiss: noop })],

@@ -301,6 +301,13 @@
 	.match:has(.card-slot[data-slot="bottom"] .ring) .status:not([data-tone="quiet"]) {
 		inset-inline-end: calc(35px + var(--space-3) + var(--space-2));
 	}
+	/* Floats over the finished board, so the banner and its button stay where they are. */
+	.match .new-titles {
+		position: absolute;
+		bottom: calc(100% + var(--space-2));
+		inset-inline: 0;
+		z-index: 1;
+	}
 	/* The end of the game takes the buttons' exact height, so the board keeps its size. */
 	.match .banner {
 		flex-direction: row;
@@ -407,6 +414,9 @@
 		flex-direction: column;
 		min-height: 0;
 		margin-top: var(--space-5);
+	}
+	.match .new-titles {
+		margin-bottom: var(--space-3);
 	}
 	.moves {
 		display: block;

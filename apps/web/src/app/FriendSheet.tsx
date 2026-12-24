@@ -3,6 +3,7 @@ import { createEffect, createMemo, createSignal, For, onSettled, Show } from "so
 import { fetchStats } from "../friends/api"
 import type { WriteResult } from "../friends/api"
 import { m } from "../paraglide/messages.js"
+import { TitlePlate } from "../titles/TitlePlate"
 import { Button } from "../ui/Button"
 import { CloseIcon, PlayIcon, UserMinusIcon } from "../ui/icons"
 import { Avatar } from "./Avatar"
@@ -130,6 +131,13 @@ const Body = (props: {
 					{props.friend.name}
 				</h2>
 				<p class="friends-username">@{props.friend.username}</p>
+				<Show when={ready()?.title}>
+					{(title) => (
+						<div class="friends-sheet-title">
+							<TitlePlate title={title()} scale={0.8} />
+						</div>
+					)}
+				</Show>
 				<p class="friends-sheet-presence">
 					<PresenceLabel presence={props.friend.presence} />
 					{/* An offline friend cannot take an invite either, and Offline says so already. */}

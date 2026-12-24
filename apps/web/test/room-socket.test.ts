@@ -823,6 +823,25 @@ describe("room socket: rematch", () => {
 		expect(events.at(-1)).toEqual(MatchEvent.moved({ roomId: next }))
 	})
 
+	test("room:titles has no seq: no resync, and the next message still follows the last one", () => {
+		const { events, ws } = afterEnd()
+		ws.receive(server["room:titles"].make({ unlocked: ["jago"] }))
+		expect(events.at(-1)).toEqual(MatchEvent.titles({ unlocked: ["jago"] }))
+		ws.receive(
+			server["game:presence"].make({
+				seq: 9,
+				seat: "B",
+				connected: false,
+				reconnectDeadline: null,
+			}),
+		)
+		expect(ws.sentMsgs).toEqual([client["room:sync"].make({})])
+		// And while that resync waits for its snapshot.
+		ws.receive(server["room:titles"].make({ unlocked: ["kebal"] }))
+		expect(events.at(-1)).toEqual(MatchEvent.titles({ unlocked: ["kebal"] }))
+		expect(ws.sentMsgs).toEqual([client["room:sync"].make({})])
+	})
+
 	test("an error RematchClosed is an event, not a console warning; any other error is still warned", () => {
 		const { events, ws } = afterEnd()
 		ws.receive(server.error.make({ tag: "RematchClosed", message: "closed" }))

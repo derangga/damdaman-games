@@ -1,0 +1,23 @@
+.title-plate {
+	position: relative;
+	display: inline-block;
+	vertical-align: top;
+	font-family: "Grenze Gotisch Variable", serif;
+}
+
+.title-plate-art {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 420px;
+	height: 150px;
+	transform-origin: 0 0;
+}
+
+.title-plate-art > * {
+	position: absolute;
+	inset: 0;
+	width: 420px;
+	height: 150px;
+	overflow: visible;
+}

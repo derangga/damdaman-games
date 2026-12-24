@@ -1,4 +1,5 @@
 import type { Seat } from "@damdaman/engine"
+import type { Title } from "@damdaman/protocol"
 import { createMemo, createSignal, For, onSettled, Show } from "solid-js"
 import type { SoundName } from "../audio/sounds"
 import { capturedBy } from "../match/captured"
@@ -8,6 +9,7 @@ import type { RematchStatus } from "../match/rematch"
 import type { Over, Rematch } from "../match/store"
 import type { Connection, MatchResult, MatchView } from "../match/types"
 import { m } from "../paraglide/messages.js"
+import { NewTitles } from "../titles/NewTitles"
 import { Button } from "../ui/Button"
 import { TimerRing } from "../ui/TimerRing"
 import { matchLine } from "./result-line"
@@ -175,6 +177,7 @@ export const Result = (props: {
 	result: MatchResult | Over
 	rematch: Rematch
 	connection: Connection
+	titles: ReadonlyArray<Title>
 	onRematch: () => void
 	onLeave: () => void
 }) => {
@@ -200,6 +203,9 @@ export const Result = (props: {
 				<Show when={head().cheer}>{(cheer) => <p class="result-cheer">{cheer()}</p>}</Show>
 				<Show when={head().reason}>{(reason) => <p class="result-reason">{reason()}</p>}</Show>
 			</header>
+			<Show when={props.titles.length > 0}>
+				<NewTitles titles={props.titles} />
+			</Show>
 			<div class="result-body">
 				<section class="result-card" role="table" aria-label={m.result_table_label()}>
 					<div class="result-row result-names" role="row">

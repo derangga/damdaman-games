@@ -1,4 +1,4 @@
-import type { Username } from "@damdaman/protocol"
+import type { Title, Username } from "@damdaman/protocol"
 import type { Me } from "./api"
 
 let held: Me | null = null
@@ -21,7 +21,13 @@ export const meCache = {
 			held = { ...held, rated: true }
 		}
 	},
-	/** A fetch sent before the latest edit may carry the old username or `rated`. */
+	wear: (title: Title | null) => {
+		edits++
+		if (held !== null) {
+			held = { ...held, title }
+		}
+	},
+	/** A fetch sent before the latest edit may carry the old username, `rated` or title. */
 	edits: () => edits,
 	clear: () => {
 		held = null

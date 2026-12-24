@@ -1,6 +1,8 @@
+import { useAtomSet } from "@effect/atom-solid"
 import { Option, Schema } from "effect"
 import { Atom } from "effect/reactivity"
 import type { Level } from "../match/bot"
+import type { Scene } from "../match/opening"
 import { Joined } from "../match/start"
 import type { Found, Requeue } from "../match/start"
 import { useNavigate } from "./router"
@@ -29,6 +31,8 @@ export const joinedAtom: Atom.Writable<Joined | null> = Atom.keepAlive(
 		}
 	}),
 )
+export const sceneAtom = Atom.keepAlive(Atom.make<Scene | null>(null))
+
 export const requeueAtom = Atom.keepAlive(Atom.make<Requeue | null>(null))
 
 /** A match found during another game replaces that entry, so Back never reopens the game that was left. */
@@ -43,6 +47,9 @@ export const useOpenMatch = () => {
 
 export const useOpenComputer = () => {
 	const navigate = useNavigate()
-	return (level: Level, options?: { replace?: boolean }) =>
+	const setScene = useAtomSet(() => sceneAtom)
+	return (level: Level, options?: { replace?: boolean }) => {
+		setScene({ kind: "computer" })
 		navigate("match", { search: `?vs=computer&level=${level}`, replace: options?.replace })
+	}
 }

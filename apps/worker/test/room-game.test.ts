@@ -16,6 +16,7 @@ import {
 	NotPlaying,
 	ServerMsg,
 	StaleSeq,
+	OPENING_MS,
 } from "@damdaman/protocol"
 import { Schema } from "effect"
 import { REMATCH_SECONDS } from "../src/domain/room.ts"
@@ -65,6 +66,7 @@ const playing = async (game?: GameState, options: Parameters<typeof roomHarness>
 	await room.init()
 	const a = await room.connect(alice)
 	const b = await room.connect(budi)
+	await h.clock.advance(OPENING_MS)
 	if (game) {
 		h.sqlite.query("UPDATE state SET game = ?").run(Schema.encodeSync(GameJson)(game))
 	}

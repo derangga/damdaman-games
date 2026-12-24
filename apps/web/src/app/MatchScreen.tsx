@@ -31,6 +31,7 @@ import { levels } from "../match/bot"
 import type { Level } from "../match/bot"
 import { botSource } from "../match/bot-source"
 import { defaultSetup, localSource } from "../match/local-source"
+import { COMPUTER_FIRST_MOVE_MS } from "../match/opening"
 import { MoveList } from "../match/MoveList"
 import {
 	awayAtom,
@@ -52,6 +53,8 @@ import { m } from "../paraglide/messages.js"
 import { countsAsFinish, recordFinish } from "../rating/prompt"
 import { useTabClaim } from "../pwa/use-tab-claim"
 import { useWakeLock } from "../pwa/wake-lock"
+import { NewTitles } from "../titles/NewTitles"
+import { useNewTitles } from "../titles/new-titles"
 import { Button } from "../ui/Button"
 import { PlayerCard } from "../ui/PlayerCard"
 import { useReducedMotion } from "../ui/useReducedMotion"
@@ -61,10 +64,13 @@ import { CouldNotConnect, FriendNoShow, PlayerNoShow, WaitingToStart } from "./M
 import { MatchHeader } from "./MatchHeader"
 import { MatchMenu } from "./MatchMenu"
 import type { Panel } from "./MatchMenu"
+import { Opening } from "./Opening"
+import type { Side } from "./Opening"
 import { Result, resultSound } from "./Result"
-import { lastRoomAtom } from "./room"
+import { lastRoomAtom, sceneAtom } from "./room"
 import { useLeaveToLobby, writeEntry } from "./router"
 import { useMatchStart } from "./use-match-start"
+import { useOpening } from "./use-opening"
 import "../match/match.css"
 import "./match-screen.css"
 import "./other-tab.css"
@@ -88,12 +94,17 @@ export const levelOfUrl = (): Level => {
 	return levels.find((each) => each === level) ?? "easy"
 }
 
-const sourceFor = (room: RoomId | null, computer: boolean, level: Level) => {
+const sourceFor = (
+	room: RoomId | null,
+	computer: boolean,
+	level: Level,
+	firstDelayMs: number | undefined,
+) => {
 	if (room) {
 		return roomSource(room)
 	}
 	return computer
-		? botSource(defaultSetup, LOCAL_BOTTOM, { level })
+		? botSource(defaultSetup, LOCAL_BOTTOM, { level, firstDelayMs })
 		: localSource(defaultSetup, LOCAL_BOTTOM)
 }
 
@@ -134,6 +145,17 @@ const connectionText = (connection: Connection) => {
 			return m.match_conn_rate_limited()
 		case "lost":
 			return m.match_conn_lost()
+	}
+}
+
+const computerName = (level: Level) => {
+	switch (level) {
+		case "easy":
+			return m.opening_computer_easy()
+		case "medium":
+			return m.opening_computer_medium()
+		case "hard":
+			return m.opening_computer_hard()
 	}
 }
 
@@ -229,7 +251,9 @@ const LiveMatch = (props: {
 	const [marked, setPicks] = createSignal<ReadonlyArray<PointId> | null>(null)
 	const view = useAtomValue(() => serverAtom)
 	const settled = useAtomValue(() => settledAtom)
-	const result = useAtomValue(() => settledResultAtom)
+	const settledResult = useAtomValue(() => settledResultAtom)
+	// Until this match connects, the store still holds the result of the one before it.
+	const result = createMemo(() => (actions() === null ? null : settledResult()))
 	const away = useAtomValue(() => awayAtom)
 	const damLit = useAtomValue(() => damLitAtom)
 	const connection = useAtomValue(() => connectionAtom)
@@ -260,7 +284,13 @@ const LiveMatch = (props: {
 			if (key === null) {
 				return
 			}
-			const source = sourceFor(key.room, key.solo, key.level)
+			const opensWithScene = registry.get(sceneAtom)?.kind === "computer"
+			const source = sourceFor(
+				key.room,
+				key.solo,
+				key.level,
+				opensWithScene ? COMPUTER_FIRST_MOVE_MS : undefined,
+			)
 			const connected = connectMatch(registry, source, {
 				bottom: key.room ? undefined : LOCAL_BOTTOM,
 			})
@@ -273,15 +303,6 @@ const LiveMatch = (props: {
 	)
 
 	onSettled(() => watchMatchSounds(registry, { reduced, bottom }))
-
-	createEffect(
-		() => (props.room !== null && mineToMove() ? props.room : null),
-		(turnIn) => {
-			if (turnIn !== null) {
-				playSound("turn")
-			}
-		},
-	)
 
 	const jingle = createMemo(() => {
 		const done = result()
@@ -303,6 +324,12 @@ const LiveMatch = (props: {
 			recordFinish(user.userId, props.room, Date.now())
 		}
 	})
+
+	const beaten = createMemo(() => {
+		const done = result()
+		return solo() && done?.kind === "win" && done.winner === LOCAL_BOTTOM ? props.level : null
+	})
+	const newTitles = useNewTitles({ room: () => props.room, beaten, round })
 
 	const turnClock = createMemo(() => {
 		const current = view()
@@ -350,6 +377,56 @@ const LiveMatch = (props: {
 
 	const start = useMatchStart({ room: () => props.room, view, connection, serverNow, leave })
 
+	// Until the first snapshot of this match, the store can still hold the one before it.
+	const here = () => {
+		const server = view()
+		return server !== null && (props.room === null || server.roomId === props.room) ? server : null
+	}
+	const opening = useOpening({
+		room: () => props.room,
+		solo,
+		phase: start.phase,
+		status: () => here()?.status ?? null,
+		elsewhere: () => claim() === "other",
+	})
+	// After the opening scene, never under it.
+	createEffect(
+		() => (props.room !== null && mineToMove() && !opening.covered() ? props.room : null),
+		(turnIn) => {
+			if (turnIn !== null) {
+				playSound("turn")
+			}
+		},
+	)
+	const seat = () => here()?.you ?? "A"
+	const them = () => (seat() === "A" ? "B" : "A")
+	const youSide = (): Side => ({
+		name: me()?.name ?? m.common_you(),
+		seat: seat(),
+		title: here() ? here()?.seats[seat()].title : (me()?.title ?? undefined),
+	})
+	const themSide = (): Side =>
+		solo()
+			? { name: computerName(props.level), seat: them(), computer: props.level }
+			: { name: start.opponentName(), seat: them(), title: start.opponent()?.title }
+	const openingInfo = () => {
+		const server = here()
+		return server === null
+			? null
+			: {
+					first:
+						server.game.turn === server.you
+							? m.opening_you_first()
+							: m.opening_they_first({ name: themSide().name }),
+					setup: setupLabel(server.setup),
+				}
+	}
+	// `Show` takes the scene away once it is done, and this only narrows the type.
+	const sceneStage = () => {
+		const now = opening.stage()
+		return now === "done" ? "clash" : now
+	}
+
 	const notice = () => connectionText(connection())
 	const ready = () => {
 		const server = view()
@@ -360,7 +437,7 @@ const LiveMatch = (props: {
 			: null
 	}
 
-	return (
+	const match = () => (
 		<Switch fallback={<Skeleton notice={notice()} />}>
 			<Match when={claim() === "other"}>
 				<OtherTab onTakeOver={takeOver} />
@@ -368,12 +445,15 @@ const LiveMatch = (props: {
 			<Match when={start.leaving()}>{null}</Match>
 			<Match when={start.waiting()}>
 				{(current) => (
-					<WaitingToStart
-						you={me()?.name ?? m.common_you()}
-						opponent={current().opponent}
-						missing={current().missing}
-						seconds={start.secondsLeft()}
-					/>
+					// The scene says it while it shows: two live regions would both announce.
+					<Show when={!opening.covered()}>
+						<WaitingToStart
+							you={me()?.name ?? m.common_you()}
+							opponent={current().opponent}
+							missing={current().missing}
+							seconds={start.secondsLeft()}
+						/>
+					</Show>
 				)}
 			</Match>
 			<Match when={start.phase() === "no-show-friend"}>
@@ -492,15 +572,20 @@ const LiveMatch = (props: {
 											}
 										>
 											{(outcome) => (
-												<GameEndBanner
-													outcome={outcome()}
-													view={s()}
-													you={solo() ? LOCAL_BOTTOM : undefined}
-													onAgain={() => {
-														setPicks(null)
-														setRound((n) => n + 1)
-													}}
-												/>
+												<>
+													<Show when={newTitles().length > 0}>
+														<NewTitles titles={newTitles()} />
+													</Show>
+													<GameEndBanner
+														outcome={outcome()}
+														view={s()}
+														you={solo() ? LOCAL_BOTTOM : undefined}
+														onAgain={() => {
+															setPicks(null)
+															setRound((n) => n + 1)
+														}}
+													/>
+												</>
 											)}
 										</Show>
 										<MoveList
@@ -538,6 +623,7 @@ const LiveMatch = (props: {
 									view={s()}
 									result={done()}
 									rematch={rematch()}
+									titles={newTitles()}
 									connection={connection()}
 									onRematch={() => act().rematch()}
 									onLeave={() => {
@@ -551,5 +637,24 @@ const LiveMatch = (props: {
 				}}
 			</Match>
 		</Switch>
+	)
+
+	return (
+		<>
+			<div class="opening-under" inert={opening.covered()}>
+				{match()}
+			</div>
+			<Show when={opening.covered()}>
+				<Opening
+					stage={sceneStage()}
+					kind={opening.kind}
+					you={youSide()}
+					opponent={themSide()}
+					info={openingInfo()}
+					missing={start.phase() === "waiting-you" ? "you" : "them"}
+					seconds={start.secondsLeft()}
+				/>
+			</Show>
+		</>
 	)
 }

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { OPENING_MS } from "@damdaman/protocol"
 import { Option } from "effect"
 import {
 	CLEANUP_RETRY_MS,
@@ -22,7 +23,7 @@ const ended = async (options: Parameters<typeof roomHarness>[0] = {}) => {
 	await room.init()
 	await room.connect(alice)
 	await room.connect(budi)
-	await h.clock.advance(30 * SECOND)
+	await h.clock.advance(OPENING_MS + 30 * SECOND)
 	const setsBefore = h.alarm.sets.length
 	await room.alarm()
 	return { h, room, endedAt: h.clock.now, setsBefore }

@@ -2,13 +2,13 @@
 
 Copied from the [Claude Doc](https://claude.ai/artifact/LiGVu3rbsqUAHbJTZeM1Ek) on 5 December 2026.
 
-Every move is quick, short and physical, with no animation over 600 ms except the rare win celebration. Each event has one sound; the sounds are defined in `apps/web/src/audio/sounds.ts`.
+Every move is quick, short and physical, with no animation over 600 ms except the rare win celebration and the opening scene of a match. Each event has one sound; the sounds are defined in `apps/web/src/audio/sounds.ts`.
 
 ## Principles
 
 - **Respond on press.** A stone lifts and the select sound plays on pointer-down, not on release.
 - **Movement uses `--ease-in-out`, entrances use `--ease-out`.** Never ease-in. The curves and durations are the motion tokens in `tokens.css`.
-- **Short for frequent events.** A step or a capture happens dozens of times a match, so each stays under 300 ms. Only the win celebration and the king crown run longer, because they are rare.
+- **Short for frequent events.** A step or a capture happens dozens of times a match, so each stays under 300 ms. Only the win celebration, the king crown and the opening scene run longer, because they are rare: the scene plays once, when a match opens.
 - **Motion explains the rules.** The hop shows which stone was jumped. The pitch rising on each jump shows the chain growing. Nothing moves only for decoration during play.
 - **One sound per event.** Sounds never stack: a capture plays the capture sound, not a slide and a land as well.
 - **Sound follows the stone.** Each stone sound is panned left or right by the stone's position on the board, and its pitch varies by about 5% so repeats don't sound identical.
@@ -55,23 +55,48 @@ The opponent sees the same hops and hears the same rising pitch, but not the pla
 
 ## Game events
 
-| Event                 | What moves                                                                                           | Duration and curve               | Sound                                             | Source                     |
-| --------------------- | ---------------------------------------------------------------------------------------------------- | -------------------------------- | ------------------------------------------------- | -------------------------- |
-| Your turn starts      | Your player card gets its yellow outline. The timer ring appears full.                               | 200 ms, `--ease-out`             | Your turn                                         | ZzFX ding                  |
-| Timer runs            | The ring empties as the bank runs, and shows the time left as `m:ss`                                 | 5 min, linear                    | None                                              |                            |
-| Last 10 seconds       | The ring turns kite red. The number grows to 106% and back on each second.                           | 120 ms per tick, `--ease-out`    | Timer warning, once per second                    | ZzFX tick                  |
-| DAM becomes available | DAM button fades in from 95%                                                                         | 250 ms, `--ease-out`             | None                                              |                            |
-| DAM called            | Opponent stones become pickable. Each one you pick pops: 100% to 115% to gone.                       | 220 ms per stone, `--ease-out`   | DAM on the call, a soft pop per stone             | ZzFX                       |
-| Stone becomes king    | A crown drops onto the stone with a small bounce                                                     | 560 ms, `--ease-spring`          | King                                              | ZzFX rising chime          |
-| You win               | Stones and sparkles burst out, then the crown lands on your stone. Both float afterwards.            | 520 ms burst, crown after 260 ms | Win                                               | ZzFX jingle, later ZzFXM   |
-| You lose              | The result card fades in. No burst.                                                                  | 250 ms, `--ease-out`             | Lose                                              | ZzFX jingle in a minor key |
-| Draw                  | The result card fades in                                                                             | 250 ms, `--ease-out`             | Draw                                              | ZzFX short neutral jingle  |
-| Local game ends       | The result and Play again fade in where the buttons were. The board does not move.                   | 200 ms, `--ease-out`             | The jingle of the result                          |                            |
-| Invite arrives        | The invite card slides down from above the lobby list                                                | 300 ms, `--ease-out`             | Invite                                            | ZzFX                       |
-| Button press          | Button sinks 4 px onto its bottom edge                                                               | 120 ms, `--ease-out`             | Primary buttons only: Play, Find a match, Rematch | ZzFX click                 |
-| Setup chip press      | The chip shrinks to 97%                                                                              | 120 ms, `--ease-out`             | None                                              |                            |
-| Board theme change    | Old board crossfades to the new one                                                                  | 200 ms, `--ease-out`             | None                                              |                            |
-| Tutorial step         | The ring on the stone to move grows to 108% and back while the step waits. None with reduced motion. | 1.2 s each way, `--ease-in-out`  | None                                              |                            |
+| Event                 | What moves                                                                                                    | Duration and curve                | Sound                                             | Source                     |
+| --------------------- | ------------------------------------------------------------------------------------------------------------- | --------------------------------- | ------------------------------------------------- | -------------------------- |
+| Your turn starts      | Your player card gets its yellow outline. The timer ring appears full.                                        | 200 ms, `--ease-out`              | Your turn                                         | ZzFX ding                  |
+| Timer runs            | The ring empties as the bank runs, and shows the time left as `m:ss`                                          | 5 min, linear                     | None                                              |                            |
+| Last 10 seconds       | The ring turns kite red. The number grows to 106% and back on each second.                                    | 120 ms per tick, `--ease-out`     | Timer warning, once per second                    | ZzFX tick                  |
+| DAM becomes available | DAM button fades in from 95%                                                                                  | 250 ms, `--ease-out`              | None                                              |                            |
+| DAM called            | Opponent stones become pickable. Each one you pick pops: 100% to 115% to gone.                                | 220 ms per stone, `--ease-out`    | DAM on the call, a soft pop per stone             | ZzFX                       |
+| Stone becomes king    | A crown drops onto the stone with a small bounce                                                              | 560 ms, `--ease-spring`           | King                                              | ZzFX rising chime          |
+| You win               | Stones and sparkles burst out, then the crown lands on your stone. Both float afterwards.                     | 520 ms burst, crown after 260 ms  | Win                                               | ZzFX jingle, later ZzFXM   |
+| You lose              | The result card fades in. No burst.                                                                           | 250 ms, `--ease-out`              | Lose                                              | ZzFX jingle in a minor key |
+| Draw                  | The result card fades in                                                                                      | 250 ms, `--ease-out`              | Draw                                              | ZzFX short neutral jingle  |
+| Local game ends       | The result and Play again fade in where the buttons were. The board does not move.                            | 200 ms, `--ease-out`              | The jingle of the result                          |                            |
+| A match opens         | The opening scene: both players, their titles, two stones that meet, VS. See [Opening scene](#opening-scene). | 3.5 s, 2.6 s against the computer | Capture, once, when the stones hit                | The capture sound, reused  |
+| New title             | The card fades in and rises 8 px                                                                              | At most 300 ms, `--ease-out`      | None of its own                                   |                            |
+| Invite arrives        | The invite card slides down from above the lobby list                                                         | 300 ms, `--ease-out`              | Invite                                            | ZzFX                       |
+| Button press          | Button sinks 4 px onto its bottom edge                                                                        | 120 ms, `--ease-out`              | Primary buttons only: Play, Find a match, Rematch | ZzFX click                 |
+| Setup chip press      | The chip shrinks to 97%                                                                                       | 120 ms, `--ease-out`              | None                                              |                            |
+| Board theme change    | Old board crossfades to the new one                                                                           | 200 ms, `--ease-out`              | None                                              |                            |
+| Tutorial step         | The ring on the stone to move grows to 108% and back while the step waits. None with reduced motion.          | 1.2 s each way, `--ease-in-out`   | None                                              |                            |
+
+### Opening scene
+
+The scene plays over the match, once, when a match is found or a game against the computer starts. A reload, a reconnect, a rematch, Play again and Return to the match go straight to the board. The board loads under it, and it takes no taps and hears no "Your turn" sound until the scene is gone. The code is in `apps/web/src/app/Opening.tsx` and `opening.css`.
+
+| Part    | What moves                                                                                                                              | Duration and curve                           |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| Enter   | The two halves slide in, the opponent from above and you from below. On a wide screen they come from the sides. The players follow.     | 420 ms, `--ease-out`                         |
+| Waiting | Only online, when a player is not connected yet. That side dims, with a turning ring, the text and the countdown. The other stone bobs. | As long as the match waits                   |
+| Stones  | Two stones fly in from the edges, hit, and spring back to rest                                                                          | 620 ms, `--ease-in-out` then `--ease-spring` |
+| VS      | VS grows from 60%, with a yellow ring that spreads                                                                                      | 300 ms spring, ring 600 ms `--ease-out`      |
+| Titles  | Each title plate shrinks from 118% as it fades in. Then the line with who moves first and the rules fades in.                           | 300 ms and 200 ms, `--ease-out`              |
+| Exit    | The stones, VS and the line fade, and the halves slide out                                                                              | 380 ms, `--ease-in-out`                      |
+
+The stones meet only when both players are connected. If the match is cancelled, or another tab takes it, the scene goes at once. Online it lasts 3.5 s plus any wait, and the first turn gets those 3.5 s back on the clock. Against the computer it lasts 2.6 s, with no waiting and no title for the computer, and the computer moves first only after it.
+
+With reduce motion, everything in the scene only fades, on the same timing, and the ring and the bobbing stone stay still.
+
+### Title plates
+
+A title plate moves for as long as it is on screen: each has its own small loops of 1.6 s to 36 s, such as a blinking tuyul or a turning wheel, and Rahwana Slayer has flames on a WebGL canvas. They are decoration, so they appear on the Titles screen, the friend profile, the new-title card and the opening scene, and never next to a board in play. In the opening scene each loop plays once. A few pieces that fall, such as the coin and the lock's shackle, speed up as they drop, which is the one place an ease-in curve is allowed. The moves are in `apps/web/src/titles/plate-motion.ts`.
+
+The loops and the flames stop while the plate is off screen. With reduce motion the plate is still, and the flames show one frame. Without WebGL there are no flames.
 
 The landing boards float on a 3.6 s and 4.4 s loop, out of step with each other. Nothing floats on the match screen while a game is running.
 

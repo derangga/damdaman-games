@@ -5,6 +5,7 @@ import {
 	ClientMsg,
 	MatchSetup,
 	NotPlaying,
+	OPENING_MS,
 	ServerMsg,
 	StaleSeq,
 	START_SECONDS,
@@ -91,16 +92,22 @@ const bankOf = (memory: RoomMemory, state: RoomState, seat: Seat) =>
 
 const afkAskAt = (memory: RoomMemory, now: number) => now + memory.afkCheckSeconds * 1000
 
+/** The first turn's deadline also holds the opening scene's time, which never reaches the bank. */
+const runningBank = (memory: RoomMemory, state: RoomState, now: number) => {
+	const left = (state.turnDeadline ?? now) - now
+	return state.game.ply === 0 ? Math.min(left, memory.bankSeconds * 1000) : left
+}
+
 /** No `clock` row from ply 2 on means a Room from before the bank clock: the seat gets a full bank. */
 const bankAfterTurn = (memory: RoomMemory, state: RoomState, seat: Seat, now: number) =>
 	Option.isNone(state.banks[seat]) && state.game.ply >= 2
 		? memory.bankSeconds * 1000
-		: (state.turnDeadline ?? now) - now + memory.incrementSeconds * 1000
+		: runningBank(memory, state, now) + memory.incrementSeconds * 1000
 
 const banksAt = (memory: RoomMemory, meta: RoomMeta, state: RoomState, now: number) => {
 	const left = (seat: Seat) =>
 		meta.status === "playing" && state.turnDeadline !== null && state.game.turn === seat
-			? Math.max(0, state.turnDeadline - now)
+			? Math.max(0, runningBank(memory, state, now))
 			: bankOf(memory, state, seat)
 	return { A: left("A"), B: left("B") }
 }
@@ -247,8 +254,8 @@ const connect = Effect.fn("room.connect")(
 		)
 		const now = yield* Clock.currentTimeMillis
 		yield* storage.markSeen(seat.value, {
-			turnDeadline: now + memory.bankSeconds * 1000,
-			afkAt: afkAskAt(memory, now),
+			turnDeadline: now + memory.bankSeconds * 1000 + OPENING_MS,
+			afkAt: afkAskAt(memory, now) + OPENING_MS,
 		})
 		const back = yield* storage.clearReconnect(seat.value)
 		// A seat that left before play began has no reconnect deadline yet, and the match has just started.

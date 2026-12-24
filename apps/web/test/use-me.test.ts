@@ -45,6 +45,17 @@ test("a fetchMe in flight when markRated runs does not bring rated: false back",
 	expect(meCache.get()?.rated).toBe(true)
 })
 
+test("a fetchMe in flight when a title is worn does not bring the old one back", async () => {
+	meCache.save(me)
+	const arrive = slow()
+	const shown: Array<Me> = []
+	refreshMe((fresh) => shown.push(fresh))
+	meCache.wear("jago")
+	await arrive()
+	expect(shown).toEqual([])
+	expect(meCache.get()?.title).toBe("jago")
+})
+
 test("a fetchMe with no edit in between is taken", async () => {
 	meCache.save(me)
 	const arrive = slow()

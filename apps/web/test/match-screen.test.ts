@@ -47,11 +47,23 @@ describe("the clock", () => {
 
 	test("the player to move counts down to the deadline, and the other stands at its bank", () => {
 		const local = registry0()
-		const online = { ...local, turnDeadline: 1_100_000, banks: { A: 0, B: 200_000 } }
+		const game = { ...local.game, ply: 2 }
+		const online = { ...local, game, turnDeadline: 1_100_000, banks: { A: 0, B: 200_000 } }
 		expect(matchClocks(online, 1_040_000)).toEqual({
 			A: reading(60_000),
 			B: reading(200_000),
 		})
+	})
+
+	test("before the first move the clock never shows more than the bank", () => {
+		const local = registry0()
+		const banks = { A: BANK_MS, B: BANK_MS }
+		const online = { ...local, turnDeadline: 1_000_000 + BANK_MS + 3500, banks }
+		expect(matchClocks(online, 1_000_000)).toEqual({ A: reading(BANK_MS), B: reading(BANK_MS) })
+		expect(matchClocks(online, 1_010_000)?.A).toEqual(reading(BANK_MS - 6500))
+		// After it, a bank may grow past the start.
+		const later = { ...online, game: { ...local.game, ply: 2 } }
+		expect(matchClocks(later, 1_000_000)?.A).toEqual(reading(BANK_MS + 3500))
 	})
 
 	test("local play and a match that is not playing show no clock", () => {

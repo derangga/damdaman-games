@@ -26,7 +26,13 @@ export const bootRedirect = ({
 }): "lobby" | null =>
 	path === "/" ? landingRedirect({ route: "landing", signedIn: hinted || guest, search }) : null
 
-const signedInOnly = new Set<Route>(["friends", "history", "setup", "settingsAccount"])
+const signedInOnly = new Set<Route>([
+	"friends",
+	"history",
+	"setup",
+	"settingsAccount",
+	"settingsTitles",
+])
 
 export const guestRedirect = ({
 	route,

@@ -10,7 +10,10 @@ import { friendsCache } from "../friends/cache"
 import { hushed } from "./hushed"
 import { historyCache } from "../history/cache"
 import { useLobby } from "../lobby/store"
+import { sceneDue } from "../match/opening"
 import { nextRequeue } from "../match/start"
+import { useSendPendingWins } from "../titles/new-titles"
+import { dropUnowned } from "../titles/pending"
 import { acceptingAtom } from "./accepting"
 import { Alert } from "./Alert"
 import { Friends } from "./Friends"
@@ -24,17 +27,18 @@ import { useInviteNotifications } from "../pwa/notify"
 import { noticeMessage } from "./lobby-messages"
 import { guestRedirect, landingRedirect } from "./redirect"
 import { ReadingFrame } from "./ReadingFrame"
-import { foundAtom, lastRoomAtom, requeueAtom, useOpenMatch } from "./room"
+import { foundAtom, joinedAtom, lastRoomAtom, requeueAtom, sceneAtom, useOpenMatch } from "./room"
 import { PrivacyPage } from "./PrivacyPage"
 import { RulesPage } from "./RulesPage"
 import { standalone } from "./screen-motion"
-import { routeAtom, useNavigate, useRouteSync } from "./router"
+import { matchSearchAtom, routeAtom, useNavigate, useRouteSync } from "./router"
 import type { Route } from "./router"
 import { Settings } from "./Settings"
 import { SettingsAccount } from "./SettingsAccount"
 import { SettingsBoard } from "./SettingsBoard"
 import { SettingsSound } from "./SettingsSound"
 import { Setup } from "./Setup"
+import { SettingsTitles } from "./SettingsTitles"
 import { Shell } from "./Shell"
 import { TutorialScreen } from "./TutorialScreen"
 
@@ -58,6 +62,9 @@ const Screen = (props: { route: Route }) => (
 		<Match when={props.route === "settingsSound"}>
 			<SettingsSound />
 		</Match>
+		<Match when={props.route === "settingsTitles"}>
+			<SettingsTitles />
+		</Match>
 		<Match when={props.route === "friends"}>
 			<Friends />
 		</Match>
@@ -75,6 +82,8 @@ const LobbyWatcher = () => {
 	const openMatch = useOpenMatch()
 	const setLastRoom = useAtomSet(() => lastRoomAtom)
 	const [held, setHeld] = useAtom(() => foundAtom)
+	const setScene = useAtomSet(() => sceneAtom)
+	const joined = useAtomValue(() => joinedAtom)
 	const [requeue, setRequeue] = useAtom(() => requeueAtom)
 	const [accepting, setAccepting] = useAtom(() => acceptingAtom)
 	const matchFound = createMemo(() => lobby.state().matchFound)
@@ -87,6 +96,8 @@ const LobbyWatcher = () => {
 		if (held()?.roomId !== found.roomId) {
 			setHeld({ ...found, origin: lobby.state().origin, at: Date.now() })
 			setRequeue(null)
+			// Before `openMatch`: the match screen reads it as it mounts.
+			setScene(sceneDue(found, window.location, joined()))
 		}
 		setLastRoom(found.roomId)
 		playSound("found")
@@ -126,6 +137,7 @@ const LobbyWatcher = () => {
 			}
 		},
 	)
+	useSendPendingWins()
 	useInviteNotifications(() => lobby.state().invitesIn)
 	// A notice about something else is not an answer to Accept.
 	createEffect(status, () => {
@@ -152,36 +164,42 @@ const LobbyWatcher = () => {
 	)
 }
 
-const Screens = (props: { route: Route }) => (
-	<Switch>
-		<Match when={props.route === "match"}>
-			<MatchScreen />
-		</Match>
-		<Match when={props.route === "tutorial"}>
-			<TutorialScreen />
-		</Match>
-		<Match when={props.route === "landing"}>
-			<Landing />
-		</Match>
-		<Match when={props.route === "rules" || props.route === "privacy"}>
-			<ReadingFrame route={props.route}>
-				<Switch>
-					<Match when={props.route === "rules"}>
-						<RulesPage />
-					</Match>
-					<Match when={props.route === "privacy"}>
-						<PrivacyPage />
-					</Match>
-				</Switch>
-			</ReadingFrame>
-		</Match>
-		<Match when={!standalone.has(props.route)}>
-			<Shell route={props.route}>
-				<Screen route={props.route} />
-			</Shell>
-		</Match>
-	</Switch>
-)
+const Screens = (props: { route: Route }) => {
+	const matchSearch = useAtomValue(() => matchSearchAtom)
+	return (
+		<Switch>
+			<Match when={props.route === "match"}>
+				{/* A match found during a game against the computer needs a fresh screen. */}
+				<Show when={`match${matchSearch()}`} keyed>
+					{(_search) => <MatchScreen />}
+				</Show>
+			</Match>
+			<Match when={props.route === "tutorial"}>
+				<TutorialScreen />
+			</Match>
+			<Match when={props.route === "landing"}>
+				<Landing />
+			</Match>
+			<Match when={props.route === "rules" || props.route === "privacy"}>
+				<ReadingFrame route={props.route}>
+					<Switch>
+						<Match when={props.route === "rules"}>
+							<RulesPage />
+						</Match>
+						<Match when={props.route === "privacy"}>
+							<PrivacyPage />
+						</Match>
+					</Switch>
+				</ReadingFrame>
+			</Match>
+			<Match when={!standalone.has(props.route)}>
+				<Shell route={props.route}>
+					<Screen route={props.route} />
+				</Shell>
+			</Match>
+		</Switch>
+	)
+}
 
 export const App = () => {
 	useRouteSync()
@@ -211,6 +229,7 @@ export const App = () => {
 		historyCache.clear()
 		meCache.clear()
 		friendsCache.clear()
+		dropUnowned()
 		// `fetchMe` below marks it again if the session is still alive.
 		clearSignedInHint()
 		let stale = false

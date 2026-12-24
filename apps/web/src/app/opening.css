@@ -1,0 +1,550 @@
+/* Delays are times on the designed time line. `clash` starts at `--from` on it, so its delays subtract that. */
+.opening-under {
+	display: contents;
+}
+.opening {
+	--title-at: 1080ms;
+	--info-at: 1500ms;
+	--out-at: 3240ms;
+	--panel-out: 3300ms;
+	--centre: 50%;
+	position: fixed;
+	inset: 0;
+	z-index: 10;
+	overflow: hidden;
+	color: #ffffff;
+	text-align: center;
+}
+.opening[data-kind="computer"] {
+	--title-at: 900ms;
+	--info-at: 1300ms;
+	--out-at: 2040ms;
+	--panel-out: 2100ms;
+}
+.opening-panel {
+	position: absolute;
+	inset: 0;
+	animation: opening-panel-in 420ms var(--ease-out) 40ms both;
+}
+.opening-panel[data-place="them"] {
+	--far-x: 0%;
+	--far-y: -101%;
+	--near-x: 0px;
+	--near-y: -48px;
+}
+.opening-panel[data-place="you"] {
+	--far-x: 0%;
+	--far-y: 101%;
+	--near-x: 0px;
+	--near-y: 48px;
+}
+.opening-fill,
+.opening-panel::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+}
+.opening-panel[data-place="them"]::before {
+	background: var(--color-sun);
+	clip-path: polygon(0 0, 100% 0, 100% 44.4%, 0 56.4%);
+}
+.opening-panel[data-place="them"] .opening-fill {
+	background: linear-gradient(180deg, #2a0709, #6b1a14) top / 100% 56%;
+	clip-path: polygon(0 0, 100% 0, 100% 43.7%, 0 55.7%);
+}
+.opening-panel[data-place="you"] .opening-fill {
+	background: linear-gradient(180deg, #1652b8, var(--color-navy));
+	clip-path: polygon(0 56.3%, 100% 44.3%, 100% 100%, 0 100%);
+}
+.opening-side {
+	position: absolute;
+	left: 0;
+	right: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+}
+[data-place="them"] > .opening-side {
+	top: env(safe-area-inset-top, 0px);
+	bottom: 55%;
+}
+[data-place="you"] > .opening-side {
+	top: 54%;
+	bottom: 72px;
+}
+.opening-person {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	max-width: calc(100% - 32px);
+}
+[data-place="them"] .opening-person {
+	animation: opening-person 380ms var(--ease-out) 240ms both;
+}
+[data-place="you"] .opening-person {
+	animation: opening-person 380ms var(--ease-out) 320ms both;
+}
+.opening-face {
+	position: relative;
+}
+.opening-avatar {
+	box-sizing: border-box;
+	width: 96px;
+	height: 96px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: 50%;
+	font-size: 34px;
+	font-weight: 700;
+}
+.opening [data-seat="A"] {
+	background: var(--stone-b);
+	color: var(--color-on-sun);
+	border: 5px solid var(--stone-b-ring);
+	box-shadow: 0 6px 0 var(--stone-b-edge);
+}
+.opening [data-seat="B"] {
+	background: var(--stone-a);
+	color: #ffffff;
+	border: 5px solid #ffb4a6;
+	box-shadow: 0 6px 0 var(--stone-a-edge);
+}
+.opening-name {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	line-clamp: 2;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+	max-width: 100%;
+	margin: 10px 0 0;
+	font-size: 28px;
+	font-weight: 700;
+	line-height: 1.2;
+}
+.opening-title,
+.opening-plate-space {
+	margin-top: -4px;
+}
+.opening-title {
+	opacity: 0;
+	transition: opacity 200ms var(--ease-out);
+}
+.opening[data-waited] .opening-title {
+	opacity: 1;
+}
+.opening .opening-side[data-missing="true"] .opening-title,
+.opening-side[data-missing="true"] .opening-face > * {
+	opacity: 0.45;
+}
+.opening-side[data-missing="true"] .opening-face::after {
+	content: "";
+	position: absolute;
+	inset: -14px;
+	border: 5px solid rgb(168 203 251 / 0.3);
+	border-top-color: var(--color-sun);
+	border-radius: 50%;
+	animation: opening-spin 900ms linear infinite;
+}
+.opening-middle {
+	position: absolute;
+	left: 50%;
+	top: var(--centre);
+}
+.opening-middle > * {
+	position: absolute;
+	box-sizing: border-box;
+}
+.opening-ring {
+	left: -70px;
+	top: -70px;
+	width: 140px;
+	height: 140px;
+	border: 6px solid var(--color-sun);
+	border-radius: 50%;
+	opacity: 0;
+}
+.opening-stone,
+.opening-mark {
+	width: 56px;
+	height: 56px;
+	border-radius: 50%;
+}
+.opening .opening-stone,
+.opening .opening-mark {
+	border-width: 4px;
+	box-shadow: 0 5px 0 var(--stone-b-edge);
+}
+.opening .opening-stone[data-seat="B"],
+.opening .opening-mark[data-seat="B"] {
+	box-shadow: 0 5px 0 var(--stone-a-edge);
+}
+.opening-stone {
+	opacity: 0;
+}
+.opening-stone[data-place="them"] {
+	--start: translate(-60px, -320px);
+	--hit: translate(56px, 26px);
+	left: -132px;
+	top: -42px;
+}
+.opening-stone[data-place="you"] {
+	--start: translate(60px, 320px);
+	--hit: translate(-56px, -26px);
+	left: 76px;
+	top: -14px;
+}
+.opening-mark[data-place="them"] {
+	left: -74px;
+	top: -60px;
+}
+.opening-mark[data-place="you"] {
+	left: 18px;
+	top: 4px;
+}
+.opening-mark[data-here="true"] {
+	animation: opening-bob 1600ms var(--ease-in-out) infinite;
+}
+.opening .opening-mark[data-here="false"] {
+	background: none;
+	border: 3px dashed #ffffff;
+	box-shadow: none;
+	opacity: 0.6;
+}
+.opening-vs {
+	left: -120px;
+	top: -80px;
+	overflow: visible;
+	opacity: 0;
+}
+.opening-vs text {
+	fill: var(--color-sun);
+	stroke: #1d0302;
+	stroke-width: 14px;
+	stroke-linejoin: round;
+	paint-order: stroke;
+	font-family: "Grenze Gotisch Variable", serif;
+	font-size: 104px;
+	font-weight: 900;
+}
+.opening-text {
+	position: absolute;
+	left: 16px;
+	right: 16px;
+	bottom: max(22px, env(safe-area-inset-bottom, 0px));
+	overflow-wrap: anywhere;
+}
+.opening-text p {
+	margin: 2px 0 0;
+	font-size: var(--text-sm);
+	font-variant-numeric: tabular-nums;
+}
+.opening-text .opening-lead {
+	font-size: var(--text-lg);
+	font-weight: 700;
+}
+.opening-info {
+	opacity: 0;
+}
+
+.opening[data-stage="clash"] .opening-panel {
+	animation:
+		opening-panel-in 420ms var(--ease-out) 40ms both,
+		opening-panel-out 380ms var(--ease-in-out) calc(var(--panel-out) - var(--from)) forwards;
+}
+.opening[data-stage="clash"] .opening-stone {
+	animation:
+		opening-stone 620ms linear calc(620ms - var(--from)) both,
+		opening-out 160ms var(--ease-out) calc(var(--out-at) - var(--from)) forwards;
+}
+.opening[data-stage="clash"] .opening-ring {
+	animation: opening-ring 600ms var(--ease-out) calc(850ms - var(--from)) forwards;
+}
+.opening[data-stage="clash"] .opening-vs {
+	animation:
+		opening-vs 300ms var(--ease-spring) calc(850ms - var(--from)) both,
+		opening-vs-out 160ms var(--ease-out) calc(var(--out-at) - var(--from)) forwards;
+}
+.opening[data-stage="clash"]:not([data-waited]) .opening-title {
+	animation: opening-title 300ms var(--ease-out) calc(var(--title-at) - var(--from)) both;
+}
+.opening[data-stage="clash"]:not([data-waited]) [data-place="you"] .opening-title {
+	animation-delay: calc(var(--title-at) + 120ms - var(--from));
+}
+.opening[data-stage="clash"] .opening-info {
+	animation:
+		opening-in 200ms var(--ease-out) calc(var(--info-at) - var(--from)) both,
+		opening-out 160ms var(--ease-out) calc(var(--out-at) - var(--from)) forwards;
+}
+
+@keyframes opening-panel-in {
+	from {
+		transform: translate(var(--far-x), var(--far-y));
+	}
+}
+@keyframes opening-panel-out {
+	to {
+		transform: translate(var(--far-x), var(--far-y));
+	}
+}
+@keyframes opening-person {
+	from {
+		opacity: 0;
+		transform: translate(var(--near-x), var(--near-y));
+	}
+}
+@keyframes opening-title {
+	from {
+		opacity: 0;
+		transform: scale(1.18);
+	}
+	to {
+		opacity: 1;
+	}
+}
+@keyframes opening-stone {
+	0% {
+		opacity: 0;
+		transform: var(--start);
+		animation-timing-function: var(--ease-in-out);
+	}
+	38.71% {
+		opacity: 1;
+		transform: var(--hit);
+		animation-timing-function: var(--ease-spring);
+	}
+	100% {
+		opacity: 1;
+		transform: none;
+	}
+}
+@keyframes opening-ring {
+	from {
+		opacity: 0.9;
+		transform: scale(0.5);
+	}
+	to {
+		opacity: 0;
+		transform: scale(2.2);
+	}
+}
+@keyframes opening-vs {
+	from {
+		opacity: 0;
+		transform: scale(0.6);
+	}
+	to {
+		opacity: 1;
+	}
+}
+@keyframes opening-vs-out {
+	from {
+		opacity: 1;
+	}
+	to {
+		opacity: 0;
+		transform: scale(1.12);
+	}
+}
+@keyframes opening-in {
+	from {
+		opacity: 0;
+	}
+	to {
+		opacity: 1;
+	}
+}
+@keyframes opening-out {
+	from {
+		opacity: 1;
+	}
+	to {
+		opacity: 0;
+	}
+}
+@keyframes opening-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+@keyframes opening-bob {
+	50% {
+		transform: translateY(-7px);
+	}
+}
+
+/* Side by side. The same query is in `Opening.tsx` for the larger sizes. */
+@media (orientation: landscape) and (min-width: 600px) {
+	.opening {
+		--centre: 46.25%;
+	}
+	.opening-panel[data-place="them"] {
+		--far-x: 101%;
+		--far-y: 0%;
+		--near-x: 48px;
+		--near-y: 0px;
+		z-index: 1;
+	}
+	.opening-panel[data-place="you"] {
+		--far-x: -101%;
+		--far-y: 0%;
+		--near-x: -48px;
+		--near-y: 0px;
+	}
+	.opening-panel[data-place="them"]::before {
+		content: none;
+	}
+	.opening-panel[data-place="you"]::before {
+		background: var(--color-sun);
+		clip-path: polygon(0 0, 56.3% 0, 44.3% 100%, 0 100%);
+	}
+	.opening-panel[data-place="you"] .opening-fill {
+		clip-path: polygon(0 0, 55.7% 0, 43.7% 100%, 0 100%);
+	}
+	.opening-panel[data-place="them"] .opening-fill {
+		background: linear-gradient(180deg, #2a0709, #6b1a14);
+		clip-path: polygon(56.2% 0, 100% 0, 100% 100%, 44.2% 100%);
+	}
+	[data-place] > .opening-side {
+		top: 0;
+		bottom: 0;
+		width: 44%;
+	}
+	[data-place="them"] > .opening-side {
+		left: auto;
+	}
+	[data-place="you"] > .opening-side {
+		right: auto;
+	}
+	.opening-middle,
+	.opening-text {
+		z-index: 2;
+	}
+	.opening-text {
+		left: 24px;
+		right: auto;
+		width: 40%;
+		bottom: 24px;
+	}
+}
+@media (min-width: 1040px) and (min-height: 600px) and (orientation: landscape) {
+	.opening-avatar {
+		width: 136px;
+		height: 136px;
+		font-size: 48px;
+	}
+	.opening-name {
+		font-size: 36px;
+	}
+	.opening-stone {
+		width: 76px;
+		height: 76px;
+	}
+	.opening-stone[data-place="them"] {
+		--start: translate(520px, -40px);
+		--hit: translate(-50px, 40px);
+		left: 38px;
+		top: -156px;
+	}
+	.opening-stone[data-place="you"] {
+		--start: translate(-520px, 40px);
+		--hit: translate(50px, -40px);
+		left: -114px;
+		top: 80px;
+	}
+	.opening-vs text {
+		font-size: 150px;
+	}
+	.opening-text {
+		bottom: 48px;
+	}
+}
+/* The plate is 336 px wide and two halves of a short phone are tight. */
+@media (max-width: 359px), (max-height: 600px) and (orientation: portrait) {
+	.opening-title,
+	.opening-plate-space {
+		zoom: 0.8;
+	}
+	[data-place="you"] > .opening-side {
+		bottom: 52px;
+	}
+	.opening-avatar {
+		width: 64px;
+		height: 64px;
+		font-size: 24px;
+	}
+	.opening-face svg {
+		width: 80px;
+		height: 80px;
+	}
+	.opening-name {
+		margin-top: 6px;
+		font-size: 20px;
+	}
+	.opening-vs text {
+		font-size: 80px;
+	}
+}
+
+/* Everything only fades, on the same delays and durations. */
+@media (prefers-reduced-motion: reduce) {
+	@keyframes opening-panel-in {
+		from {
+			opacity: 0;
+		}
+	}
+	@keyframes opening-panel-out {
+		to {
+			opacity: 0;
+		}
+	}
+	@keyframes opening-person {
+		from {
+			opacity: 0;
+		}
+	}
+	@keyframes opening-title {
+		from {
+			opacity: 0;
+		}
+		to {
+			opacity: 1;
+		}
+	}
+	@keyframes opening-stone {
+		from {
+			opacity: 0;
+		}
+		to {
+			opacity: 1;
+		}
+	}
+	@keyframes opening-ring {
+		from,
+		to {
+			opacity: 0;
+		}
+	}
+	@keyframes opening-vs {
+		from {
+			opacity: 0;
+		}
+		to {
+			opacity: 1;
+		}
+	}
+	@keyframes opening-vs-out {
+		from {
+			opacity: 1;
+		}
+		to {
+			opacity: 0;
+		}
+	}
+	.opening-mark[data-here="true"],
+	.opening-side[data-missing="true"] .opening-face::after {
+		animation: none;
+	}
+}

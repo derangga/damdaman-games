@@ -1,5 +1,6 @@
 import { RegistryProvider } from "@effect/atom-solid"
 import "@fontsource-variable/fredoka"
+import "@fontsource-variable/grenze-gotisch"
 import { render } from "@solidjs/web"
 import { App } from "./app/App"
 import { installAudioUnlock } from "./audio/engine"

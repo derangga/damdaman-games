@@ -41,11 +41,15 @@ export const startMatch = async (signedIn: ReadonlyArray<{ name: string; page: P
 	return seatPlayers(signedIn)
 }
 
+/** Waits out the opening scene, which covers the match and takes its taps. */
+export const openingOver = (page: Page) => expect(page.locator(".opening")).toHaveCount(0)
+
 /** Reads each player's seat from the rules hint ("You play the ring stones" is A) and who moves first from the status. */
 export const seatPlayers = async (signedIn: ReadonlyArray<{ name: string; page: Page }>) => {
 	for (const { page } of signedIn) {
 		await expect(page).toHaveURL(MATCH_URL)
 		await expect(page.locator(".rules-hint")).toBeVisible()
+		await openingOver(page)
 	}
 	const seated = await Promise.all(
 		signedIn.map(async ({ name, page }): Promise<Player> => {
@@ -88,6 +92,7 @@ const playerOf = (players: ReadonlyArray<Player>, seat: Seat) => {
  * pixel from the same function.
  */
 export const tapPoints = async (page: Page, seat: Seat, points: ReadonlyArray<PointId>) => {
+	await openingOver(page)
 	const canvas = page.getByRole("img", { name: "Dam-daman board" })
 	await expect(canvas).toHaveAttribute("aria-busy", "false")
 	// `aria-busy` only covers animations. The board drops taps until its renderer is up, and the skeleton shows until then.

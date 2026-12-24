@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { initialState, legalTurns, presetRules } from "@damdaman/engine"
 import { Cause, Exit, Option, Schema } from "effect"
-import { ClientMsg, GameState, ServerMsg } from "@damdaman/protocol"
+import { ClientMsg, GameState, ServerMsg, OPENING_MS } from "@damdaman/protocol"
 import { BAD_MESSAGE_WINDOW_MS, CLOSE, InitConflict, MAX_BAD_MESSAGES } from "../src/domain/room.ts"
 import { alice, budi, carol, messages, roomHarness, roomId, seats, setup } from "./room-fakes.ts"
 
@@ -85,11 +85,12 @@ describe("the match starts", () => {
 		const b = await room.connect(budi)
 		expect(snapshots(b)[0]).toMatchObject({
 			status: "playing",
-			turnDeadline: h.clock.now + 30_000,
+			banks: { A: 30_000, B: 30_000 },
+			turnDeadline: h.clock.now + 30_000 + OPENING_MS,
 		})
 		expect(h.sqlite.query("SELECT status FROM meta").get()).toEqual({ status: "playing" })
 		expect(h.sqlite.query("SELECT turn_deadline FROM state").get()).toEqual({
-			turn_deadline: h.clock.now + 30_000,
+			turn_deadline: h.clock.now + 30_000 + OPENING_MS,
 		})
 	})
 
@@ -258,7 +259,7 @@ describe("hibernation", () => {
 		const b = await room.connect(budi)
 		const before = lastView(b)
 
-		await h.clock.advance(7000)
+		await h.clock.advance(OPENING_MS + 7000)
 		const woken = await h.build()
 		const again = await woken.connect(budi)
 

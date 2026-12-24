@@ -1,7 +1,13 @@
 import { describe, expect, test } from "bun:test"
 import { legalTurns } from "@damdaman/engine"
 import type { GameState } from "@damdaman/engine"
-import { CLOCK, ClientMsg, GameState as GameStateSchema, ServerMsg } from "@damdaman/protocol"
+import {
+	CLOCK,
+	ClientMsg,
+	GameState as GameStateSchema,
+	OPENING_MS,
+	ServerMsg,
+} from "@damdaman/protocol"
 import { Option, Schema } from "effect"
 import { alice, budi, messages, roomHarness } from "./room-fakes.ts"
 import type { FakeSocket } from "./room-fakes.ts"
@@ -10,8 +16,8 @@ const client = ClientMsg.cases
 const SECOND = 1000
 const GameJson = Schema.fromJsonString(GameStateSchema)
 
-/** Both seats connected: the match is playing, seat A to move. The real clock: 5+5, asked after 60 s, 15 s to answer. */
-const playing = async (options: Parameters<typeof roomHarness>[0] = {}) => {
+/** Both seats connected just now, the opening scene still on screen. The real clock: 5+5, asked after 60 s, 15 s to answer. */
+const connected = async (options: Parameters<typeof roomHarness>[0] = {}) => {
 	const h = roomHarness({ ...CLOCK, ...options })
 	const room = await h.build()
 	await room.init()
@@ -29,6 +35,13 @@ const playing = async (options: Parameters<typeof roomHarness>[0] = {}) => {
 		return room.send(state.turn === "A" ? a : b, client["game:turn"].make({ seq, path: turn.path }))
 	}
 	return { h, room, a, b, game, move }
+}
+
+/** `connected`, with the opening scene over: the match is playing, seat A to move, on a full bank. */
+const playing = async (options: Parameters<typeof roomHarness>[0] = {}) => {
+	const t = await connected(options)
+	await t.h.clock.advance(OPENING_MS)
+	return t
 }
 
 const rows = (h: { sqlite: { query: (sql: string) => { all: () => Array<unknown> } } }) =>
@@ -134,6 +147,29 @@ describe("the bank", () => {
 		expect(ended(b).map((m) => m.summary.result)).toEqual([
 			{ kind: "win", winner: "B", reason: "timeout" },
 		])
+	})
+})
+
+describe("the opening scene", () => {
+	test("the first turn deadline and the first ask wait for it", async () => {
+		const { h } = await connected()
+		expect(h.sqlite.query("SELECT turn_deadline FROM state").get()).toEqual({
+			turn_deadline: h.clock.now + 300 * SECOND + OPENING_MS,
+		})
+		expect(afkRows(h)).toEqual([{ kind: "afk_ask", at: h.clock.now + 60 * SECOND + OPENING_MS }])
+	})
+
+	test("a first move made during it leaves a full bank and the increment, not more", async () => {
+		const { h, a, move } = await connected()
+		await h.clock.advance(SECOND)
+		await move()
+		expect(played(a).at(-1)!.bank).toBe(305 * SECOND)
+		expect(banks(h)).toEqual([{ seat: "A", bank_ms: 305 * SECOND }])
+	})
+
+	test("a snapshot before the first move never reports more than a full bank", async () => {
+		const { b } = await connected()
+		expect(snapshot(b).banks).toEqual({ A: 300 * SECOND, B: 300 * SECOND })
 	})
 })
 

@@ -37,7 +37,14 @@ export const matchClocks = (view: MatchView | null, now: number) => {
 	if (view?.status !== "playing" || !Number.isFinite(view.turnDeadline)) {
 		return null
 	}
-	const left = (seat: Seat) =>
-		seat === view.game.turn ? view.turnDeadline - now : view.banks[seat]
+	const { turn, ply } = view.game
+	const left = (seat: Seat) => {
+		if (seat !== turn) {
+			return view.banks[seat]
+		}
+		const running = view.turnDeadline - now
+		// The first deadline also holds the opening scene's time, which is not on the clock.
+		return ply === 0 ? Math.min(running, view.banks[seat]) : running
+	}
 	return { A: reading(left("A")), B: reading(left("B")) }
 }

@@ -90,6 +90,7 @@ export const useMatchStart = (match: {
 	return {
 		phase,
 		leaving,
+		opponent,
 		opponentName,
 		canInvite,
 		waiting: () => {

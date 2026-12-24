@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { initialState, legalTurns } from "@damdaman/engine"
-import { ClientMsg, ServerMsg, START_SECONDS } from "@damdaman/protocol"
+import { ClientMsg, OPENING_MS, ServerMsg, START_SECONDS } from "@damdaman/protocol"
 import { Option } from "effect"
 import { CLOSE, REMATCH_SECONDS } from "../src/domain/room.ts"
 import { alice, budi, carol, messages, roomHarness, setup } from "./room-fakes.ts"
@@ -25,6 +25,7 @@ const playing = async (options: Parameters<typeof roomHarness>[0] = {}) => {
 	const { h, room } = await waiting(options)
 	const a = await room.connect(alice)
 	const b = await room.connect(budi)
+	await h.clock.advance(OPENING_MS)
 	return { h, room, a, b }
 }
 
@@ -88,7 +89,7 @@ describe("the start deadline", () => {
 		await room.connect(alice)
 		await h.clock.advance(5 * SECOND)
 		await room.connect(budi)
-		const turn = h.clock.now + 30 * SECOND
+		const turn = h.clock.now + 30 * SECOND + OPENING_MS
 		expect(rows(h)).toEqual([{ kind: "turn", seat: "", at: turn }])
 		expect(h.alarm.at()).toEqual(Option.some(turn))
 	})
@@ -255,7 +256,7 @@ describe("the reconnect deadline", () => {
 		const deadline = h.clock.now + 10 * SECOND
 		expect(rows(h)).toEqual([
 			{ kind: "reconnect", seat: "A", at: deadline },
-			{ kind: "turn", seat: "", at: h.clock.now + 30 * SECOND },
+			{ kind: "turn", seat: "", at: h.clock.now + 30 * SECOND + OPENING_MS },
 		])
 		expect(h.alarm.at()).toEqual(Option.some(deadline))
 		expect(messages(b).filter(ServerMsg.guards["room:snapshot"])[0]!.view.seq).toBe(1)

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { initialState, legalTurns } from "@damdaman/engine"
-import { ClientMsg, ServerMsg } from "@damdaman/protocol"
+import { ClientMsg, ServerMsg, OPENING_MS } from "@damdaman/protocol"
 import type { RoomId, UserId } from "@damdaman/protocol"
 import { Effect, Layer, Schema } from "effect"
 import { Digest } from "effect/crypto"
@@ -185,7 +185,7 @@ describe("two players meet again after a timeout win", () => {
 			await b.open(first!)
 
 			// Nobody moves, and the clock runs out for the seat to move.
-			await w.clock.advance(30 * SECOND)
+			await w.clock.advance(OPENING_MS + 30 * SECOND)
 			await w.alarm(first!)
 			if (end === "leave") {
 				await w.send(first!, sa, client["room:leave"].make({}))

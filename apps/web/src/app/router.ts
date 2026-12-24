@@ -25,6 +25,7 @@ export const screens = {
 		// A browser with no Notification API shows no notification block there, so the name drops it.
 		title: () => ("Notification" in globalThis ? m.title_settings_sound() : m.settings_sound()),
 	},
+	settingsTitles: { path: "/settings/titles", title: m.titles_title },
 	rules: { path: "/rules", title: m.title_rules },
 	privacy: { path: "/privacy", title: m.title_privacy },
 } as const
@@ -75,6 +76,9 @@ if (
 
 export const routeAtom = Atom.make<Route>(routeOf(window.location.pathname))
 
+/** The match the app opened last. A rematch moves the address by itself, and must not start the screen over. */
+export const matchSearchAtom = Atom.keepAlive(Atom.make(window.location.search))
+
 /** Reads the address, because a skipped transition runs its update late, when its route may be old. */
 const syncRouteToAddress = (registry: AtomRegistry.AtomRegistry) => () =>
 	registry.set(routeAtom, routeOf(window.location.pathname))
@@ -124,6 +128,9 @@ export const useNavigate = () => {
 		if (moved) {
 			scrollByPath.set(window.location.pathname, window.scrollY)
 			writeEntry(url, options?.replace === true)
+			if (route === "match") {
+				registry.set(matchSearchAtom, options?.search ?? "")
+			}
 		}
 		const show = syncRouteToAddress(registry)
 		changeScreen(registry.get(routeAtom), route, () => {

@@ -153,6 +153,8 @@ stateDiagram-v2
 
 If a player never connects, the match ends as aborted after 20 seconds and nobody wins. The Room closes at once, with no rematch window, so both players are free to queue again. This covers a phone that drops right after the match is found.
 
+A match that is just found opens with a "player versus player" scene over the match screen ([motion and sound](../game/motion-and-sound.md#opening-scene)). The client keeps in memory that a scene is due: when `match:found` arrives and the page is not in that room already, or when a game against the computer is picked. So a reload, a reconnect and a rematch skip it, although the server sends `match:found` again to a lobby socket that reopens. A match that will not start drops the scene, and its own screen shows.
+
 While the match waits, the match screen shows both players and who is still missing, with a countdown after 5 seconds. What comes next depends on who was missing and on how this browser came to the match (`match/start.ts`):
 
 - The opponent never joined a queued match: this player goes back to the lobby and into the queue with the same rules. The client sends `queue:join` once its status is `idle`, because the Room frees it a moment after the abort. Cancel stops it.
@@ -179,7 +181,7 @@ stateDiagram-v2
 
 Each player has a bank of time for the whole match, 5 minutes by default, and it runs only on their own turn. A move adds 5 seconds to the mover's bank, so a quick move can grow it past 5 minutes. A DAM claim adds nothing and does not reset the clock: the claim and the move after it are one turn, and only the move earns the increment. If the bank runs out in any state, the player whose turn it is loses by timeout.
 
-A player who has not moved, claimed DAM or answered for 60 seconds of their turn is asked whether they are still there. They have 15 seconds to answer, and the bank keeps running. An answer, a move or a DAM claim ends the check, and the next one comes 60 seconds later. No answer loses the match, with the reason `abandoned`. The Room skips the check while the player to move has no open socket, because the reconnect deadline covers that player.
+A player who has not moved, claimed DAM or answered for 60 seconds of their turn is asked whether they are still there. They have 15 seconds to answer, and the bank keeps running. An answer, a move or a DAM claim ends the check, and the next one comes 60 seconds later. No answer loses the match, with the reason `abandoned`. The first turn and the first check each get 3.5 seconds more (`OPENING_MS`) for the opening scene, and those seconds never reach the bank. The Room skips the check while the player to move has no open socket, because the reconnect deadline covers that player.
 
 ## Flows
 
@@ -711,7 +713,7 @@ Failure handling:
   -> require seq to match                       E: StaleSeq -> escape, game:rejected
   -> Engine.applyTurn(state, turn)              E: IllegalTurn -> escape, game:rejected
   -> in one storage transaction                 R: RoomStorage   E: StorageFailed -> die
-    -> save the state, seq + 1, the mover's bank = deadline - now + increment, deadline = now + the next seat's bank
+    -> save the state, seq + 1, the mover's bank = deadline - now + increment (on the first move, at most a full bank before the increment), deadline = now + the next seat's bank
     -> restart the still-there ask at now + 60 s
     -> add the turn to the moves table
   -> set the alarm to the earliest deadline     R: Alarm, Clock

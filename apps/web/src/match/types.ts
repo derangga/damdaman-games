@@ -1,5 +1,5 @@
 import type { PointId, Seat } from "@damdaman/engine"
-import type { MatchSummary, MatchView, RoomId, SocketError } from "@damdaman/protocol"
+import type { MatchSummary, MatchView, RoomId, SocketError, Title } from "@damdaman/protocol"
 import { Data } from "effect"
 
 export type { MatchSetup, MatchView, PlayerCard } from "@damdaman/protocol"
@@ -43,6 +43,8 @@ export type MatchEvent = Data.TaggedEnum<{
 	}
 	moved: { readonly roomId: RoomId }
 	rematchClosed: Record<never, never>
+	/** What an online win unlocked. The Room sends it to the winner alone. */
+	titles: { readonly unlocked: ReadonlyArray<Title> }
 	rejected: { readonly error: Rejection }
 	connection: { readonly state: Connection }
 }>

@@ -13,7 +13,10 @@ const NAMES: Record<Level, () => string> = {
 
 export const levelName = (level: Level): string => NAMES[level]()
 
-/** `delayMs` gives the board time to animate the human's turn before the bot moves. */
+/**
+ * `delayMs` gives the board time to animate the human's turn before the bot moves. `firstDelayMs` is for a game the
+ * bot opens.
+ */
 export const botSource = (
 	setup: MatchSetup,
 	human: Seat,
@@ -21,7 +24,8 @@ export const botSource = (
 		level = "easy",
 		random = Math.random,
 		delayMs = 500,
-	}: { level?: Level; random?: () => number; delayMs?: number } = {},
+		firstDelayMs = delayMs,
+	}: { level?: Level; random?: () => number; delayMs?: number; firstDelayMs?: number } = {},
 ): MatchSource => {
 	const bot: Seat = human === "A" ? "B" : "A"
 	const inner = localSource(setup, random() < 0.5 ? "A" : "B")
@@ -75,7 +79,7 @@ export const botSource = (
 				const out = withYou(event)
 				onEvent(out)
 				if (!acting && !ended && game?.turn === bot && timer === undefined) {
-					timer = setTimeout(play, delayMs)
+					timer = setTimeout(play, game.ply === 0 ? firstDelayMs : delayMs)
 				}
 			})
 			return () => {

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test"
 import type { Page } from "@playwright/test"
-import { signIn } from "./helpers"
+import { openingOver, signIn } from "./helpers"
 
 const lobby = (page: Page) => page.getByRole("button", { name: /Pick rules/ })
 
@@ -44,8 +44,11 @@ for (const level of ["easy", "medium", "hard"]) {
 		).toBeVisible()
 		// Long enough for the computer to move first, if it won the draw.
 		await page.waitForTimeout(2000)
-		expect(seen.filter((path) => path.startsWith("/api/") || path.startsWith("/ws/"))).toEqual([])
+		// `/api/me` is left out: the app reads who is signed in, and nothing about the game is sent.
+		const sent = seen.filter((path) => path.startsWith("/api/") || path.startsWith("/ws/"))
+		expect(sent.filter((path) => path !== "/api/me")).toEqual([])
 
+		await openingOver(page)
 		await page.getByRole("button", { name: "Match menu" }).click()
 		await page.getByRole("button", { name: "Leave match" }).click()
 		await expect(page).toHaveURL(/\/lobby$/)

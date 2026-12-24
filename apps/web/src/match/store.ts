@@ -10,7 +10,7 @@ import { historyCache } from "../history/cache"
 import { moveEntry } from "./moves"
 import type { MoveEntry } from "./moves"
 import { MatchEvent } from "./types"
-import type { RoomId } from "@damdaman/protocol"
+import type { RoomId, Title } from "@damdaman/protocol"
 import type { AnimStep, Connection, MatchResult, MatchSource, MatchView, Rejection } from "./types"
 
 export type Local = {
@@ -49,6 +49,7 @@ export type Rematch = {
 const noRematch: Rematch = { ready: [], deadline: null, closed: false }
 export const rematchAtom = Atom.keepAlive(Atom.make<Rematch>(noRematch))
 export const movedAtom = Atom.keepAlive(Atom.make<RoomId | null>(null))
+export const newTitlesAtom = Atom.keepAlive(Atom.make<ReadonlyArray<Title>>([]))
 
 /** This client connected after the end, so the Room's result never reached it. */
 export type Over = { readonly kind: "over" }
@@ -181,6 +182,7 @@ export const connectMatch = (
 			registry.update(rematchAtom, (held) => ({ ready, deadline, closed: held.closed || closed })),
 		moved: ({ roomId }) => registry.set(movedAtom, roomId),
 		rematchClosed: () => registry.update(rematchAtom, (held) => ({ ...held, closed: true })),
+		titles: ({ unlocked }) => registry.set(newTitlesAtom, unlocked),
 		// The path stays, so the player can fix it.
 		rejected: ({ error }) => {
 			cue("invalid", registry.get(localAtom).path.at(-1))
@@ -197,6 +199,7 @@ export const connectMatch = (
 	registry.set(movesAtom, [])
 	registry.set(rematchAtom, noRematch)
 	registry.set(movedAtom, null)
+	registry.set(newTitlesAtom, [])
 	const unsubscribe = source.subscribe(onEvent)
 
 	const setPath = (path: ReadonlyArray<PointId>) =>

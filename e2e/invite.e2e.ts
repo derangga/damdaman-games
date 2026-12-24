@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test"
 import type { Page } from "@playwright/test"
-import { joinQueue, seatPlayers, signInFriends } from "./helpers"
+import { openingOver, joinQueue, seatPlayers, signInFriends } from "./helpers"
 
 /** The invite dialog of the receiver, named by the heading inside it. */
 const dialogOf = (page: Page, from: string) =>
@@ -41,6 +41,19 @@ test("a friend is invited from the profile sheet, accepts in the dialog, and bot
 
 	const { players } = await seatPlayers([alice, budi])
 	expect(players.map((p) => p.name).sort()).toEqual([alice.name, budi.name].sort())
+})
+
+test("an invite accepted during a computer game opens the match in its place", async ({
+	browser,
+}) => {
+	const { alice, budi } = await signInFriends(browser)
+	await budi.page.getByRole("button", { name: /Play vs computer/ }).click()
+	await budi.page.getByRole("button", { name: "Easy", exact: true }).click()
+	await openingOver(budi.page)
+	await invite(alice.page, budi.name)
+	await dialogOf(budi.page, alice.name).getByRole("button", { name: "Accept" }).click()
+	await expect(budi.page.locator(".opening")).toContainText(alice.name)
+	await seatPlayers([alice, budi])
 })
 
 test("an invite nobody answers closes after 30 seconds, and both players can play again", async ({
