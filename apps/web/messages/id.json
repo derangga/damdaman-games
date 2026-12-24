@@ -306,6 +306,26 @@
 	"outcome_loss": "Kalah",
 	"outcome_draw": "Seri",
 	"outcome_aborted": "Dibatalkan",
+	"start_waiting_them": "Menunggu {name}",
+	"start_waiting_you": "Menyambungkan kamu ke pertandingan",
+	"start_waiting_you_sub": "Kalau koneksi lambat, ini bisa makan beberapa detik.",
+	"start_seconds_left": [
+		{
+			"declarations": ["input seconds", "local secondsPlural = seconds: plural"],
+			"selectors": ["secondsPlural"],
+			"match": {
+				"secondsPlural=*": "Sisa {seconds} detik untuk bergabung"
+			}
+		}
+	],
+	"start_no_show": "{name} tidak bergabung",
+	"start_no_show_body": "Pertandingan dibatalkan dan tidak dihitung.",
+	"start_no_show_invite": "Pertandingan dibatalkan dan tidak dihitung. Kamu bisa mengundangnya lagi.",
+	"start_no_show_queue": "Pertandingan dibatalkan dan tidak dihitung. Kami sedang mencarikan lawan lain.",
+	"start_invite_again": "Undang lagi",
+	"start_find_new": "Cari lawan baru",
+	"start_cannot_connect": "Kamu tidak bisa tersambung",
+	"start_cannot_connect_body": "Pertandingan dibatalkan dan tidak dihitung sebagai kekalahan. Periksa internetmu, lalu coba lagi.",
 	"result_you_win": "Kamu menang!",
 	"result_cheer": "Hore!",
 	"result_wins": "{name} menang",

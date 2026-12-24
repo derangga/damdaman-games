@@ -14,6 +14,7 @@ import { historyGroup } from "./history.ts"
 import { callback, start } from "./oauth.ts"
 import { ratingGroup } from "./rating.ts"
 import { lobbySocket, roomSocket } from "./socket.ts"
+import { titlesGroup } from "./titles.ts"
 import { usersGroup } from "./users.ts"
 
 // `.env` loads for every stage, so `DEV_AUTH` alone must not open the dev routes: they need local dev too.
@@ -37,6 +38,7 @@ export const layerRoutes = (options: {
 					usersGroup,
 					friendsGroup(options.appOrigin),
 					ratingGroup(options.appOrigin),
+					titlesGroup(options.appOrigin),
 				).pipe(Layer.provide(session)),
 			),
 			platform,

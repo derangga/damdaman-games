@@ -54,6 +54,7 @@ type PlayerCard = {
 	name: string
 	avatarUrl: string | null
 	connected: boolean
+	title?: Title // the title the player wears, absent for none
 }
 
 type MatchView = {
@@ -138,6 +139,7 @@ Domain errors are expected. The user sees a message.
 | `BadOrigin`      | Worker                   | `origin`                                                                                                                                                                                              |
 | `UsernameTaken`  | Worker                   | Another user holds the username. `PATCH /api/me/username` answers it as 409.                                                                                                                          |
 | `AlreadyRated`   | Worker                   | The player has rated the game already. `POST /api/rating` answers it as 409. The client takes it as a success.                                                                                        |
+| `TitleLocked`    | Worker                   | The player has not earned the title they want to wear. `PUT /api/me/title` answers it as 403.                                                                                                         |
 | `NotFound`       | Worker                   | A friend request to a user who does not exist or to the caller, or an accept with no request. Answers 404.                                                                                            |
 | `AlreadyFriends` | Worker                   | A friend request to a player who is a friend already. Answers 409.                                                                                                                                    |
 | `FriendLimit`    | Worker                   | A player has 200 friends, or 50 requests waiting: a send, or an accept on either side. Answers 409.                                                                                                   |
@@ -244,7 +246,7 @@ These laws hold for every input. Bend 2 proves them (see [Proofs with Bend 2](te
 
 ### HTTP API contract
 
-`DamdamanApi` in `packages/protocol/src/api.ts` declares the JSON routes with `effect/http-api`: `GET /api/me`, `PATCH /api/me/username`, `DELETE /api/me`, `POST /auth/logout`, `GET /api/history`, `GET /api/users/search`, the six `/api/friends` routes, and `POST /api/rating`. `DevApi`, beside it, declares `POST /auth/dev` and `POST /api/dev/match`. The Worker implements both with `HttpApiBuilder`, and serves `DevApi` only under the local dev gate. The web client is derived from them with `HttpApiClient.make` (`apps/web/src/net/api.ts`), so it builds no URL and reads no status: it matches on the error's tag.
+`DamdamanApi` in `packages/protocol/src/api.ts` declares the JSON routes with `effect/http-api`: `GET /api/me`, `PATCH /api/me/username`, `DELETE /api/me`, `POST /auth/logout`, `GET /api/history`, `GET /api/users/search`, the six `/api/friends` routes, `POST /api/rating`, `GET /api/titles`, `POST /api/titles/computer` and `PUT /api/me/title`. `DevApi`, beside it, declares `POST /auth/dev` and `POST /api/dev/match`. The Worker implements both with `HttpApiBuilder`, and serves `DevApi` only under the local dev gate. The web client is derived from them with `HttpApiClient.make` (`apps/web/src/net/api.ts`), so it builds no URL and reads no status: it matches on the error's tag.
 
 An error is its encoded tagged struct, with the status declared on its class: `{ "_tag": "NotSignedIn" }` is 401, and `{ "_tag": "NotFound" }` is 404. A request that does not decode is 400 with an empty body. The `Session` middleware reads the session cookie and gives the handler the user, or answers `NotSignedIn`. It has no `HttpApiSecurity` scheme, because the cookie's name depends on the stage.
 
@@ -259,6 +261,7 @@ An error is its encoded tagged struct, with the status declared on its class: `{
 | `InMatch`         | 409    |
 | `UsernameTaken`   | 409    |
 | `AlreadyRated`    | 409    |
+| `TitleLocked`     | 403    |
 | `RateLimited`     | 429    |
 | `D1Failed`        | 503    |
 | `UserUnavailable` | 503    |
@@ -268,7 +271,7 @@ An error is its encoded tagged struct, with the status declared on its class: `{
 
 ### HTTP routes for usernames
 
-`Me` (the answer of `GET /api/me`) is `{ userId, name, avatarUrl, provider, username, rated }`. `rated` is true once the player has a row in `ratings`: one query, with `EXISTS (SELECT 1 FROM ratings WHERE user_id = users.id)`. `username` is a `Username` or `null`: it is `null` only for a user who has not signed in since usernames began, and the next sign-in fills it. Every dev user and every new user has one from the start.
+`Me` (the answer of `GET /api/me`) is `{ userId, name, avatarUrl, provider, username, rated, title }`. `title` is the title the player wears, or `null`. `rated` is true once the player has a row in `ratings`: one query, with `EXISTS (SELECT 1 FROM ratings WHERE user_id = users.id)`. `username` is a `Username` or `null`: it is `null` only for a user who has not signed in since usernames began, and the next sign-in fills it. Every dev user and every new user has one from the start.
 
 `Username` is `Schema.String` checked with `^[a-z0-9_]{3,20}$`. It lives in `packages/protocol` and is the one validator for the generator, the route payload and the Settings field. The format is lowercase only, so the stored value is always lowercase.
 
@@ -289,6 +292,18 @@ Rate limits: the search shares nothing with the sign-in, socket and invite limit
 
 `AlreadyRated` comes from `D1Failed.unique` being `ratings.user_id`, the way `UsernameTaken` does. A retry after an insert that committed but whose answer was lost is also a 409, so the client takes 409 as success and the retry is safe. There is no rate limit: the primary key allows one successful write for each player. Deleting the account deletes the rating through the cascade.
 
+### HTTP routes for titles
+
+`TitlesGroup` sits behind `Session`. `Title` is one of `tuyul`, `buto`, `rahwana`, `jago`, `pendekar`, `senopati`, `mahapatih`, `cakrawarti`, `juru-kunci`, `tiga-jurus` and `kebal`. A write checks the Origin: another Origin or none is 403 `BadOrigin`. No session is 401 `NotSignedIn`, a body that does not decode is 400, and a D1 failure after one retry is 503 `D1Failed`.
+
+| Route                       | Body                       | Answers                                                                                                                                                                                                                              |
+| --------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /api/titles`           | none                       | 200 with `{ unlocked: [{ title, unlockedAt }], wearing }`. It unlocks what the saved matches have earned first.                                                                                                                      |
+| `POST /api/titles/computer` | `{ level: ComputerLevel }` | 200 with `{ unlocked }`: the level's title (`easy` is `tuyul`, `medium` is `buto`, `hard` is `rahwana`), or an empty list when the player has it. The server never sees a match against the computer, so it takes the client's word. |
+| `PUT /api/me/title`         | `{ title: Title or null }` | 204 and the title is worn, or taken off with `null`. The Worker then copies the profile to the User object, which opponents and invites read. A title the player has not earned is 403 `TitleLocked`.                                |
+
+The other titles come from online wins of at least 10 turns: `jago` and `pendekar` for 10 and 50 different players beaten, `senopati`, `mahapatih` and `cakrawarti` for 100, 500 and 1000 wins, `juru-kunci` for a win by leaving no legal move, `tiga-jurus` for a win in each of the three presets, and `kebal` for 10 wins in a row. Aborted matches and shorter wins neither help nor break the row.
+
 ### HTTP routes for friends
 
 `FriendsGroup` sits behind `Session`. `FriendCard` is `{ userId, name, username, avatarUrl }`, the same shape as the search's card without `relation`. `FriendWithPresence` is that card plus `{ presence, invitable }` (`PresenceInfo`). A write checks the Origin after the session: another Origin or none is 403 `BadOrigin`, and nothing is written. Every write is safe to repeat. The `:userId` of a path and the `userId` of a body are a `UserId`; one that does not decode is 400 with an empty body. A D1 failure after one retry is 503 `D1Failed`.
@@ -300,7 +315,7 @@ Rate limits: the search shares nothing with the sign-in, socket and invite limit
 | `POST /api/friends/requests/:userId/accept` | none         | 204. 404 `NotFound` when that player sent no request. 409 `FriendLimit` when either player has 200 friends.                                                                                                                                                                                                                                                                                                                        |
 | `DELETE /api/friends/requests/:userId`      | none         | 204, whether the caller declines a request they got or cancels one they sent, and also when there is none. A friend stays.                                                                                                                                                                                                                                                                                                         |
 | `DELETE /api/friends/:userId`               | none         | 204, also when they are not friends. A pending request stays.                                                                                                                                                                                                                                                                                                                                                                      |
-| `GET /api/friends/:userId/stats`            | none         | 200 with `{ overall, headToHead }`, each `{ win, loss, draw }`. `overall` is the friend's own record, and `headToHead` the caller's record in the matches both played. `aborted` matches count in neither. 403 `NotFriends` for a player who is not a friend.                                                                                                                                                                      |
+| `GET /api/friends/:userId/stats`            | none         | 200 with `{ overall, headToHead, title }`: the first two are each `{ win, loss, draw }`, and `title` is the title the friend wears, or `null`. `overall` is the friend's own record, and `headToHead` the caller's record in the matches both played. `aborted` matches count in neither. 403 `NotFriends` for a player who is not a friend.                                                                                       |
 
 After a write changes something, the Worker calls `friendsChanged` on the other player's User object, so their open tabs fetch `GET /api/friends` again. A write that changes nothing tells nobody. The call is best effort: the write is done, so a User object that does not answer is logged and the route still answers 204.
 
@@ -314,24 +329,25 @@ After a write changes something, the Worker calls `friendsChanged` on the other 
 
 ### Server to client
 
-| Socket | Message              | Fields                                                                                                             |
-| ------ | -------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| Lobby  | `lobby:status`       | `status`, `invitesIn`, `inviteOut: InviteOut \| null`                                                              |
-| Lobby  | `match:found`        | `roomId`, `opponent: PlayerCard`                                                                                   |
-| Lobby  | `invite:received`    | `inviteId`, `from: PlayerCard`, `setup`, `expiresAt`                                                               |
-| Lobby  | `invite:closed`      | `inviteId`, `reason`                                                                                               |
-| Lobby  | `friends:changed`    | none. A friendship or request of this user changed. The client fetches `GET /api/friends` again.                   |
-| Lobby  | `error`              | `tag`, `message`                                                                                                   |
-| Room   | `room:snapshot`      | `view: MatchView`                                                                                                  |
-| Room   | `game:turn_played`   | `seq`, `seat`, `path`, `captured`, `promoted`, `pendingDam`, `turnDeadline`, `bank`                                |
-| Room   | `game:dam_claimed`   | `seq`, `seat`, `points`                                                                                            |
-| Room   | `game:draw_offered`  | `seq`, `by`                                                                                                        |
-| Room   | `game:presence`      | `seq` (bumped), `seat`, `connected`, `reconnectDeadline` (null when back)                                          |
-| Room   | `game:afk`           | `seq` (bumped), `seat`, `deadline` (null once answered)                                                            |
-| Room   | `room:ended`         | `seq`, `summary: MatchSummary`                                                                                     |
-| Room   | `room:rematch_state` | `seq` (not bumped), `ready: Seat[]`, `deadline`. A match end sends it right after `room:ended`, with `ready` empty |
-| Room   | `room:moved`         | `newRoomId`                                                                                                        |
-| Room   | `game:rejected`      | `seq`, `error`: `IllegalTurn`, `IllegalDam`, `StaleSeq` or `NotPlaying`                                            |
+| Socket | Message              | Fields                                                                                                                 |
+| ------ | -------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Lobby  | `lobby:status`       | `status`, `invitesIn`, `inviteOut: InviteOut \| null`                                                                  |
+| Lobby  | `match:found`        | `roomId`, `opponent: PlayerCard`                                                                                       |
+| Lobby  | `invite:received`    | `inviteId`, `from: PlayerCard`, `setup`, `expiresAt`                                                                   |
+| Lobby  | `invite:closed`      | `inviteId`, `reason`                                                                                                   |
+| Lobby  | `friends:changed`    | none. A friendship or request of this user changed. The client fetches `GET /api/friends` again.                       |
+| Lobby  | `error`              | `tag`, `message`                                                                                                       |
+| Room   | `room:snapshot`      | `view: MatchView`                                                                                                      |
+| Room   | `game:turn_played`   | `seq`, `seat`, `path`, `captured`, `promoted`, `pendingDam`, `turnDeadline`, `bank`                                    |
+| Room   | `game:dam_claimed`   | `seq`, `seat`, `points`                                                                                                |
+| Room   | `game:draw_offered`  | `seq`, `by`                                                                                                            |
+| Room   | `game:presence`      | `seq` (bumped), `seat`, `connected`, `reconnectDeadline` (null when back)                                              |
+| Room   | `game:afk`           | `seq` (bumped), `seat`, `deadline` (null once answered)                                                                |
+| Room   | `room:ended`         | `seq`, `summary: MatchSummary`                                                                                         |
+| Room   | `room:rematch_state` | `seq` (not bumped), `ready: Seat[]`, `deadline`. A match end sends it right after `room:ended`, with `ready` empty     |
+| Room   | `room:titles`        | `unlocked: Title[]`, no `seq`. Sent only to the winner, once D1 has saved the match, and only when it unlocked a title |
+| Room   | `room:moved`         | `newRoomId`                                                                                                            |
+| Room   | `game:rejected`      | `seq`, `error`: `IllegalTurn`, `IllegalDam`, `StaleSeq` or `NotPlaying`                                                |
 
 ### Socket close codes
 
@@ -377,7 +393,7 @@ Each object sets its one alarm to its earliest deadline.
 
 | Owner | Deadline                               | Length                                                                                                                                       | When it passes                                                                                            |
 | ----- | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
-| Room  | Start                                  | 30 s after `init`                                                                                                                            | The match ends as aborted if a player never connected.                                                    |
+| Room  | Start                                  | 20 s after `init`                                                                                                                            | The match ends as aborted and the room closes if a player never connected.                                |
 | Room  | Turn                                   | The bank of the seat to move: `BANK_SECONDS`, 300 s by default, at the start, and `INCREMENT_SECONDS`, 5 s by default, added after each move | The player whose turn it is loses by timeout.                                                             |
 | Room  | Still-there ask                        | `AFK_CHECK_SECONDS`, 60 s by default, after the turn starts, a DAM claim or an answer                                                        | The player to move is asked with `game:afk`. With no open socket, it waits 60 s more.                     |
 | Room  | Still-there answer                     | `AFK_ANSWER_SECONDS`, 15 s by default, after the ask                                                                                         | The player to move loses as abandoned.                                                                    |
@@ -405,6 +421,7 @@ Outside data is decoded with `Schema` where it enters. Inside the system, the ty
 | Username search query                      | `Schema.String`, then the `Username` check after lowercasing                                                  | `null`, with no D1 read                                                                                                                   |
 | Username body                              | `Username` in `PATCH /api/me/username`                                                                        | 400                                                                                                                                       |
 | Rating body                                | `RatingPayload` (`Stars`, `Feedback`) in `POST /api/rating`                                                   | 400                                                                                                                                       |
+| Titles bodies                              | `ComputerLevel` in `POST /api/titles/computer`, `Title` or `null` in `PUT /api/me/title`                      | 400                                                                                                                                       |
 | Dev sign-in body (local only)              | `DevSignInBody`                                                                                               | 400                                                                                                                                       |
 | Dev match body (local only)                | `DevMatchBody`                                                                                                | 400                                                                                                                                       |
 | Session cookie on a request                | `SessionToken`                                                                                                | `NotSignedIn`, 401                                                                                                                        |
@@ -541,7 +558,7 @@ A turn by the seat that did not offer a draw drops the offer, as the Room does. 
 
 ### Result screen
 
-An online match that has ended shows `app/Result.tsx` in place of the board, on the same `/match?room=` route and the same socket, so the rematch buttons can talk to the Room. There is no `/result` route: a bare `/result` has no room, so it goes where any unknown path goes: the landing screen, which sends a signed-in player on to the lobby. The screen shows the headline (a crowned stone with sparks when the player won, still under reduced motion), stones captured, kings made and DAM calls for each player, and the setup, the move count and the match length. The Room counts kings and DAM calls in `tallies` and sends them as `MatchView.stats`, and the client's fold adds one for each `game:turn_played` with `promoted` and each `game:dam_claimed`. The length is `serverNow - startedAt`. A finished match sets `serverNow` to the Room's `endedAt` (`room:ended`), so a client that was there at the end shows the real length. When the engine ended the match, the fold emits that as an `updated` view after the last `played`. A client that connects after the end reads `serverNow` as its connection time, up to the 15 s rematch window late. `startedAt` is the room's creation, up to 30 s before the match starts, like `summary.startedAt`. The rematch zone follows `rematchStatus` (`match/rematch.ts`): `open` with a 15 s ring counted down from the Room's `deadline` on this client's clock, `waiting` after this player pressed, `starting` once both did, `closed` when the deadline passes, the Room says so, or the room is `closed`, and `pending` until the Room has said anything, which it does right after `room:ended`. Rematch is on only in `open` with a live socket. Back to lobby sends `room:leave` and goes to the lobby. `room:moved` replaces the URL with the new room and opens its socket in the same screen. The local game keeps its banner and its own Play again.
+An online match that has ended shows `app/Result.tsx` in place of the board, on the same `/match?room=` route and the same socket, so the rematch buttons can talk to the Room. There is no `/result` route: a bare `/result` has no room, so it goes where any unknown path goes: the landing screen, which sends a signed-in player on to the lobby. The screen shows the headline (a crowned stone with sparks when the player won, still under reduced motion), stones captured, kings made and DAM calls for each player, and the setup, the move count and the match length. The Room counts kings and DAM calls in `tallies` and sends them as `MatchView.stats`, and the client's fold adds one for each `game:turn_played` with `promoted` and each `game:dam_claimed`. The length is `serverNow - startedAt`. A finished match sets `serverNow` to the Room's `endedAt` (`room:ended`), so a client that was there at the end shows the real length. When the engine ended the match, the fold emits that as an `updated` view after the last `played`. A client that connects after the end reads `serverNow` as its connection time, up to the 15 s rematch window late. `startedAt` is the room's creation, up to 20 s before the match starts, like `summary.startedAt`. The rematch zone follows `rematchStatus` (`match/rematch.ts`): `open` with a 15 s ring counted down from the Room's `deadline` on this client's clock, `waiting` after this player pressed, `starting` once both did, `closed` when the deadline passes, the Room says so, or the room is `closed`, and `pending` until the Room has said anything, which it does right after `room:ended`. Rematch is on only in `open` with a live socket. Back to lobby sends `room:leave` and goes to the lobby. `room:moved` replaces the URL with the new room and opens its socket in the same screen. The local game keeps its banner and its own Play again.
 
 ### Rules page
 

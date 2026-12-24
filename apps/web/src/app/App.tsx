@@ -10,6 +10,7 @@ import { friendsCache } from "../friends/cache"
 import { hushed } from "./hushed"
 import { historyCache } from "../history/cache"
 import { useLobby } from "../lobby/store"
+import { nextRequeue } from "../match/start"
 import { acceptingAtom } from "./accepting"
 import { Alert } from "./Alert"
 import { Friends } from "./Friends"
@@ -23,7 +24,7 @@ import { useInviteNotifications } from "../pwa/notify"
 import { noticeMessage } from "./lobby-messages"
 import { guestRedirect, landingRedirect } from "./redirect"
 import { ReadingFrame } from "./ReadingFrame"
-import { lastRoomAtom, useOpenMatch } from "./room"
+import { foundAtom, lastRoomAtom, requeueAtom, useOpenMatch } from "./room"
 import { PrivacyPage } from "./PrivacyPage"
 import { RulesPage } from "./RulesPage"
 import { standalone } from "./screen-motion"
@@ -73,12 +74,19 @@ const LobbyWatcher = () => {
 	const lobby = useLobby()
 	const openMatch = useOpenMatch()
 	const setLastRoom = useAtomSet(() => lastRoomAtom)
+	const [held, setHeld] = useAtom(() => foundAtom)
+	const [requeue, setRequeue] = useAtom(() => requeueAtom)
 	const [accepting, setAccepting] = useAtom(() => acceptingAtom)
 	const matchFound = createMemo(() => lobby.state().matchFound)
 	const status = createMemo(() => lobby.state().status)
 	createEffect(matchFound, (found) => {
 		if (found === null) {
 			return
+		}
+		// The server sends it again to a socket that reopens, and the wait keeps its first start.
+		if (held()?.roomId !== found.roomId) {
+			setHeld({ ...found, origin: lobby.state().origin, at: Date.now() })
+			setRequeue(null)
 		}
 		setLastRoom(found.roomId)
 		playSound("found")
@@ -90,6 +98,34 @@ const LobbyWatcher = () => {
 			setLastRoom(null)
 		}
 	})
+	createEffect(
+		() => {
+			const { connection, notice } = lobby.state()
+			return {
+				held: requeue(),
+				status: status(),
+				live: connection === "live",
+				refused: notice?.kind === "error",
+			}
+		},
+		({ held, status: current, live, refused }) => {
+			if (held === null) {
+				return
+			}
+			const next = refused && held.step === "sent" ? null : nextRequeue(held, current, live)
+			if (next === held) {
+				return
+			}
+			if (next?.step === "sent") {
+				// An old error must not read as an answer to this join.
+				lobby.actions.dismissNotice()
+			}
+			setRequeue(next)
+			if (next?.step === "sent") {
+				lobby.actions.joinQueue(next.mode, next.preset)
+			}
+		},
+	)
 	useInviteNotifications(() => lobby.state().invitesIn)
 	// A notice about something else is not an answer to Accept.
 	createEffect(status, () => {

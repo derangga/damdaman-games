@@ -407,6 +407,7 @@ describe("browserDeps().signedIn", () => {
 			avatarUrl: null,
 			provider: null,
 			rated: false,
+			title: null,
 		}
 		stub = stubFetch(() => Response.json(me))
 		expect(await browserDeps().signedIn()).toBe(true)

@@ -1,7 +1,15 @@
 import { initialState, outcome } from "@damdaman/engine"
 import type { GameState } from "@damdaman/engine"
 import type { IllegalDam, IllegalTurn } from "@damdaman/protocol"
-import { ClientMsg, MatchSetup, NotPlaying, ServerMsg, StaleSeq, UserId } from "@damdaman/protocol"
+import {
+	ClientMsg,
+	MatchSetup,
+	NotPlaying,
+	ServerMsg,
+	StaleSeq,
+	START_SECONDS,
+	UserId,
+} from "@damdaman/protocol"
 import type { MatchSummary, RoomId, Seat } from "@damdaman/protocol"
 import { Clock, Context, Effect, Layer, Match, Option, Predicate, Schema } from "effect"
 import { Digest } from "effect/crypto"
@@ -37,9 +45,6 @@ export const CLOSE = {
 	noSeat: 4003,
 	rateLimited: 4029,
 } as const
-
-/** How long both players have to connect before the match is aborted. */
-export const START_SECONDS = 30
 
 export const REMATCH_SECONDS = 15
 
@@ -355,8 +360,12 @@ const flushOutbox = Effect.fn("room.flushOutbox")(
 		if (Option.isNone(stored)) {
 			return
 		}
-		yield* History.use((history) => history.save(stored.value.summary))
+		const { summary } = stored.value
+		const unlocked = yield* History.use((history) => history.save(summary))
 		yield* storage.clearOutbox
+		if (summary.result.kind === "win" && unlocked.length > 0) {
+			yield* sendToSeat(summary.result.winner, ServerMsg.cases["room:titles"].make({ unlocked }))
+		}
 	},
 	(effect) =>
 		effect.pipe(
@@ -377,7 +386,7 @@ const endMatch = Effect.fn("room.endMatch")(function* (result: MatchSummary["res
 		firstSeat: meta.firstSeat,
 		result,
 		turns: state.game.ply,
-		// shortcut: no `playing` timestamp is stored, so the start is the room's creation, up to 30 s early (the start deadline); add a column if the history screen needs it exact.
+		// shortcut: no `playing` timestamp is stored, so the start is the room's creation, up to 20 s early (the start deadline); add a column if the history screen needs it exact.
 		startedAt: meta.createdAt,
 		endedAt,
 	}
@@ -460,7 +469,7 @@ const moveSeat = Effect.fn("room.moveSeat")(
  * Safe to run twice: the new room's id comes from the old one, and `moveRoom` ignores a user who has moved already.
  * `room:moved` waits for both users, because one left behind would stay `in_match` here.
  * shortcut: a User object that never answers is asked again every 10 s with no limit. Stop after the new room's start
- * deadline (30 s) if that ever matters.
+ * deadline (20 s) if that ever matters.
  */
 const startRematch = Effect.fn("room.startRematch")(
 	function* () {
@@ -806,9 +815,13 @@ const alarm = Effect.fn("room.alarm")(
 			const { meta, state } = yield* requireRoom
 			switch (deadline.kind) {
 				case "start":
-					yield* meta.status === "waiting"
-						? endMatch({ kind: "aborted" })
-						: storage.dropDeadline(deadline)
+					if (meta.status === "waiting") {
+						yield* endMatch({ kind: "aborted" })
+						// No rematch after a no-show: this frees both users now, so the one who came can queue again.
+						yield* closeRoom()
+					} else {
+						yield* storage.dropDeadline(deadline)
+					}
 					break
 				case "turn":
 					if (meta.status !== "playing" || state.turnDeadline === null) {

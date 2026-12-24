@@ -310,6 +310,27 @@
 	"outcome_loss": "Loss",
 	"outcome_draw": "Draw",
 	"outcome_aborted": "Aborted",
+	"start_waiting_them": "Waiting for {name}",
+	"start_waiting_you": "Connecting you to the match",
+	"start_waiting_you_sub": "This can take a few seconds on a slow connection.",
+	"start_seconds_left": [
+		{
+			"declarations": ["input seconds", "local secondsPlural = seconds: plural"],
+			"selectors": ["secondsPlural"],
+			"match": {
+				"secondsPlural=one": "They have {seconds} second left to join",
+				"secondsPlural=*": "They have {seconds} seconds left to join"
+			}
+		}
+	],
+	"start_no_show": "{name} did not join",
+	"start_no_show_body": "The match was cancelled and does not count.",
+	"start_no_show_invite": "The match was cancelled and does not count. You can invite them again.",
+	"start_no_show_queue": "The match was cancelled and does not count. We are finding you another player.",
+	"start_invite_again": "Invite again",
+	"start_find_new": "Find a new match",
+	"start_cannot_connect": "You could not connect",
+	"start_cannot_connect_body": "The match was cancelled. It does not count as a loss. Check your internet, then try again.",
 	"result_you_win": "You win!",
 	"result_cheer": "Menang!",
 	"result_wins": "{name} wins",

@@ -12,6 +12,7 @@ const me: Me = {
 	provider: null,
 	username: null,
 	rated: false,
+	title: null,
 }
 
 let stub: ReturnType<typeof stubFetch>

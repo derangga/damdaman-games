@@ -1,4 +1,4 @@
-import { RoomId } from "@damdaman/protocol"
+import { Api, RoomId } from "@damdaman/protocol"
 import type { UserId } from "@damdaman/protocol"
 import { acceptWebSocketPair } from "alchemy/Workers/Workerd/WebSocket"
 import { Effect, Schema } from "effect"
@@ -33,6 +33,13 @@ export const checkOrigin = (allowed: string, origin: string | undefined) =>
 	allowed.split(",").some((one) => one.trim() === origin)
 		? Effect.void
 		: Effect.fail(new BadOrigin({ origin: origin ?? "" }))
+
+/** The signed-in user of a write that came from our own pages. */
+export const writer = Effect.fn("http.writer")(function* (appOrigin: string) {
+	const request = yield* HttpServerRequest.HttpServerRequest
+	yield* checkOrigin(appOrigin, request.headers.origin)
+	return (yield* Api.CurrentSession).userId
+})
 
 // A browser hides the status of a refused upgrade but shows a close code, so accept it and close at once.
 const refuseSocket = Effect.gen(function* () {

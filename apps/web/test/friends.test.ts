@@ -110,7 +110,11 @@ describe("the writes", () => {
 })
 
 describe("fetchStats", () => {
-	const stats = { overall: { win: 2, loss: 1, draw: 0 }, headToHead: { win: 1, loss: 1, draw: 0 } }
+	const stats: Api.FriendStats = {
+		overall: { win: 2, loss: 1, draw: 0 },
+		headToHead: { win: 1, loss: 1, draw: 0 },
+		title: "rahwana",
+	}
 
 	test("decodes the record and the head to head", async () => {
 		stub = stubFetch(() => Response.json(stats))

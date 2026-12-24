@@ -4,6 +4,7 @@ import { Clock, Effect, Schema } from "effect"
 import { Db } from "../services/db.ts"
 import { loadTotals } from "../services/history.ts"
 import { firstRow } from "./auth.ts"
+import { wornTitle } from "./titles.ts"
 
 /** A soft cap: it is checked before the write, so parallel writes can pass it. */
 export const MAX_FRIENDS = 200
@@ -187,5 +188,6 @@ export const friendStats = Effect.fn("friends.friendStats")(function* (me: UserI
 	return {
 		overall,
 		headToHead: { win: of("win"), loss: of("loss"), draw: of("draw") } satisfies HistoryTotals,
+		title: yield* wornTitle(other),
 	}
 })

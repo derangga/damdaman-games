@@ -30,7 +30,7 @@ export const toMatchView = (
 		drawOffer: state.drawOffer,
 		status: meta.status,
 		stats: state.stats,
-		// shortcut: the room's creation, up to 30 s before the match starts, the same start the summary records; upgrade both together if the length must be exact.
+		// shortcut: the room's creation, up to 20 s before the match starts, the same start the summary records; upgrade both together if the length must be exact.
 		startedAt: meta.createdAt,
 	}
 }

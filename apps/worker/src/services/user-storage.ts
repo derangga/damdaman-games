@@ -8,6 +8,7 @@ import {
 	PresetName,
 	RoomId,
 	Seat,
+	Title,
 	UserId,
 } from "@damdaman/protocol"
 import type { DurableObjectStorage } from "@cloudflare/workers-types"
@@ -47,6 +48,7 @@ export type Deadline = typeof Deadline.Type
 const StoredProfile = Schema.Struct({
 	name: Schema.String,
 	avatarUrl: Schema.NullOr(Schema.String),
+	title: Schema.optionalKey(Title),
 })
 
 const Invites = Schema.Array(InviteIn)

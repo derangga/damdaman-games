@@ -2,7 +2,6 @@ import { Api } from "@damdaman/protocol"
 import type { UserId } from "@damdaman/protocol"
 import { Effect } from "effect"
 import { HttpApiBuilder } from "effect/http-api"
-import * as HttpServerRequest from "effect/http/HttpServerRequest"
 import {
 	acceptRequest,
 	deleteRequest,
@@ -15,7 +14,7 @@ import { SearchLimiter } from "../services/rate-limit.ts"
 import { retryRpc } from "../services/rpc-retry.ts"
 import { UserNs } from "../services/user-ns.ts"
 import { onlyD1, unavailableAs } from "./respond.ts"
-import { checkOrigin } from "./socket.ts"
+import { writer } from "./socket.ts"
 
 const badOrigin = () => Effect.fail(new Api.BadOrigin())
 const notFound = () => Effect.fail(new Api.NotFound())
@@ -35,12 +34,6 @@ const notifyFriendsChanged = Effect.fn("http.notifyFriendsChanged")(
 			Effect.catchTag("RpcFailed", (error) => Effect.logWarning("friendsChanged", error)),
 		),
 )
-
-const writer = Effect.fn("http.friendsWriter")(function* (appOrigin: string) {
-	const request = yield* HttpServerRequest.HttpServerRequest
-	yield* checkOrigin(appOrigin, request.headers.origin)
-	return (yield* Api.CurrentSession).userId
-})
 
 const write = <E, R>(
 	appOrigin: string,

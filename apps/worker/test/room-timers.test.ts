@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test"
 import { initialState, legalTurns } from "@damdaman/engine"
-import { ClientMsg, ServerMsg } from "@damdaman/protocol"
+import { ClientMsg, ServerMsg, START_SECONDS } from "@damdaman/protocol"
 import { Option } from "effect"
-import { CLOSE, REMATCH_SECONDS, START_SECONDS } from "../src/domain/room.ts"
+import { CLOSE, REMATCH_SECONDS } from "../src/domain/room.ts"
 import { alice, budi, carol, messages, roomHarness, setup } from "./room-fakes.ts"
 import type { FakeSocket } from "./room-fakes.ts"
 
@@ -49,29 +49,35 @@ const rematchRow = (h: { clock: { now: number } }) => ({
 })
 
 describe("the start deadline", () => {
-	test("init sets it to 30 s and the alarm to it", async () => {
+	test("init sets it to 20 s and the alarm to it", async () => {
 		const { h } = await waiting()
 		expect(rows(h)).toEqual([{ kind: "start", seat: "", at: h.clock.now + START_SECONDS * SECOND }])
-		expect(h.alarm.at()).toEqual(Option.some(h.clock.now + 30 * SECOND))
+		expect(h.alarm.at()).toEqual(Option.some(h.clock.now + 20 * SECOND))
 	})
 
-	test("a seat that never came: the match ends as aborted and both connected seats hear it", async () => {
+	test("a seat that never came: the match ends as aborted, and the room closes with no rematch window", async () => {
 		const { h, room } = await waiting()
 		const a = await room.connect(alice)
-		await h.clock.advance(30 * SECOND)
+		await h.clock.advance(START_SECONDS * SECOND)
 		await room.alarm()
-		expect(status(h)).toBe("ended")
+		expect(status(h)).toBe("closed")
 		expect(ended(a).map((m) => m.summary.result)).toEqual([{ kind: "aborted" }])
-		expect(rows(h)).toEqual([rematchRow(h)])
-		expect(h.alarm.at()).toEqual(Option.some(h.clock.now + REMATCH_SECONDS * SECOND))
+		expect(messages(a).filter(ServerMsg.guards["room:rematch_state"]).at(-1)!.deadline).toBe(
+			h.clock.now,
+		)
+		expect(h.users.calls.map(({ method, userId }) => `${method} ${userId}`).sort()).toEqual([
+			`release ${alice}`,
+			`release ${budi}`,
+		])
+		expect(rows(h)).toEqual([{ kind: "cleanup", seat: "", at: expect.any(Number) }])
 		expect(outbox(h)).toHaveLength(0)
 		expect(saved(h)).toHaveLength(1)
 	})
 
 	test("an alarm before the deadline does nothing and keeps the alarm", async () => {
 		const { h, room } = await waiting()
-		const start = h.clock.now + 30 * SECOND
-		await h.clock.advance(29 * SECOND)
+		const start = h.clock.now + START_SECONDS * SECOND
+		await h.clock.advance(START_SECONDS * SECOND - 1)
 		await room.alarm()
 		expect(status(h)).toBe("waiting")
 		expect(h.alarm.at()).toEqual(Option.some(start))

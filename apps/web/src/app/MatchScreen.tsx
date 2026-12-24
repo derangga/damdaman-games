@@ -57,12 +57,14 @@ import { PlayerCard } from "../ui/PlayerCard"
 import { useReducedMotion } from "../ui/useReducedMotion"
 import { Link } from "./Link"
 import { setupLabel } from "./lobby-messages"
+import { CouldNotConnect, FriendNoShow, PlayerNoShow, WaitingToStart } from "./MatchStart"
 import { MatchHeader } from "./MatchHeader"
 import { MatchMenu } from "./MatchMenu"
 import type { Panel } from "./MatchMenu"
 import { Result, resultSound } from "./Result"
 import { lastRoomAtom } from "./room"
 import { useLeaveToLobby, writeEntry } from "./router"
+import { useMatchStart } from "./use-match-start"
 import "../match/match.css"
 import "./match-screen.css"
 import "./other-tab.css"
@@ -346,6 +348,8 @@ const LiveMatch = (props: {
 		connected.claim(next.picked)
 	}
 
+	const start = useMatchStart({ room: () => props.room, view, connection, serverNow, leave })
+
 	const notice = () => connectionText(connection())
 	const ready = () => {
 		const server = view()
@@ -360,6 +364,31 @@ const LiveMatch = (props: {
 		<Switch fallback={<Skeleton notice={notice()} />}>
 			<Match when={claim() === "other"}>
 				<OtherTab onTakeOver={takeOver} />
+			</Match>
+			<Match when={start.leaving()}>{null}</Match>
+			<Match when={start.waiting()}>
+				{(current) => (
+					<WaitingToStart
+						you={me()?.name ?? m.common_you()}
+						opponent={current().opponent}
+						missing={current().missing}
+						seconds={start.secondsLeft()}
+					/>
+				)}
+			</Match>
+			<Match when={start.phase() === "no-show-friend"}>
+				<FriendNoShow
+					name={start.opponentName()}
+					canInvite={start.canInvite()}
+					onInvite={start.inviteAgain}
+					onLeave={leave}
+				/>
+			</Match>
+			<Match when={start.phase() === "no-show"}>
+				<PlayerNoShow name={start.opponentName()} onFind={start.findMatch} onLeave={leave} />
+			</Match>
+			<Match when={start.phase() === "cannot-connect"}>
+				<CouldNotConnect onFind={start.findMatch} onLeave={leave} />
 			</Match>
 			<Match when={ready()}>
 				{(r) => {

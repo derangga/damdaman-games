@@ -186,6 +186,7 @@ describe("Settings", () => {
 		provider: null,
 		username: null,
 		rated,
+		title: null,
 	})
 	const settings = () =>
 		inLocale("en", () => renderToString(within(AtomRegistry.make(), h(Settings))))
@@ -218,6 +219,7 @@ describe("the lobby prompt gate", () => {
 		provider: null,
 		username: null,
 		rated,
+		title: null,
 	})
 	const dueState: PromptState = {
 		counted: 3,

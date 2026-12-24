@@ -17,6 +17,7 @@ import { Atom } from "effect/reactivity"
 import type { AtomRegistry } from "effect/reactivity"
 import { onSettled, useContext } from "solid-js"
 import type { Accessor } from "solid-js"
+import type { Origin } from "../match/start"
 import { mutedAtom, playInviteSound } from "../audio/sound"
 import { lobbySource } from "../net/lobby-socket"
 import type { LobbyConnection, LobbyEvent, LobbySource } from "../net/lobby-socket"
@@ -37,6 +38,8 @@ export type LobbyState = {
 	readonly inviteOut: InviteOut | null
 	readonly notice: LobbyNotice | null
 	readonly matchFound: { readonly roomId: RoomId; readonly opponent: PlayerCard } | null
+	/** What this browser last did that can end in a match. */
+	readonly origin: Origin | null
 	readonly friendsVersion: number
 }
 
@@ -58,6 +61,7 @@ const initial: LobbyState = {
 	inviteOut: null,
 	notice: null,
 	matchFound: null,
+	origin: null,
 	friendsVersion: 0,
 }
 
@@ -134,14 +138,23 @@ export const connectLobby = (registry: AtomRegistry.AtomRegistry, source: LobbyS
 	const unsubscribe = source.subscribe(onEvent)
 
 	const actions: LobbyActions = {
-		joinQueue: (mode, preset) => source.send(msg["queue:join"].make({ mode, preset })),
+		joinQueue: (mode, preset) => {
+			update((s) => ({ ...s, origin: { kind: "queue", mode, preset } }))
+			source.send(msg["queue:join"].make({ mode, preset }))
+		},
 		leaveQueue: () => source.send(msg["queue:leave"].make({})),
-		sendInvite: (to, setup) => source.send(msg["invite:send"].make({ to, setup })),
+		sendInvite: (to, setup) => {
+			update((s) => ({ ...s, origin: { kind: "invite" } }))
+			source.send(msg["invite:send"].make({ to, setup }))
+		},
 		cancelInvite: (inviteId) => {
 			cancelling = inviteId
 			source.send(msg["invite:cancel"].make({ inviteId }))
 		},
-		acceptInvite: (inviteId) => source.send(msg["invite:accept"].make({ inviteId })),
+		acceptInvite: (inviteId) => {
+			update((s) => ({ ...s, origin: { kind: "invite" } }))
+			source.send(msg["invite:accept"].make({ inviteId }))
+		},
 		declineInvite: (inviteId) => source.send(msg["invite:decline"].make({ inviteId })),
 		dismissNotice: () => update((s) => ({ ...s, notice: null })),
 		clearMatchFound: () => update((s) => ({ ...s, matchFound: null })),

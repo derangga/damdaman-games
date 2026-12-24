@@ -34,13 +34,15 @@ const { friendsCache } = await import("../src/friends/cache")
 const { historyCache } = await import("../src/history/cache")
 const { guestAtom } = await import("../src/auth/guest")
 const { Settings } = await import("../src/app/Settings")
-const { lastRoomAtom } = await import("../src/app/room")
+const { lastRoomAtom, requeueAtom } = await import("../src/app/room")
 const { Alert } = await import("../src/app/Alert")
 const { History, HistoryTotals, HistoryView } = await import("../src/app/History")
 const { InviteWaitingCard } = await import("../src/app/InviteCards")
 const { InviteDialog } = await import("../src/app/InviteDialog")
 const { Landing } = await import("../src/app/Landing")
 const { Lobby } = await import("../src/app/Lobby")
+const { CouldNotConnect, FriendNoShow, PlayerNoShow, WaitingToStart } =
+	await import("../src/app/MatchStart")
 const { MatchHeader } = await import("../src/app/MatchHeader")
 const { MatchMenu } = await import("../src/app/MatchMenu")
 const { computerOfUrl, levelOfUrl, OtherTab, Skeleton } = await import("../src/app/MatchScreen")
@@ -123,6 +125,7 @@ const lobbyWith = (state: Partial<LobbyState>) => {
 		inviteOut: null,
 		notice: null,
 		matchFound: null,
+		origin: null,
 		friendsVersion: 0,
 		...state,
 	})
@@ -209,6 +212,40 @@ const screens: ReadonlyArray<readonly [string, () => View]> = [
 	["Lobby, live and idle", () => within(lobbyWith({}), h(Lobby))],
 	["Lobby, queued", () => within(lobbyWith({ status: "queued" }), h(Lobby))],
 	["Lobby, in a match", () => within(lobbyWith({ status: "in_match" }), h(Lobby))],
+	[
+		"Lobby, queued again after a no-show",
+		() => {
+			const lobby = lobbyWith({})
+			lobby.set(requeueAtom, { mode: 16, preset: "klasik", missed: "Dimas", step: "pending" })
+			return within(lobby, h(Lobby))
+		},
+	],
+	[
+		"waiting for the opponent",
+		() =>
+			h(WaitingToStart, {
+				you: "Sekar",
+				opponent: card("b", "Dimas"),
+				missing: "them",
+				seconds: 12,
+			}),
+	],
+	[
+		"waiting for this player",
+		() =>
+			h(WaitingToStart, {
+				you: "Sekar",
+				opponent: card("b", "Dimas"),
+				missing: "you",
+				seconds: null,
+			}),
+	],
+	[
+		"a friend did not join",
+		() => h(FriendNoShow, { name: "Dimas", canInvite: true, onInvite: noop, onLeave: noop }),
+	],
+	["a player did not join", () => h(PlayerNoShow, { name: "Dimas", onFind: noop, onLeave: noop })],
+	["this player did not connect", () => h(CouldNotConnect, { onFind: noop, onLeave: noop })],
 	["Lobby, closed", () => within(lobbyWith({ connection: "closed" }), h(Lobby))],
 	["Lobby, limited", () => within(lobbyWith({ connection: "limited" }), h(Lobby))],
 	[
@@ -651,6 +688,7 @@ describe("the screens under Indonesian", () => {
 			provider: null,
 			username: null,
 			rated: false,
+			title: null,
 		})
 		friendsCache.save({
 			friends: [{ ...card("b", "Dimas"), username: "dimas", presence: "online", invitable: true }],
@@ -798,6 +836,7 @@ describe("guest screens", () => {
 			provider: null,
 			username: null,
 			rated: false,
+			title: null,
 		})
 		try {
 			const signedIn = english(AtomRegistry.make(), h(Settings))

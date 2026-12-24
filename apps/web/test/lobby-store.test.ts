@@ -108,6 +108,7 @@ describe("lobby store fold", () => {
 			inviteOut: null,
 			notice: null,
 			matchFound: null,
+			origin: null,
 			friendsVersion: 0,
 		})
 	})
@@ -362,6 +363,19 @@ describe("openLobby", () => {
 		lobbyActions.leaveQueue()
 		expect(second.sent).toEqual([client["queue:leave"].make({})])
 		expect(first.sent).toHaveLength(1)
+	})
+})
+
+describe("how a match starts", () => {
+	test("the store keeps the last thing this browser did that can start one", () => {
+		const { state, lobby } = rig()
+		lobby.actions.joinQueue(10, "klasik")
+		expect(state().origin).toEqual({ kind: "queue", mode: 10, preset: "klasik" })
+		lobby.actions.sendInvite(userId("t"), setup)
+		expect(state().origin).toEqual({ kind: "invite" })
+		lobby.actions.joinQueue(16, "klasik")
+		lobby.actions.acceptInvite(inviteId("b"))
+		expect(state().origin).toEqual({ kind: "invite" })
 	})
 })
 

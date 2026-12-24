@@ -64,3 +64,18 @@ test("an invite nobody answers closes after 30 seconds, and both players can pla
 	await joinQueue(budi.page)
 	await seatPlayers([alice, budi])
 })
+
+test("a friend who accepts and never joins can be invited again", async ({ browser }) => {
+	const { alice, budi } = await signInFriends(browser)
+	await budi.page.routeWebSocket(/\/ws\/room\?/, () => {})
+	await invite(alice.page, budi.name)
+	const dialog = dialogOf(budi.page, alice.name)
+	await dialog.getByRole("button", { name: "Accept" }).click()
+	await expect(alice.page.getByText(`${budi.name} did not join`)).toBeVisible({ timeout: 30_000 })
+	await expect(alice.page.getByRole("button", { name: "Invite again" })).toBeVisible()
+	await alice.page.getByRole("button", { name: "Invite again" }).click()
+	await expect(alice.page.getByRole("region", { name: "Your invite" })).toContainText(
+		`Waiting for ${budi.name}`,
+	)
+	await expect(dialog).toBeVisible()
+})

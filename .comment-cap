@@ -6,7 +6,7 @@
 2 apps/web/index.html
 12 apps/web/scripts/make-icons.ts
 3 apps/web/src/app/Alert.tsx
-6 apps/web/src/app/App.tsx
+8 apps/web/src/app/App.tsx
 1 apps/web/src/app/DevMatch.tsx
 5 apps/web/src/app/FriendSheet.tsx
 4 apps/web/src/app/Friends.tsx
@@ -14,10 +14,11 @@
 1 apps/web/src/app/InviteCards.tsx
 5 apps/web/src/app/InviteDialog.tsx
 1 apps/web/src/app/Landing.tsx
-3 apps/web/src/app/Lobby.tsx
+4 apps/web/src/app/Lobby.tsx
 1 apps/web/src/app/MatchHeader.tsx
 3 apps/web/src/app/MatchMenu.tsx
-3 apps/web/src/app/MatchScreen.tsx
+4 apps/web/src/app/MatchScreen.tsx
+1 apps/web/src/app/MatchStart.tsx
 2 apps/web/src/app/PrivacyPage.tsx
 1 apps/web/src/app/ReadingFrame.tsx
 2 apps/web/src/app/Result.tsx
@@ -34,10 +35,11 @@
 3 apps/web/src/app/lobby-messages.ts
 3 apps/web/src/app/lobby.css
 5 apps/web/src/app/match-screen.css
+1 apps/web/src/app/match-start.css
 6 apps/web/src/app/navigation.css
 1 apps/web/src/app/redirect.ts
 2 apps/web/src/app/result-line.ts
-1 apps/web/src/app/room.ts
+3 apps/web/src/app/room.ts
 13 apps/web/src/app/router.ts
 6 apps/web/src/app/rules-content.ts
 10 apps/web/src/app/screen-motion.ts
@@ -45,6 +47,7 @@
 2 apps/web/src/app/setup-choices.ts
 4 apps/web/src/app/setup.css
 4 apps/web/src/app/shell.css
+2 apps/web/src/app/use-match-start.ts
 1 apps/web/src/app/useCountdown.ts
 9 apps/web/src/audio/engine.ts
 3 apps/web/src/audio/match-sounds.ts
@@ -69,7 +72,7 @@
 2 apps/web/src/history/format.ts
 1 apps/web/src/history/recent.ts
 4 apps/web/src/history/use-history.ts
-8 apps/web/src/lobby/store.ts
+9 apps/web/src/lobby/store.ts
 4 apps/web/src/locale.ts
 2 apps/web/src/main.tsx
 2 apps/web/src/match/AfkPrompt.tsx
@@ -83,6 +86,7 @@
 2 apps/web/src/match/local-source.ts
 1 apps/web/src/match/moves.ts
 5 apps/web/src/match/rematch.ts
+14 apps/web/src/match/start.ts
 1 apps/web/src/match/stats.ts
 6 apps/web/src/match/store.ts
 5 apps/web/src/match/types.ts
@@ -151,6 +155,7 @@
 6 apps/worker/src/domain/matchmaker.ts
 7 apps/worker/src/domain/oauth.ts
 41 apps/worker/src/domain/room.ts
+10 apps/worker/src/domain/titles.ts
 24 apps/worker/src/domain/user-invites.ts
 5 apps/worker/src/domain/user-lobby.ts
 2 apps/worker/src/domain/user-status.ts
@@ -164,7 +169,8 @@
 2 apps/worker/src/http/oauth.ts
 2 apps/worker/src/http/respond.ts
 4 apps/worker/src/http/routes.ts
-7 apps/worker/src/http/socket.ts
+8 apps/worker/src/http/socket.ts
+1 apps/worker/src/http/titles.ts
 1 apps/worker/src/http/users.ts
 11 apps/worker/src/index.ts
 40 apps/worker/src/namespaces.ts
@@ -177,7 +183,7 @@
 1 apps/worker/src/services/alarm.ts
 1 apps/worker/src/services/db-d1.ts
 3 apps/worker/src/services/db.ts
-6 apps/worker/src/services/history.ts
+9 apps/worker/src/services/history.ts
 1 apps/worker/src/services/matchmaker-ns.ts
 1 apps/worker/src/services/profiles.ts
 1 apps/worker/src/services/queue-storage.ts
@@ -215,6 +221,7 @@
 3 apps/worker/test/sessions.test.ts
 4 apps/worker/test/socket-route.test.ts
 3 apps/worker/test/sockets-do.test.ts
+4 apps/worker/test/titles.test.ts
 4 apps/worker/test/user-close.test.ts
 33 apps/worker/test/user-fakes.ts
 3 apps/worker/test/user-status.test.ts
@@ -234,6 +241,7 @@
 2 e2e/lobby-after-end.e2e.ts
 3 e2e/match.e2e.ts
 3 e2e/navigation.e2e.ts
+2 e2e/no-show.e2e.ts
 5 e2e/playwright.config.ts
 3 e2e/presence.e2e.ts
 1 e2e/privacy.e2e.ts
@@ -241,6 +249,7 @@
 1 e2e/rematch-on-end.e2e.ts
 3 e2e/rules.e2e.ts
 2 e2e/still-there.e2e.ts
+1 e2e/titles.e2e.ts
 5 e2e/username.e2e.ts
 5 flake.nix
 12 oxlint.config.ts
@@ -254,13 +263,14 @@
 3 packages/engine/test/kings.test.ts
 2 packages/engine/test/outcome.test.ts
 4 packages/engine/test/turns.test.ts
-40 packages/protocol/src/api.ts
+44 packages/protocol/src/api.ts
 5 packages/protocol/src/client.ts
 2 packages/protocol/src/errors.ts
 11 packages/protocol/src/history.ts
 11 packages/protocol/src/ids.ts
-7 packages/protocol/src/server.ts
-12 packages/protocol/src/setup.ts
+8 packages/protocol/src/server.ts
+14 packages/protocol/src/setup.ts
+1 packages/protocol/src/titles.ts
 9 packages/protocol/test/protocol.test.ts
 1 packages/renderer/dev/compare.ts
 5 packages/renderer/dev/main.ts

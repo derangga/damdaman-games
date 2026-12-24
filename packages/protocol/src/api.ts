@@ -3,6 +3,7 @@ import { HttpApi, HttpApiEndpoint, HttpApiGroup, HttpApiMiddleware } from "effec
 import { HistoryCursor, HistoryFilter, HistoryPage, HistoryTotals } from "./history"
 import { RoomId, UserId, Username } from "./ids"
 import type { SessionToken } from "./ids"
+import { ComputerLevel, Title } from "./titles"
 
 /**
  * The HTTP API, shared by the Worker (which implements it) and the web client (which is derived from it). An error
@@ -73,6 +74,13 @@ export class NotFriends extends Schema.TaggedError<NotFriends>()(
 /** The player is in a match, or about to start one, so the account cannot be deleted yet. */
 export class InMatch extends Schema.TaggedError<InMatch>()("InMatch", {}, { httpApiStatus: 409 }) {}
 
+/** The player has not earned the title they want to wear. */
+export class TitleLocked extends Schema.TaggedError<TitleLocked>()(
+	"TitleLocked",
+	{},
+	{ httpApiStatus: 403 },
+) {}
+
 export class D1Failed extends Schema.TaggedError<D1Failed>()(
 	"D1Failed",
 	{},
@@ -115,6 +123,8 @@ export const Me = Schema.Struct({
 	/** Null only for a user who has not signed in since usernames began: the next sign-in fills it. */
 	username: Schema.NullOr(Username),
 	rated: Schema.Boolean,
+	/** The title the player wears. */
+	title: Schema.NullOr(Title),
 })
 export type Me = typeof Me.Type
 
@@ -169,8 +179,12 @@ export const FriendsList = Schema.Struct({
 })
 export type FriendsList = typeof FriendsList.Type
 
-/** A friend's record, and the caller's record against that friend. Aborted matches are in neither. */
-export const FriendStats = Schema.Struct({ overall: HistoryTotals, headToHead: HistoryTotals })
+/** A friend's record, the caller's record against that friend, and the title the friend wears. Aborted matches are in neither record. */
+export const FriendStats = Schema.Struct({
+	overall: HistoryTotals,
+	headToHead: HistoryTotals,
+	title: Schema.NullOr(Title),
+})
 export type FriendStats = typeof FriendStats.Type
 
 export const AuthGroup = HttpApiGroup.make("auth").add(
@@ -257,12 +271,36 @@ export const RatingGroup = HttpApiGroup.make("rating")
 	)
 	.middleware(Session)
 
+export const Titles = Schema.Struct({
+	unlocked: Schema.Array(Schema.Struct({ title: Title, unlockedAt: Schema.Int })),
+	wearing: Schema.NullOr(Title),
+})
+export type Titles = typeof Titles.Type
+
+export const TitlesGroup = HttpApiGroup.make("titles")
+	.add(
+		HttpApiEndpoint.get("list", "/api/titles", { success: Titles, error: D1Failed }),
+		/** The browser plays these matches alone, so this takes its word. `unlocked` is empty for a title the player has. */
+		HttpApiEndpoint.post("beatComputer", "/api/titles/computer", {
+			payload: Schema.Struct({ level: ComputerLevel }),
+			success: Schema.Struct({ unlocked: Schema.Array(Title) }),
+			error: [BadOrigin, D1Failed],
+		}),
+		/** 204. Null takes the title off. */
+		HttpApiEndpoint.put("wear", "/api/me/title", {
+			payload: Schema.Struct({ title: Schema.NullOr(Title) }),
+			error: [BadOrigin, TitleLocked, D1Failed],
+		}),
+	)
+	.middleware(Session)
+
 export const DamdamanApi = HttpApi.make("damdaman").add(
 	AuthGroup,
 	HistoryGroup,
 	UsersGroup,
 	FriendsGroup,
 	RatingGroup,
+	TitlesGroup,
 )
 
 export const DevSignIn = Schema.Struct({

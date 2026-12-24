@@ -241,6 +241,11 @@
 	font-weight: 500;
 }
 
+.lobby-no-show {
+	padding: 14px var(--space-4);
+	border-radius: var(--radius-lg);
+	background: var(--color-navy);
+}
 .lobby-waiting {
 	display: flex;
 	align-items: center;

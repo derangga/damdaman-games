@@ -1,5 +1,5 @@
 import type { SessionToken } from "@damdaman/protocol"
-import { UserId, Username } from "@damdaman/protocol"
+import { Title, UserId, Username } from "@damdaman/protocol"
 import type { Api } from "@damdaman/protocol"
 import { Clock, Effect, Random, Schema } from "effect"
 import { Db } from "../services/db.ts"
@@ -20,12 +20,14 @@ const SessionRow = Schema.Struct({ user_id: UserId, expires_at: Schema.Int })
 const ProfileRow = Schema.Struct({
 	display_name: Schema.String,
 	avatar_url: Schema.NullOr(Schema.String),
+	title: Schema.NullOr(Title),
 })
 const MeRow = Schema.Struct({
 	display_name: Schema.String,
 	avatar_url: Schema.NullOr(Schema.String),
 	username: Schema.NullOr(Username),
 	rated: Schema.Literals([0, 1]),
+	title: Schema.NullOr(Title),
 })
 const UserCardRow = Schema.Struct({
 	id: UserId,
@@ -215,18 +217,21 @@ export const deleteExpiredSessions = Effect.fn("auth.deleteExpiredSessions")(fun
 
 export const loadProfile = Effect.fn("auth.loadProfile")(function* (userId: UserId) {
 	const db = yield* Db
-	const rows = yield* db.query("SELECT display_name, avatar_url FROM users WHERE id = ?", [userId])
+	const rows = yield* db.query("SELECT display_name, avatar_url, title FROM users WHERE id = ?", [
+		userId,
+	])
 	const row = yield* firstRow(ProfileRow, rows)
 	if (row === undefined) {
 		return yield* new NotSignedIn()
 	}
-	return { name: row.display_name, avatarUrl: row.avatar_url }
+	const profile = { name: row.display_name, avatarUrl: row.avatar_url }
+	return row.title === null ? profile : { ...profile, title: row.title }
 })
 
 export const loadMe = Effect.fn("auth.loadMe")(function* (userId: UserId) {
 	const db = yield* Db
 	const rows = yield* db.query(
-		"SELECT display_name, avatar_url, username, EXISTS (SELECT 1 FROM ratings WHERE user_id = users.id) AS rated FROM users WHERE id = ?",
+		"SELECT display_name, avatar_url, username, title, EXISTS (SELECT 1 FROM ratings WHERE user_id = users.id) AS rated FROM users WHERE id = ?",
 		[userId],
 	)
 	const row = yield* firstRow(MeRow, rows)
@@ -238,6 +243,7 @@ export const loadMe = Effect.fn("auth.loadMe")(function* (userId: UserId) {
 		avatarUrl: row.avatar_url,
 		username: row.username,
 		rated: row.rated === 1,
+		title: row.title,
 	}
 })
 

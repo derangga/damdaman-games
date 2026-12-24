@@ -1,16 +1,19 @@
-import type { PlayerCard, UserId } from "@damdaman/protocol"
+import type { PlayerCard, Title, UserId } from "@damdaman/protocol"
 import { Context, Effect, Layer } from "effect"
 import { loadProfile } from "../domain/auth.ts"
 import { Db } from "./db.ts"
 import type { D1Failed } from "./db.ts"
 
-export type Profile = { readonly name: string; readonly avatarUrl: string | null }
+export type Profile = {
+	readonly name: string
+	readonly avatarUrl: string | null
+	readonly title?: Title
+}
 
 /** `connected` is always true: a player who is signed in with a lobby open shows as connected. */
 export const cardOf = (userId: UserId, profile: Profile): PlayerCard => ({
 	userId,
-	name: profile.name,
-	avatarUrl: profile.avatarUrl,
+	...profile,
 	connected: true,
 })
 

@@ -144,14 +144,21 @@ An invite always has its invitee: `to` is the friend's `PlayerCard` from the mom
 stateDiagram-v2
   [*] --> waiting: init
   waiting --> playing: both players connect
-  waiting --> ended: 30 seconds pass, match aborted
+  waiting --> closed: 20 seconds pass, match aborted
   playing --> ended: win, draw, resign, timeout, disconnect or abandoned
   ended --> closed: rematch window closes, or a player leaves
   ended --> closed: both press Rematch, players move to a new room
   closed --> [*]: storage deleted after 3 days
 ```
 
-If a player never connects, the match ends as aborted after 30 seconds and nobody wins. This covers a phone that drops right after the match is found.
+If a player never connects, the match ends as aborted after 20 seconds and nobody wins. The Room closes at once, with no rematch window, so both players are free to queue again. This covers a phone that drops right after the match is found.
+
+While the match waits, the match screen shows both players and who is still missing, with a countdown after 5 seconds. What comes next depends on who was missing and on how this browser came to the match (`match/start.ts`):
+
+- The opponent never joined a queued match: this player goes back to the lobby and into the queue with the same rules. The client sends `queue:join` once its status is `idle`, because the Room frees it a moment after the abort. Cancel stops it.
+- The opponent never joined an invite: this player picks Invite again or Back to lobby.
+- The client does not know how the match started, after a reload or in a rematch: this player picks Find a new match or Back to lobby.
+- This player never connected: the same two buttons, with a message about the connection. The app never queues a player with a bad connection by itself.
 
 ### Turn
 
@@ -426,7 +433,7 @@ Seat A goes to the player who waited longest. `firstSeat` is drawn at random, on
 
 A claim can leave a user `in_match` for a room that never gets its notices: the claim's answer was lost, an `unclaim` or `release` failed, or the Matchmaker was evicted after the claim and before `notifyMatch`. The User object clears this with its alarm. `claim` saves `claimedAt` and sets the alarm to `claimedAt` and 30 seconds, so the deadline is not stored apart from `claimedAt`. When the alarm fires, a user who is `in_match` with no saved opponent, 30 seconds or more after `claimedAt`, goes to `idle` through `transition(release)`, and every tab gets `lobby:status`. A match that `notifyMatch` announced is not touched. The same check is lazy too: every handler and every call from another object that branches on the status reads it through one helper that runs the check first (a lobby socket connecting, every lobby message handler, and every call from another object), so an event that arrives before a late alarm sees the same status. The alarm and the lazy check both run `expireStaleClaim`, which is safe to repeat.
 
-Known limit: the Room can exist while a player never got `match:found`. `notifyMatch` failed for good, or the Matchmaker was evicted after `Room.init`. That player expires to `idle` after 30 seconds, when the User alarm fires, while the Room still holds their seat. The Room's start deadline ends that room, as aborted, 30 seconds after `init`.
+Known limit: the Room can exist while a player never got `match:found`. `notifyMatch` failed for good, or the Matchmaker was evicted after `Room.init`. That player expires to `idle` after 30 seconds, when the User alarm fires, while the Room still holds their seat. The Room's start deadline ends that room, as aborted, 20 seconds after `init`, and closes it.
 
 Failure handling:
 
@@ -831,7 +838,7 @@ Each Durable Object has one alarm. The Room keeps a list of deadlines in storage
 -> alarm()                                      (Room)
   -> read the deadline list                     R: RoomStorage, Clock
   -> for each deadline at or before now
-    -> start deadline      -> if the match is waiting, end it as aborted
+    -> start deadline      -> if the match is waiting, end it as aborted and close the room
     -> turn deadline       -> if the match is playing and `turn_deadline` has passed, the other seat wins by timeout
     -> afk_ask             -> if the match is playing, ask the seat to move (see "Still-there check")
     -> afk_answer          -> if the match is playing, the other seat wins, reason abandoned
@@ -910,11 +917,11 @@ Failure handling:
 
 `room:rematch_state` carries `ready`, the seats that pressed Rematch, and `deadline`, when the window closes. It does not move `seq`, because the ready seats are not match state and no game action follows the end: the message carries the `seq` the match ended with, so a client that missed `room:ended` finds the gap, and a message with an older `seq` is ignored. `endMatch` sends it right after `room:ended`, with `ready` empty and the rematch deadline, so a player on the result screen has Rematch on at once and needs no reconnect to learn the deadline; the order matters, because a message with a `seq` ahead of the client's makes it resync. The snapshot has no rematch state, so a socket that gets a snapshot of an `ended` room is sent a `room:rematch_state` right after it. The same message ends the window early: a Back to lobby (or the rematch deadline) closes the room and sends it to both seats with `deadline` set to now, and a client reads a deadline that is not in the future as "the window is over" and turns Rematch off. No close code and no new message are needed. A seat that is not connected misses these messages and learns the room is `closed` from its snapshot.
 
-The new room's id is not drawn: it is the first 16 bytes of SHA-256 of `rematch:` and the old id, in the same base32 as any room id. Every run of the move (the second press, the alarm, a run that stopped half way) therefore names the same room, `Room.init` of it does nothing the second time, and the Room keeps no extra state for it. Both seats ready is the saved mark that the move is under way: the alarm's rematch case runs the move again instead of closing the room. A new room that cannot be set up after the retries closes this one and releases both users. A `User.moveRoom` that fails leaves the room `ended`, moves the rematch deadline 10 s on, and `room:moved` waits until both users have moved, so a user is never left `in_match` in a room that has closed. Only the run that closes the room sends `room:moved`. A `room:leave` once both seats are ready does nothing, because the other player has moved or is moving, so the result screen turns Back to lobby off while the move is starting. Closing the room empties `rematch_ready` and sends `room:rematch_state` with `ready` empty and `deadline` now, so a new room that failed to start never reads as "both ready". That makes "closed, with both seats in `rematch_ready`" mean "closed by a move" (a close that is not a move cannot leave both there): a socket that opens in such a room gets `room:moved` with the id `rematchRoomId` gives, right after its snapshot, so a player whose socket dropped as `room:moved` went out still follows the match. A player who is not connected when the move finishes is in the new room already, and its start deadline ends the match as aborted after 30 s if they never come.
+The new room's id is not drawn: it is the first 16 bytes of SHA-256 of `rematch:` and the old id, in the same base32 as any room id. Every run of the move (the second press, the alarm, a run that stopped half way) therefore names the same room, `Room.init` of it does nothing the second time, and the Room keeps no extra state for it. Both seats ready is the saved mark that the move is under way: the alarm's rematch case runs the move again instead of closing the room. A new room that cannot be set up after the retries closes this one and releases both users. A `User.moveRoom` that fails leaves the room `ended`, moves the rematch deadline 10 s on, and `room:moved` waits until both users have moved, so a user is never left `in_match` in a room that has closed. Only the run that closes the room sends `room:moved`. A `room:leave` once both seats are ready does nothing, because the other player has moved or is moving, so the result screen turns Back to lobby off while the move is starting. Closing the room empties `rematch_ready` and sends `room:rematch_state` with `ready` empty and `deadline` now, so a new room that failed to start never reads as "both ready". That makes "closed, with both seats in `rematch_ready`" mean "closed by a move" (a close that is not a move cannot leave both there): a socket that opens in such a room gets `room:moved` with the id `rematchRoomId` gives, right after its snapshot, so a player whose socket dropped as `room:moved` went out still follows the match. A player who is not connected when the move finishes is in the new room already, and its start deadline ends the match as aborted after 20 s if they never come.
 
-`summary.startedAt` is `meta.created_at`, up to 30 seconds before play started, because the Room stores no start time.
+`summary.startedAt` is `meta.created_at`, up to 20 seconds before play started, because the Room stores no start time.
 
-The D1 write is one `Db.batch`: an `INSERT OR IGNORE` into `matches` and two into `match_players`. It runs at once from `endMatch`, after `room:ended` is sent, and a failure does not touch the match. The summary stays in the `outbox` row, `attempts` counts the failed writes, and the `outbox` deadline moves to now plus 10 s × 2^(failures before this one), up to 1 hour. Its first value, set by `endMatch`, is 10 s after the end, so the alarm does not run a second write while the first is still waiting for D1. A write that is repeated adds nothing. The rematch window closes 15 seconds after the end, whether or not D1 has the summary yet. A closed room deletes its storage 3 days later, but only when D1 has the summary and both users are released. If not, the deadline moves 1 hour later, and the Room tries again.
+The D1 write is one `Db.batch`: an `INSERT OR IGNORE` into `matches`, two into `match_players` and, for a win, one that unlocks the winner's titles. When a save unlocks any, the Room sends the winner `room:titles`; a winner who has left finds them in `GET /api/titles`. The write runs at once from `endMatch`, after `room:ended` is sent, and a failure does not touch the match. The summary stays in the `outbox` row, `attempts` counts the failed writes, and the `outbox` deadline moves to now plus 10 s × 2^(failures before this one), up to 1 hour. Its first value, set by `endMatch`, is 10 s after the end, so the alarm does not run a second write while the first is still waiting for D1. A write that is repeated adds nothing. The rematch window closes 15 seconds after the end, whether or not D1 has the summary yet. A closed room deletes its storage 3 days later, but only when D1 has the summary and both users are released. If not, the deadline moves 1 hour later, and the Room tries again.
 
 Closing is one storage transaction (status `closed`, rematch row out, cleanup row in, release row in 10 s ahead), and then the `User.release` calls. Both calls are always made, and a call that fails or dies is logged and counted as not released. When one fails, the `release` row moves 10 seconds on, and the alarm calls both again, which is safe because `release` does nothing for a user who has already left the room.
 
@@ -1095,7 +1102,7 @@ These choices are hard to change later. A question that starts with "Decided:" i
 3. Decided: one Matchmaker per mode and preset, six in total, because the queue only pairs players with the same preset.
 4. Decided: reconnect sends a snapshot only, with no replay of missed messages.
 5. Decided: players stay locked for the 15-second rematch window, so they cannot get invites or queue until it closes, unless one of them presses Back to lobby.
-6. Decided: a room that does not see both players connect within 30 seconds of `init` ends as aborted, and nobody wins or loses.
+6. Decided: a room that does not see both players connect within 20 seconds of `init` ends as aborted, and nobody wins or loses.
 7. Decided: Solid 2 builds the screens, and the board and the renderers stay framework-free. React built them until issue #97 replaced it for a smaller bundle and DOM updates without a virtual DOM. [The UI framework choice](tech-stack.md#use-solid-2-for-the-screens-and-keep-the-board-framework-free) compares React, no framework, Vue and Solid.
 8. Decided: the backend uses Effect everywhere except the rules engine, which stays plain TypeScript. [The engine choice](tech-stack.md#use-effect-for-the-backend-and-keep-the-engine-plain) explains why.
 9. Decided: `packages/engine` stays plain TypeScript, and `verification/` holds a Bend 2 model of the rules with the proofs. [The decision](../decisions/engine-and-proofs.md) has the measurements and reasons.

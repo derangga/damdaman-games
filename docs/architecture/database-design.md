@@ -2,7 +2,7 @@
 
 Dam-daman keeps data in two kinds of store:
 
-- D1 holds data that lives longer than one match: users, sign-in accounts, sessions, ratings and finished matches.
+- D1 holds data that lives longer than one match: users, sign-in accounts, sessions, ratings, titles and finished matches.
 - Each Durable Object holds its own live state in its own SQLite storage. The Room holds the match, the User object holds status and invites, and the Matchmaker holds the waiting list.
 
 This doc gives every table, the queries that use it, how the data changes over time, and how migrations run. [The system design](system-design.md) explains which object owns which state.
@@ -17,6 +17,7 @@ flowchart LR
     sessions
     friendships
     ratings
+    achievements
     matches
     match_players
   end
@@ -54,6 +55,7 @@ erDiagram
   users ||--o{ sessions : has
   users ||--o{ friendships : "has two rows per pair"
   users ||--o| ratings : "rates once"
+  users ||--o{ achievements : "has earned"
   users ||--o{ match_players : plays
   matches ||--|{ match_players : has
   users {
@@ -61,6 +63,7 @@ erDiagram
     TEXT display_name
     TEXT avatar_url
     TEXT username UK
+    TEXT title
     INTEGER created_at
   }
   accounts {
@@ -88,6 +91,11 @@ erDiagram
     TEXT feedback
     INTEGER created_at
   }
+  achievements {
+    TEXT user_id PK
+    TEXT title PK
+    INTEGER unlocked_at
+  }
   matches {
     TEXT room_id PK
     INTEGER mode
@@ -110,15 +118,16 @@ erDiagram
   }
 ```
 
-| Table           | One row is                                          | Written by                                        | Read by                                             |
-| --------------- | --------------------------------------------------- | ------------------------------------------------- | --------------------------------------------------- |
-| `users`         | A player                                            | Worker, at the first sign-in                      | Worker, for the lobby and the User object's profile |
-| `accounts`      | One sign-in method for a user, such as GitHub       | Worker, at sign-in                                | Worker, at sign-in                                  |
-| `sessions`      | One signed-in browser                               | Worker, at sign-in, sign-out and account deletion | Worker, on every request and socket upgrade         |
-| `friendships`   | One player's side of a friend request or friendship | Worker, on each friends write                     | Worker, for the friend list, search and stats       |
-| `ratings`       | A player's one rating of the game                   | Worker, on `POST /api/rating`                     | Worker, for `rated` in `GET /api/me`                |
-| `matches`       | One finished match                                  | Room, when the match ends                         | Worker, for history                                 |
-| `match_players` | One player's part in one finished match             | Room, when the match ends                         | Worker, for history                                 |
+| Table           | One row is                                          | Written by                                                                        | Read by                                                      |
+| --------------- | --------------------------------------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `users`         | A player                                            | Worker, at the first sign-in                                                      | Worker, for the lobby and the User object's profile          |
+| `accounts`      | One sign-in method for a user, such as GitHub       | Worker, at sign-in                                                                | Worker, at sign-in                                           |
+| `sessions`      | One signed-in browser                               | Worker, at sign-in, sign-out and account deletion                                 | Worker, on every request and socket upgrade                  |
+| `friendships`   | One player's side of a friend request or friendship | Worker, on each friends write                                                     | Worker, for the friend list, search and stats                |
+| `ratings`       | A player's one rating of the game                   | Worker, on `POST /api/rating`                                                     | Worker, for `rated` in `GET /api/me`                         |
+| `achievements`  | One title a player has earned                       | Room, when the match ends; Worker, for the computer titles and on the titles list | Worker, for the titles list and the check before wearing one |
+| `matches`       | One finished match                                  | Room, when the match ends                                                         | Worker, for history                                          |
+| `match_players` | One player's part in one finished match             | Room, when the match ends                                                         | Worker, for history                                          |
 
 One user can link both Google and GitHub, so `accounts` is a separate table. The schema allows it from the start, even though linking a second provider comes later.
 
@@ -239,6 +248,23 @@ The schema trims the feedback, and the Worker stores an empty one as `NULL`. SQL
 
 To read the ratings, run `wrangler d1 execute <db> --remote --command "SELECT * FROM ratings"`. Alchemy names the database from the stack, the stage and the resource id `DB` (`apps/worker/src/database.ts`), so find `<db>` with `wrangler d1 list`.
 
+### Migration `0004_titles.sql`: the titles
+
+```sql
+CREATE TABLE achievements (
+	user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+	title TEXT NOT NULL,
+	unlocked_at INTEGER NOT NULL,
+	PRIMARY KEY (user_id, title)
+);
+
+ALTER TABLE users ADD COLUMN title TEXT;
+```
+
+A row in `achievements` is a title the player has earned, and it is never taken away. `users.title` is the one they wear, or `NULL`. Neither column has a `CHECK`: SQLite cannot change one without a rebuild of the table, so every new title would need a rebuild. The `Title` schema in `packages/protocol` checks the values instead.
+
+One statement (`apps/worker/src/domain/titles.ts`) unlocks the online titles by counting the player's saved matches. It keeps no counters, and `INSERT OR IGNORE` makes a repeat harmless. It runs for the winner in the batch that saves the match, and again when the player lists their titles, so matches from before the table existed count too. A win counts only after 10 turns. D1 refuses a compound `SELECT` of more than 5 terms, and the SQLite in the unit tests does not, so the statement reads the titles from a JSON list. `e2e/titles.e2e.ts` runs it on D1.
+
 ### Queries
 
 Every query the app runs is listed here, with the index it uses. A new query needs a row in this table and, if no index fits, a new migration.
@@ -260,15 +286,19 @@ Every query the app runs is listed here, with the index it uses. A new query nee
 | Accept a request          | Accept, or a send when they asked first               | `UPDATE friendships SET state = 'friends' WHERE user_id = ? AND friend_id = ? AND state != 'friends'`, for each side, in one `batch`                                                     | Primary key                          |
 | Decline, cancel or remove | The two `DELETE` routes                               | `DELETE FROM friendships WHERE user_id = ? AND friend_id = ? AND state IN (...)`, for each side, in one `batch`. A request route lists `outgoing` and `incoming`, Remove lists `friends` | Primary key                          |
 | Friend stats              | `GET /api/friends/:userId/stats`                      | The friend's totals, as in history. The head to head joins `match_players` to itself on `room_id` for the two users, grouped by the caller's `outcome`. Both leave out `aborted`         | `match_players_by_user`, primary key |
-| Load me                   | `GET /api/me`                                         | `SELECT display_name, avatar_url, username, EXISTS (SELECT 1 FROM ratings WHERE user_id = users.id) AS rated FROM users WHERE id = ?`                                                    | Primary key, `ratings` primary key   |
+| Load me                   | `GET /api/me`                                         | `SELECT display_name, avatar_url, username, title, EXISTS (SELECT 1 FROM ratings WHERE user_id = users.id) AS rated FROM users WHERE id = ?`                                             | Primary key, `ratings` primary key   |
 | Save a rating             | `POST /api/rating`                                    | `INSERT INTO ratings (user_id, stars, feedback, created_at) VALUES (?, ?, ?, ?)`. A UNIQUE clash on `ratings.user_id` is `AlreadyRated`                                                  |                                      |
+| Unlock titles             | A win is saved, `GET /api/titles`                     | `INSERT OR IGNORE INTO achievements ... SELECT` over the player's `match_players` and `matches`                                                                                          | `match_players_by_user`, primary key |
+| List titles               | `GET /api/titles`, after a win is saved               | `SELECT title, unlocked_at FROM achievements WHERE user_id = ?`. The list also reads `SELECT title FROM users WHERE id = ?`                                                              | Primary key (`user_id` prefix)       |
+| Unlock a computer title   | `POST /api/titles/computer`                           | `INSERT OR IGNORE INTO achievements (user_id, title, unlocked_at) VALUES (?, ?, ?) RETURNING title`                                                                                      |                                      |
+| Wear a title              | `PUT /api/me/title`                                   | `UPDATE users SET title = ?2 WHERE id = ?1 AND (?2 IS NULL OR EXISTS (SELECT 1 FROM achievements WHERE user_id = ?1 AND title = ?2)) RETURNING id`. No row is `TitleLocked`              | Primary keys                         |
 | Create a session          | Sign-in                                               | `INSERT INTO sessions ...`                                                                                                                                                               |                                      |
 | Delete a session          | Sign-out                                              | `DELETE FROM sessions WHERE token_hash = ?`                                                                                                                                              | Primary key                          |
 | Delete expired sessions   | Once a day                                            | `DELETE FROM sessions WHERE expires_at < ?`                                                                                                                                              | `sessions_by_expiry`                 |
 | Delete a user's sessions  | Account deletion                                      | `DELETE FROM sessions WHERE user_id = ?`                                                                                                                                                 | `sessions_by_user`                   |
-| Delete a user             | Account deletion                                      | `DELETE FROM users WHERE id = ?`, which cascades to `accounts`, `sessions`, `friendships`, `ratings` and `match_players`                                                                 | Primary key, `friendships_by_friend` |
-| Load a profile            | User object wakes, lobby list, Room builds a snapshot | `SELECT display_name, avatar_url FROM users WHERE id = ?`                                                                                                                                | Primary key                          |
-| Save a finished match     | Match ends                                            | `INSERT OR IGNORE` into `matches`, then two `INSERT OR IGNORE ... SELECT ... WHERE EXISTS` into `match_players`, in one `batch`                                                          |                                      |
+| Delete a user             | Account deletion                                      | `DELETE FROM users WHERE id = ?`, which cascades to `accounts`, `sessions`, `friendships`, `ratings`, `achievements` and `match_players`                                                 | Primary key, `friendships_by_friend` |
+| Load a profile            | User object wakes, lobby list, Room builds a snapshot | `SELECT display_name, avatar_url, title FROM users WHERE id = ?`                                                                                                                         | Primary key                          |
+| Save a finished match     | Match ends                                            | `INSERT OR IGNORE` into `matches`, then two `INSERT OR IGNORE ... SELECT ... WHERE EXISTS` into `match_players`, and for a win the unlock of the winner's titles, in one `batch`         |                                      |
 | Load history              | History page                                          | See below                                                                                                                                                                                | `match_players_by_user`              |
 | Count history totals      | History page                                          | See below                                                                                                                                                                                | `match_players_by_user`              |
 
@@ -344,23 +374,24 @@ An extension moves `expires_at` to 30 days from now. `GET /api/me` also sends th
 | Provider user id | To find the account at sign-in                                                                                                                                                                                                                                                   | `accounts`                 |
 | Friends          | The friend list, the requests sent and the requests got, so friends can see each other's name, username and record. Removing a friend deletes both rows                                                                                                                          | `friendships`              |
 | Rating           | The stars and the optional feedback of the player's one rating of the game, so the game can be improved. The player cannot change it. Kept with the user id, so it is deleted with the account                                                                                   | `ratings`                  |
+| Titles           | The titles the player has earned, and the one they wear, which friends and opponents get                                                                                                                                                                                         | `achievements`, `users`    |
 | Match results    | History                                                                                                                                                                                                                                                                          | `matches`, `match_players` |
 
-Deleting a user deletes their accounts, sessions, `friendships` rows (both sides), `ratings` row and `match_players` rows through `ON DELETE CASCADE`. Their opponents' history keeps the `matches` row and shows the deleted player as "Deleted player".
+Deleting a user deletes their accounts, sessions, `friendships` rows (both sides), `ratings` row, `achievements` rows and `match_players` rows through `ON DELETE CASCADE`. Their opponents' history keeps the `matches` row and shows the deleted player as "Deleted player".
 
 ### Account deletion
 
 A player deletes their own account with `DELETE /api/me` ([Delete account](system-design.md#delete-account)). [The decision record](../decisions/account-deletion.md) gives the options that were weighed. What each store loses:
 
-| Store                | What happens                                                                                                                                                                            |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sessions`           | Every row of the user is deleted first, so no tab can open a new socket                                                                                                                 |
-| `users`              | The row is deleted last. The cascade removes `accounts`, any `sessions` left, the user's `match_players` rows and both rows of each of their friendships and requests, and their rating |
-| `matches`            | Kept. The opponent's history shows the match with no opponent row, as "Deleted player"                                                                                                  |
-| User object          | The alarm is removed and `deleteAll()` empties the storage, after the queue spot and the invites are cleared                                                                            |
-| Matchmaker           | `leave` drops the user from the waiting list                                                                                                                                            |
-| Room                 | Untouched. Its `seats` hold the bare user id until the cleanup alarm deletes the room, at most 3 days after it closes                                                                   |
-| D1 Time Travel, logs | Not reached. Time Travel keeps up to 30 days, Cloudflare logs up to 7                                                                                                                   |
+| Store                | What happens                                                                                                                                                                                         |
+| -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sessions`           | Every row of the user is deleted first, so no tab can open a new socket                                                                                                                              |
+| `users`              | The row is deleted last. The cascade removes `accounts`, any `sessions` left, the user's `match_players` rows and both rows of each of their friendships and requests, their titles and their rating |
+| `matches`            | Kept. The opponent's history shows the match with no opponent row, as "Deleted player"                                                                                                               |
+| User object          | The alarm is removed and `deleteAll()` empties the storage, after the queue spot and the invites are cleared                                                                                         |
+| Matchmaker           | `leave` drops the user from the waiting list                                                                                                                                                         |
+| Room                 | Untouched. Its `seats` hold the bare user id until the cleanup alarm deletes the room, at most 3 days after it closes                                                                                |
+| D1 Time Travel, logs | Not reached. Time Travel keeps up to 30 days, Cloudflare logs up to 7                                                                                                                                |
 
 Signing in again with the same provider account finds no `accounts` row, so it creates a new user with an empty history.
 
@@ -423,7 +454,7 @@ CREATE TABLE IF NOT EXISTS outbox (
 );
 ```
 
-`init` writes `meta`, `state` and the `start` deadline (`created_at` + 30 s) in one transaction, with status `waiting`, `seq` 0 and `turn_deadline` empty. When the second seat connects for the first time, `seats_seen`, `meta.status = 'playing'`, `turn_deadline` (a full bank from now), the `turn` deadline row (same time), the `afk_ask` row and the deletion of the `start` row happen in one transaction. A seat with no open socket at that moment, because it left while the match waited, then gets a `reconnect` row like a seat whose socket closes during play. `turn_deadline` is empty while the match waits.
+`init` writes `meta`, `state` and the `start` deadline (`created_at` + 20 s) in one transaction, with status `waiting`, `seq` 0 and `turn_deadline` empty. When the second seat connects for the first time, `seats_seen`, `meta.status = 'playing'`, `turn_deadline` (a full bank from now), the `turn` deadline row (same time), the `afk_ask` row and the deletion of the `start` row happen in one transaction. A seat with no open socket at that moment, because it left while the match waited, then gets a `reconnect` row like a seat whose socket closes during play. `turn_deadline` is empty while the match waits.
 
 A turn writes `state`, replaces the `turn` deadline row (the same time as `turn_deadline`), saves the mover's `clock` row, replaces `afk_answer` with a fresh `afk_ask`, and adds one `moves` row (`kind` turn, `points` the path) in the same transaction. The mover's bank is `turn_deadline` minus now, plus the increment, and the next `turn_deadline` is now plus the next seat's bank. A seat with no `clock` row has a full bank. `clock` is a table of its own, like `tallies`, so a Room that was playing before it existed keeps `schema_version` 1: its seat to move keeps the old 30-second deadline for that turn and then gets a full bank, because a seat with no `clock` row after the first two turns marks such a Room. Both seats run on banks after it. A DAM claim adds a `moves` row with `kind` dam, where `points` and `captured` both hold the claimed points, and restarts `afk_ask`. It keeps `turn_deadline` and writes no `clock` row, because the claim earns no increment. A turn that promoted a stone also adds one to `tallies.kings` for the mover, and a DAM claim adds one to `tallies.dams`, in the same transaction. A seat with no row has counted nothing, so a match already running when `tallies` first appears counts only from then on. `tallies` is a table of its own, so a Room created before it existed gets it empty and keeps `schema_version` 1. The Room never writes one without the other. Every accepted action bumps `seq`, so a draw offer or the end of the match leaves a gap in `moves.seq`. A turn also clears `draw_offer` when the mover is the seat that did not make the offer.
 
@@ -445,13 +476,13 @@ After every write above the Room sets the alarm to the smallest `at` in `deadlin
 
 The User object stores a few keys in its key-value storage. Each query reads one key, except that reading an `inviting` status also reads `invitesOut`. Account deletion empties it with `deleteAll()` and removes the alarm. Each value is stored as JSON and decoded with a schema on every read (`StoredStatus`, `InviteIn`, `InviteOutRow` with a nullable `to`, and the profile).
 
-| Key          | Value                                                                               |
-| ------------ | ----------------------------------------------------------------------------------- |
-| `status`     | `{ status, queue?, roomId?, opponent?, claimedAt?, inviteId?, inviter?, retryAt? }` |
-| `invitesOut` | A list of `{ inviteId, to, setup, status, reason?, match?, expiresAt }`             |
-| `invitesIn`  | A list of `{ inviteId, from, setup, expiresAt }`                                    |
-| `profile`    | `{ name, avatarUrl }`, copied from D1 and refreshed at each sign-in                 |
-| `deadlines`  | A list of `{ inviteId, at }` for invite expiry, one for each open invite            |
+| Key          | Value                                                                                                |
+| ------------ | ---------------------------------------------------------------------------------------------------- |
+| `status`     | `{ status, queue?, roomId?, opponent?, claimedAt?, inviteId?, inviter?, retryAt? }`                  |
+| `invitesOut` | A list of `{ inviteId, to, setup, status, reason?, match?, expiresAt }`                              |
+| `invitesIn`  | A list of `{ inviteId, from, setup, expiresAt }`                                                     |
+| `profile`    | `{ name, avatarUrl, title? }`, copied from D1 and refreshed at each sign-in and each change of title |
+| `deadlines`  | A list of `{ inviteId, at }` for invite expiry, one for each open invite                             |
 
 A user whose `status` key was never written is `idle`. `status` holds the internal status, so it can be `accepting`. `inviteId` is set while the user is `inviting` (the invite it waits on) and while it is `accepting` (the invite it asks the inviter about). `inviter` and `retryAt` (epoch milliseconds) are set with `accepting`: the alarm asks the inviter again at `retryAt`, and moves it 10 seconds ahead after each failed ask, until the inviter answers. They let a user whose object was evicted mid-accept finish from its alarm. `queue` is `{ mode, preset }`, set when the user joins the queue: it names the Matchmaker for `queue:leave`, and the claim keeps it so that `unclaim` can put the user back in `queued`. `roomId` is set while the user is `in_match`. `opponent` is the opponent's `PlayerCard`. `notifyMatch` saves it, and the lobby socket sends `match:found` again from it when a tab connects. `claimedAt` is epoch milliseconds, set by the claim: an `in_match` status with no `opponent` goes to `idle` 30 seconds after `claimedAt`, when the User alarm fires or at the next event that reads the status, whichever comes first. The deadline is not stored in `deadlines`: the alarm is set to `claimedAt` and 30 seconds ([Join the queue](system-design.md#join-the-queue)). `release` and `moveRoom` write a status without `opponent` and `claimedAt`. This is Durable Object storage, not D1. `invitesIn` holds what `invite:received` carries, and the lobby sends it as it is, so a row has the invite's `setup` too. A user with no `profile` yet loads it from D1 the first time the object needs it and stores it.
 

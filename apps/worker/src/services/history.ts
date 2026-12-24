@@ -16,15 +16,20 @@ import type {
 	HistoryPage,
 	HistoryTotals,
 	MatchSummary,
+	Title,
 } from "@damdaman/protocol"
 import { Context, Effect, Layer, Schema } from "effect"
+import { unlockedAt, unlockStatement } from "../domain/titles.ts"
 import { Db } from "./db.ts"
 import type { D1Failed } from "./db.ts"
 
-/** `save` is safe to retry from the Room's outbox: every insert is `OR IGNORE`. */
+/**
+ * `save` is safe to retry from the Room's outbox: every insert is `OR IGNORE`. It answers with the titles the match
+ * unlocked for its winner.
+ */
 export class History extends Context.Service<
 	History,
-	{ readonly save: (summary: MatchSummary) => Effect.Effect<void, D1Failed> }
+	{ readonly save: (summary: MatchSummary) => Effect.Effect<ReadonlyArray<Title>, D1Failed> }
 >()("History") {}
 
 const outcomeOf = (result: MatchSummary["result"], seat: Seat) => {
@@ -39,8 +44,10 @@ export const layerHistoryDb = Layer.effect(
 	Effect.gen(function* () {
 		const db = yield* Db
 		return {
-			save: ({ roomId, setup, seats, firstSeat, result, turns, startedAt, endedAt }) =>
-				db.batch([
+			save: Effect.fn("history.save")(function* (summary) {
+				const { roomId, setup, seats, firstSeat, result, turns, startedAt, endedAt } = summary
+				const winner = result.kind === "win" ? seats[result.winner] : null
+				yield* db.batch([
 					{
 						sql: `INSERT OR IGNORE INTO matches
 							(room_id, mode, preset, rules, first_seat, result, winner_seat, reason, turns, started_at, ended_at)
@@ -65,7 +72,12 @@ export const layerHistoryDb = Layer.effect(
 							SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM users WHERE id = ?)`,
 						params: [roomId, seats[seat], seat, outcomeOf(result, seat), endedAt, seats[seat]],
 					})),
-				]),
+					...(winner === null ? [] : [unlockStatement(winner, endedAt)]),
+				])
+				return winner === null
+					? []
+					: yield* unlockedAt(winner, endedAt).pipe(Effect.provideService(Db, db))
+			}),
 		}
 	}),
 )

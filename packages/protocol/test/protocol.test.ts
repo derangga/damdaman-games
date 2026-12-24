@@ -145,6 +145,7 @@ const serverWire: Record<string, Record<string, unknown>> = {
 	"game:afk": { seq: 6, seat: "A", deadline: 1_700_000_015_000 },
 	"room:ended": { seq: 7, summary },
 	"room:rematch_state": { seq: 8, ready: ["A"], deadline: 1_700_000_015_000 },
+	"room:titles": { unlocked: ["jago", "juru-kunci"] },
 	"room:moved": { newRoomId: id("rm_").replace(/a/, "c") },
 	"game:rejected": { seq: 9, error: wire('{"_tag":"IllegalTurn","reason":"bad_path"}') },
 }
@@ -164,7 +165,7 @@ const suites = [
 	},
 	{
 		name: "ServerMsg",
-		count: 16,
+		count: 17,
 		schema: ServerMsg,
 		tags: Object.keys(serverWire),
 		messages: withTag(serverWire),

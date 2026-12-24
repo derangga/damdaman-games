@@ -10,6 +10,7 @@ import {
 	PlayerCard,
 	UserStatus,
 } from "./setup"
+import { Title } from "./titles"
 
 /** An invite sent to this user. The doc leaves the shape of `invitesIn` open: it is the `invite:received` fields. */
 export const InviteIn = Schema.Struct({
@@ -67,6 +68,8 @@ export const ServerMsg = Schema.TaggedUnion({
 	"game:afk": { seq: Seq, seat: Seat, deadline: Schema.NullOr(Schema.Int) },
 	"room:ended": { seq: Seq, summary: MatchSummary },
 	"room:rematch_state": { seq: Seq, ready: Schema.Array(Seat), deadline: Schema.Int },
+	/** Titles this player just earned, sent to them alone. Not match state, so it has no `seq`. */
+	"room:titles": { unlocked: Schema.Array(Title) },
 	"room:moved": { newRoomId: RoomId },
 	"game:rejected": { seq: Seq, error: SocketError },
 })

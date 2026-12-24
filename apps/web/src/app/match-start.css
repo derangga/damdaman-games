@@ -1,0 +1,84 @@
+/* The delay hides this screen when both players connect at once, as in a rematch. */
+.start {
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	gap: var(--space-6);
+	min-height: 100dvh;
+	max-width: 440px;
+	margin: 0 auto;
+	padding: max(24px, env(safe-area-inset-top, 0px)) var(--space-4)
+		max(24px, env(safe-area-inset-bottom, 0px));
+	text-align: center;
+	animation: start-in 200ms var(--ease-out) 250ms both;
+}
+@keyframes start-in {
+	from {
+		opacity: 0;
+	}
+}
+.start-people {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: var(--space-4);
+}
+.start-person {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--space-3);
+}
+.start-person p {
+	margin: 0;
+	font-size: var(--text-xl);
+	font-weight: 700;
+	overflow-wrap: anywhere;
+}
+.start-avatar {
+	position: relative;
+}
+.start-avatar .avatar {
+	width: 96px;
+	height: 96px;
+	font-size: 34px;
+}
+.start-person[data-missing="true"] .avatar {
+	opacity: 0.45;
+}
+.start-person[data-missing="true"] .start-avatar::after {
+	content: "";
+	position: absolute;
+	inset: -12px;
+	border: 5px solid rgb(168 203 251 / 0.3);
+	border-top-color: var(--color-sun);
+	border-radius: 50%;
+	animation: start-spin 900ms linear infinite;
+}
+@keyframes start-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+.start-text h1 {
+	margin: 0;
+	padding: 0;
+	font-size: var(--text-2xl);
+	overflow-wrap: anywhere;
+}
+.start-text p {
+	margin: var(--space-2) 0 0;
+	line-height: 1.45;
+	color: var(--color-text-muted);
+	font-variant-numeric: tabular-nums;
+}
+.start-buttons {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+}
+@media (prefers-reduced-motion: reduce) {
+	.start-person[data-missing="true"] .start-avatar::after {
+		animation: none;
+	}
+}

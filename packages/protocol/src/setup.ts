@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 import { PointId, RoomId, Seat, Seq, UserId } from "./ids"
+import { Title } from "./titles"
 
 // A Map has no JSON form. `toCodecJson` encodes it as an array of `[key, value]` entries.
 const JsonMap = <K extends Schema.Constraint, V extends Schema.Constraint>(key: K, value: V) =>
@@ -19,6 +20,9 @@ export const CLOCK = {
 	afkCheckSeconds: 60,
 	afkAnswerSeconds: 15,
 } as const
+
+/** How long both players have to connect before the match is aborted. */
+export const START_SECONDS = 20
 
 export const Mode = Schema.Literals([10, 16])
 export type Mode = typeof Mode.Type
@@ -69,6 +73,8 @@ export const PlayerCard = Schema.Struct({
 	userId: UserId,
 	name: Schema.String,
 	avatarUrl: Schema.NullOr(Schema.String),
+	/** The title the player wears. Absent for none, and in cards that User objects stored before titles. */
+	title: Schema.optionalKey(Title),
 	connected: Schema.Boolean,
 })
 export type PlayerCard = typeof PlayerCard.Type

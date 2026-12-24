@@ -13,6 +13,7 @@ const me = {
 	provider: "google" as const,
 	username: "sekar",
 	rated: false,
+	title: null,
 }
 
 let stub: ReturnType<typeof stubFetch>

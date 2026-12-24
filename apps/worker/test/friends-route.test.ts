@@ -587,10 +587,12 @@ describe("GET /api/friends/:userId/stats", () => {
 		expect(await response.json()).toEqual({
 			overall: { win: 2, loss: 2, draw: 1 },
 			headToHead: { win: 2, loss: 1, draw: 1 },
+			title: null,
 		})
 		expect(await (await app.stats(budi, alice.userId)).json()).toEqual({
 			overall: { win: 2, loss: 1, draw: 1 },
 			headToHead: { win: 1, loss: 2, draw: 1 },
+			title: null,
 		})
 	})
 
@@ -603,6 +605,7 @@ describe("GET /api/friends/:userId/stats", () => {
 		expect(await (await app.stats(alice, budi.userId)).json()).toEqual({
 			overall: zeros,
 			headToHead: zeros,
+			title: null,
 		})
 	})
 

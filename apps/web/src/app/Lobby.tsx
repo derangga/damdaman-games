@@ -27,7 +27,7 @@ import { LevelButtons } from "./LevelButtons"
 import { Link } from "./Link"
 import { PresenceLabel } from "./Presence"
 import { can, connectionMessage } from "./lobby-messages"
-import { lastRoomAtom, useOpenComputer, useOpenMatch } from "./room"
+import { lastRoomAtom, requeueAtom, useOpenComputer, useOpenMatch } from "./room"
 import { useNavigate } from "./router"
 import { SunButton } from "./SunButton"
 import "./lobby.css"
@@ -377,6 +377,7 @@ const SignedInLobby = () => {
 
 	const openMatch = useOpenMatch()
 	const room = useAtomValue(() => lastRoomAtom)
+	const [requeue, setRequeue] = useAtom(() => requeueAtom)
 	const accepting = useAtomValue(() => acceptingAtom)
 	const allowed = createMemo(() =>
 		can(lobby.state().status, lobby.state().connection, accepting() !== null),
@@ -417,11 +418,25 @@ const SignedInLobby = () => {
 
 			<div class="lobby-grid">
 				<div class="lobby-main">
+					<Show when={requeue()?.missed}>
+						{(name) => (
+							<div class="lobby-no-show" role="status">
+								<div class="invite-title">{m.start_no_show({ name: name() })}</div>
+								<div class="invite-sub">{m.start_no_show_queue()}</div>
+							</div>
+						)}
+					</Show>
 					<Action
-						status={lobby.state().status}
+						status={requeue() === null ? lobby.state().status : "queued"}
 						room={room()}
 						allowed={allowed()}
-						onLeave={() => lobby.actions.leaveQueue()}
+						onLeave={() => {
+							// A join not sent yet has nothing to leave, and the server would answer with an error.
+							if (requeue()?.step !== "pending") {
+								lobby.actions.leaveQueue()
+							}
+							setRequeue(null)
+						}}
 						onReturn={(roomId) => openMatch(roomId)}
 						onPlay={() => navigate("setup")}
 					/>
