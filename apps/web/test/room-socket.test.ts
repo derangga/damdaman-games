@@ -67,8 +67,8 @@ const rig = () => {
 	let next = 0
 	const timers = new Map<number, { at: number; run: () => void }>()
 	const delays: Array<number> = []
-	const visibility = new EventTarget()
-	const doc = { visibilityState: "visible" as string }
+	const page: { visibilityState: DocumentVisibilityState } = { visibilityState: "visible" }
+	const doc = Object.assign(new EventTarget(), page)
 	const deps: RoomSocketDeps = {
 		origin: "http://localhost:5173",
 		WebSocket: FakeWebSocket as unknown as typeof WebSocket,
@@ -79,7 +79,7 @@ const rig = () => {
 		},
 		clearTimeout: (handle) => void timers.delete(handle),
 		now: () => now,
-		document: Object.assign(visibility, doc),
+		document: doc,
 	}
 	const advance = (ms: number) => {
 		const end = now + ms
@@ -102,9 +102,8 @@ const rig = () => {
 		hide: () => (doc.visibilityState = "hidden"),
 		show: () => {
 			doc.visibilityState = "visible"
-			visibility.dispatchEvent(new Event("visibilitychange"))
+			doc.dispatchEvent(new Event("visibilitychange"))
 		},
-		listening: () => (visibility as unknown as { listenerCount?: number }).listenerCount,
 		ws: () => FakeWebSocket.all.at(-1)!,
 	}
 }

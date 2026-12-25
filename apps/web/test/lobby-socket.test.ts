@@ -45,7 +45,8 @@ const rig = (signedIn = true) => {
 	FakeWebSocket.all = []
 	const timers = new Map<number, () => void>()
 	const delayOf = new Map<number, number>()
-	const doc = Object.assign(new EventTarget(), { visibilityState: "visible" })
+	const page: { visibilityState: DocumentVisibilityState } = { visibilityState: "visible" }
+	const doc = Object.assign(new EventTarget(), page)
 	const added = spyOn(doc, "addEventListener")
 	const removed = spyOn(doc, "removeEventListener")
 	const delays: Array<number> = []
@@ -93,7 +94,7 @@ const rig = (signedIn = true) => {
 		added,
 		removed,
 		/** Sets the page's visibility and tells the listeners. */
-		setVisibility: (state: string) => {
+		setVisibility: (state: DocumentVisibilityState) => {
 			doc.visibilityState = state
 			doc.dispatchEvent(new Event("visibilitychange"))
 		},
