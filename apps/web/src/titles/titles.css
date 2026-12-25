@@ -4,7 +4,8 @@
 	gap: var(--space-4);
 }
 .titles-loading,
-.titles-failed {
+.titles-failed,
+.titles-stale {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
@@ -13,8 +14,14 @@
 	text-align: center;
 }
 .titles-loading p,
-.titles-failed p {
+.titles-failed p,
+.titles-stale p {
 	margin: 0;
+}
+.titles-stale {
+	border: 1px dashed var(--color-line);
+	border-radius: var(--radius-md);
+	color: var(--color-text-muted);
 }
 .titles-worn {
 	display: flex;

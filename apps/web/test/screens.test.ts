@@ -1,3 +1,4 @@
+import type { Api } from "@damdaman/protocol"
 import { describe, expect, spyOn, test } from "bun:test"
 import type { Seat } from "@damdaman/engine"
 import { pointId, presetRules } from "@damdaman/engine"
@@ -275,44 +276,34 @@ const screens: ReadonlyArray<readonly [string, () => View]> = [
 	["Settings, guest", () => within(asGuest(), h(Settings))],
 	...(
 		[
-			["loading", { kind: "loading" }],
-			["failed", { kind: "failed" }],
-			["none yet", { kind: "ready", titles: { unlocked: [], wearing: null } }],
+			["loading", AsyncData.Loading()],
+			["failed", AsyncData.Failure({ error: "unavailable" as const })],
+			["none yet", AsyncData.Success({ data: { unlocked: [], wearing: null } })],
 			[
 				"wearing one",
-				{
-					kind: "ready",
-					titles: {
+				AsyncData.Stale({
+					data: {
 						unlocked: [
 							{ title: "tuyul", unlockedAt: 1 },
 							{ title: "buto", unlockedAt: 2 },
 						],
 						wearing: "tuyul",
-					},
-				},
+					} satisfies Api.Titles,
+					error: "unavailable" as const,
+				}),
 			],
 		] as const
 	).map(
-		([name, state]) =>
+		([name, list]) =>
 			[
 				`Titles, ${name}`,
-				() => h(TitlesView, { state, saving: false, failed: true, onWear: noop, onRetry: noop }),
+				() => h(TitlesView, { list, saving: false, failed: true, onWear: noop, onRetry: noop }),
 			] as const,
 	),
-	...([false, true] as const).map(
-		(worn) =>
-			[
-				`new title card, ${worn ? "worn" : "not worn"}`,
-				() =>
-					h(NewTitleCard, {
-						title: "rahwana",
-						worn,
-						saving: false,
-						failed: !worn,
-						onWear: noop,
-					}),
-			] as const,
-	),
+	[
+		"new title card, failed",
+		() => h(NewTitleCard, { title: "rahwana", saving: false, failed: true, onWear: noop }),
+	],
 	["Alert", () => h(Alert, { message: "x", tone: "info", onDismiss: noop })],
 	["Alert, error", () => h(Alert, { message: "x", tone: "error", onDismiss: noop })],
 	["Alert, no notice", () => h(Alert, { message: null, tone: "info", onDismiss: noop })],

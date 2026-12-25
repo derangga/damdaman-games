@@ -36,10 +36,37 @@ export const MOVES = {
 	peek: [
 		[
 			T("translateY(0)", 0),
-			T("translateY(0)", 0.62, INOUT),
-			T("translateY(44px)", 0.67),
-			T("translateY(44px)", 0.8, OUT),
-			T("translateY(0)", 0.87),
+			T("translateY(0)", 0.57, INOUT),
+			T("translateY(-2.5px)", 0.61, INOUT),
+			T("translateY(44px)", 0.66),
+			T("translateY(44px)", 0.83, OUT),
+			T("translateY(18px)", 0.865),
+			T("translateY(18px)", 0.89, OUT),
+			T("translateY(-1.5px)", 0.935, INOUT),
+			T("translateY(0)", 0.96),
+			T("translateY(0)", 1),
+		],
+		5600,
+	],
+	// The fingers let go after the head has started down, and are back before it comes up.
+	hands: [
+		[
+			T("translateY(0)", 0),
+			T("translateY(0)", 0.645, INOUT),
+			T("translateY(8px)", 0.7),
+			T("translateY(8px)", 0.8, OUT),
+			T("translateY(0)", 0.84),
+			T("translateY(0)", 1),
+		],
+		5600,
+	],
+	grip: [
+		[
+			T("translateY(0)", 0),
+			T("translateY(0)", 0.645, INOUT),
+			T("translateY(-16px)", 0.7),
+			T("translateY(-16px)", 0.8, OUT),
+			T("translateY(0)", 0.84),
 			T("translateY(0)", 1),
 		],
 		5600,

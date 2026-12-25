@@ -42,6 +42,75 @@ describe("a title plate", () => {
 		expect(sorted(used)).toEqual(sorted(Object.keys(MOVES)))
 	})
 
+	test("shows nothing of the hiding tuyul on or above the plate", () => {
+		const html = renderToString(h(TitlePlate, { title: "tuyul" }))
+		const found = (pattern: RegExp, text = html) => {
+			const match = pattern.exec(text)
+			expect(match).not.toBeNull()
+			return (match ?? []).slice(1)
+		}
+		const [top, bottom] = found(/d="M\d+ (\d+)H\d+V\d+L\d+ (\d+)H[^"]*"[^>]*-plate\)/).map(Number)
+		const frame = Number(found(/<svg[^>]* y="(\d+)"[^>]*>(?=<g[^>]*data-m="grip")/)[0])
+		/** The top and bottom edge of every shape, strokes included. */
+		const extent = (part: string) => {
+			const ys = [...part.matchAll(/<(rect|ellipse|circle|path)\b[^>]*>/g)].flatMap(
+				([tag, kind]) => {
+					const value = (name: string) =>
+						Number(new RegExp(` ${name}="([\\d.]+)"`).exec(tag)?.[1] ?? 0)
+					const half = value("stroke-width") / 2
+					if (kind === "rect") {
+						return [value("y") - half, value("y") + value("height") + half]
+					}
+					if (kind === "path") {
+						const points = found(/ d="([^"]+)"/, tag)[0]?.match(/\d+ \d+/g) ?? []
+						return points.flatMap((point) => {
+							const y = Number(point.split(" ")[1])
+							return [y - half, y + half]
+						})
+					}
+					const radius = value("ry") || value("r")
+					return [value("cy") - radius, value("cy") + radius]
+				},
+			)
+			// The fingers' stroke is set on their group.
+			const group = Number(/<g[^>]* stroke-width="([\d.]+)"/.exec(part)?.[1] ?? 0) / 2
+			return [Math.min(...ys) - group, Math.max(...ys) + group] as const
+		}
+		const [head = ""] = found(/data-m="peek"[^>]*>([\s\S]*?)data-m="hands"/)
+		const [behind = ""] = found(/data-m="hands"[^>]*>([\s\S]*?)<\/svg>/)
+		const [front = ""] = found(/data-m="grip"[^>]*>([\s\S]*?)<\/svg>/)
+		const rects = (part: string) => [...part.matchAll(/<rect[^>]*>/g)].map(String)
+		expect(rects(front)).toHaveLength(4)
+		expect(rects(behind)).toEqual(rects(front))
+		expect(frame).toBeLessThan(Number(top))
+
+		/** Where a move goes farthest from rest, and from when to when it stays there. */
+		const hidden = (name: "peek" | "hands" | "grip") => {
+			const frames = MOVES[name][0].map((f) => ({
+				at: f.offset,
+				y: Number(/-?[\d.]+/.exec(f.transform)?.[0]),
+			}))
+			const y = frames.reduce((far, f) => (Math.abs(f.y) > Math.abs(far) ? f.y : far), 0)
+			const there = frames.filter((f) => f.y === y).map((f) => f.at)
+			return { y, from: Math.min(...there), to: Math.max(...there) }
+		}
+		const moves = [hidden("peek"), hidden("hands"), hidden("grip")] as const
+		const [peek, hands, grip] = moves
+		// All three are out of sight together for a while.
+		expect(Math.min(...moves.map((m) => m.to))).toBeGreaterThan(
+			Math.max(...moves.map((m) => m.from)),
+		)
+		expect(extent(front)[1] + grip.y).toBeLessThanOrEqual(frame)
+		for (const [part, move] of [
+			[head, peek],
+			[behind, hands],
+		] as const) {
+			const [highest, lowest] = extent(part)
+			expect(highest + move.y).toBeGreaterThan(Number(top))
+			expect(lowest + move.y).toBeLessThan(Number(bottom))
+		}
+	})
+
 	test("takes its scaled size in the layout", () => {
 		const html = renderToString(h(TitlePlate, { title: "kebal", scale: 0.5 }))
 		expect(html).toContain("width:210px;height:75px")

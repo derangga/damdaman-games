@@ -2,6 +2,9 @@ import { afterEach, describe, expect, test } from "bun:test"
 import type { Api, ComputerLevel, Title, UserId } from "@damdaman/protocol"
 import { renderToString } from "@solidjs/web"
 import { meCache } from "../src/auth/cache"
+import { AsyncData, dataOf } from "../src/net/async-data"
+import { titlesCache } from "../src/titles/cache"
+import { createTitles } from "../src/titles/use-titles"
 import { connectMatch, newTitlesAtom } from "../src/match/store"
 import { defaultSetup, localSource } from "../src/match/local-source"
 import { MatchEvent } from "../src/match/types"
@@ -144,6 +147,7 @@ describe("the title routes", () => {
 	afterEach(() => {
 		stub.restore()
 		meCache.clear()
+		titlesCache.clear()
 	})
 
 	test("a failed request is a plain value", async () => {
@@ -163,9 +167,13 @@ describe("the title routes", () => {
 			rated: false,
 			title: null,
 		})
+		titlesCache.save({ unlocked: [{ title: "tuyul", unlockedAt: 1 }], wearing: "tuyul" })
 		stub = stubFetch(() => new Response(null, { status: 204 }))
 		expect(await wearTitle("jago")).toBe("worn")
 		expect(meCache.get()?.title).toBe("jago")
+		// From the card, a title newer than the held list is worn and unlocked there too.
+		expect(titlesCache.get()?.wearing).toBe("jago")
+		expect(titlesCache.get()?.unlocked.map((each) => each.title)).toEqual(["tuyul", "jago"])
 		expect(stub.asked[0]?.body).toBe(JSON.stringify({ title: "jago" }))
 	})
 })
@@ -180,7 +188,7 @@ const titles: Api.Titles = {
 const screen = (props: Partial<Parameters<typeof TitlesView>[0]>) =>
 	renderToString(
 		h(TitlesView, {
-			state: { kind: "ready", titles },
+			list: AsyncData.Success({ data: titles }),
 			saving: false,
 			failed: false,
 			onWear: noop,
@@ -191,20 +199,22 @@ const screen = (props: Partial<Parameters<typeof TitlesView>[0]>) =>
 
 describe("the Titles screen", () => {
 	test("loading", () => {
-		const shown = screen({ state: { kind: "loading" } })
+		const shown = screen({ list: AsyncData.Loading() })
 		expect(shown).toContain('aria-busy="true"')
 		expect(shown).toContain("Loading your titles")
 	})
 
 	test("a failed load is an alert with a retry", () => {
-		const shown = screen({ state: { kind: "failed" } })
+		const shown = screen({ list: AsyncData.Failure({ error: "unavailable" }) })
 		expect(shown).toContain('role="alert"')
 		expect(shown).toContain("We could not load your titles.")
 		expect(shown).toContain("Try again")
 	})
 
 	test("none yet still lists all 11, locked", () => {
-		const shown = screen({ state: { kind: "ready", titles: { unlocked: [], wearing: null } } })
+		const shown = screen({
+			list: AsyncData.Success({ data: { unlocked: [], wearing: null } }),
+		})
 		expect(shown).toContain("No titles yet.")
 		expect(shown.match(/data-locked="true"/g)).toHaveLength(11)
 		expect(shown.match(/>Locked</g)).toHaveLength(11)
@@ -222,7 +232,7 @@ describe("the Titles screen", () => {
 	})
 
 	test("after taking it off the screen says none is worn", () => {
-		const shown = screen({ state: { kind: "ready", titles: { ...titles, wearing: null } } })
+		const shown = screen({ list: AsyncData.Success({ data: { ...titles, wearing: null } }) })
 		expect(shown).toContain("You are not wearing a title.")
 		expect(shown).toContain('aria-label="Wear Tuyul Catcher"')
 		expect(shown).not.toContain("Take it off")
@@ -236,6 +246,155 @@ describe("the Titles screen", () => {
 	})
 })
 
+/** A screen whose GETs and PUT answer when the test says, in any order. */
+const opened = () => {
+	const gets: Array<(answer: Api.Titles | null) => void> = []
+	let put: (result: "worn" | "failed") => void = noop
+	const screenState = createTitles(
+		{
+			fetch: () =>
+				new Promise((resolve) => {
+					gets.push(resolve)
+				}),
+			wear: async (title) => {
+				const result = await new Promise<"worn" | "failed">((resolve) => {
+					put = resolve
+				})
+				// As `wearTitle` does.
+				if (result === "worn") {
+					titlesCache.wear(title)
+				}
+				return result
+			},
+		},
+		noop,
+	)
+	screenState.open()
+	const settle = () => Bun.sleep(0)
+	return {
+		...screenState,
+		gets,
+		list: () => screenState.state().list,
+		get: async (index: number, answer: Api.Titles | null) => {
+			gets[index]?.(answer)
+			await settle()
+		},
+		put: async (result: "worn" | "failed") => {
+			put(result)
+			await settle()
+		},
+	}
+}
+
+describe("the Titles list between visits", () => {
+	afterEach(() => titlesCache.clear())
+	const worn: Api.Titles = { ...titles, wearing: "buto" }
+
+	test("a first load is Loading, then the list", async () => {
+		const page = opened()
+		expect(page.list()).toEqual(AsyncData.Loading())
+		await page.get(0, titles)
+		expect(page.list()).toEqual(AsyncData.Success({ data: titles }))
+		expect(titlesCache.get()).toEqual(titles)
+	})
+
+	test("a failed first load is a Failure, and a retry loads again", async () => {
+		const page = opened()
+		await page.get(0, null)
+		expect(page.list()._tag).toBe("Failure")
+		page.retry()
+		expect(page.list()._tag).toBe("Loading")
+		await page.get(1, titles)
+		expect(page.list()._tag).toBe("Success")
+	})
+
+	test("a held list shows at once and is refreshed", async () => {
+		titlesCache.save(titles)
+		const page = opened()
+		expect(page.list()).toEqual(AsyncData.Refreshing({ data: titles }))
+		await page.get(0, worn)
+		expect(page.list()).toEqual(AsyncData.Success({ data: worn }))
+	})
+
+	test("a failed refresh keeps the list with the note", async () => {
+		titlesCache.save(titles)
+		const page = opened()
+		await page.get(0, null)
+		expect(page.list()).toEqual(AsyncData.Stale({ data: titles, error: "unavailable" }))
+		const shown = screen({ list: page.list() })
+		expect(shown).toContain('role="alert"')
+		expect(shown).toContain("may be out of date")
+		expect(shown).toContain("Take it off")
+	})
+
+	test("an older answer is dropped once a retry is out", async () => {
+		titlesCache.save(titles)
+		const page = opened()
+		page.retry()
+		await page.get(1, worn)
+		await page.get(0, titles)
+		expect(dataOf(page.list())).toEqual(worn)
+	})
+
+	test("an answer before the wear succeeds does not undo it", async () => {
+		titlesCache.save(titles)
+		const page = opened()
+		const wearing = page.wear("buto")
+		await page.get(0, titles)
+		await page.put("worn")
+		expect(await wearing).toBe("worn")
+		expect(dataOf(page.list())?.wearing).toBe("buto")
+		expect(titlesCache.get()?.wearing).toBe("buto")
+	})
+
+	test("an answer after the wear to a request sent before it is asked again", async () => {
+		titlesCache.save(titles)
+		const page = opened()
+		void page.wear("buto")
+		await page.put("worn")
+		await page.get(0, titles)
+		expect(dataOf(page.list())?.wearing).toBe("buto")
+		expect(titlesCache.get()?.wearing).toBe("buto")
+		expect(page.gets).toHaveLength(2)
+		await page.get(1, worn)
+		expect(page.list()).toEqual(AsyncData.Success({ data: worn }))
+	})
+
+	test("a wear that lands after leaving and coming back shows on the new screen", async () => {
+		titlesCache.save(titles)
+		const before = opened()
+		void before.wear("buto")
+		before.leave()
+		const page = opened()
+		await page.get(0, titles)
+		await before.put("worn")
+		expect(page.list()).toEqual(AsyncData.Success({ data: worn }))
+	})
+
+	test("a refresh that fails after such a wear keeps the new title", async () => {
+		titlesCache.save(titles)
+		const before = opened()
+		void before.wear("buto")
+		before.leave()
+		const page = opened()
+		await before.put("worn")
+		await page.get(0, titles)
+		await page.get(1, null)
+		expect(page.list()).toEqual(AsyncData.Stale({ data: worn, error: "unavailable" }))
+	})
+
+	test("an answer after leaving or after a sign-out is not saved", async () => {
+		const left = opened()
+		left.leave()
+		await left.get(0, titles)
+		expect(titlesCache.get()).toBeNull()
+		const signedOut = opened()
+		titlesCache.clear()
+		await signedOut.get(0, titles)
+		expect(titlesCache.get()).toBeNull()
+	})
+})
+
 describe("the new title cards", () => {
 	test("one card for each title, with how it was earned", () => {
 		const shown = renderToString(h(NewTitles, { titles: ["rahwana", "jago"] }))
@@ -245,13 +404,12 @@ describe("the new title cards", () => {
 		expect(shown.match(/Wear it/g)).toHaveLength(2)
 	})
 
-	test("a worn card says so, and a failed one is an alert", () => {
-		const card = (worn: boolean, failed: boolean) =>
-			renderToString(
-				h(NewTitleCard, { title: "rahwana", worn, failed, saving: false, onWear: noop }),
-			)
-		expect(card(true, false)).toContain("Wearing")
-		expect(card(false, true)).toContain("We could not change your title.")
+	test("a card that could not be worn is an alert and stays", () => {
+		const shown = renderToString(
+			h(NewTitleCard, { title: "rahwana", failed: true, saving: false, onWear: noop }),
+		)
+		expect(shown).toContain("We could not change your title.")
+		expect(shown).toContain("Wear it")
 	})
 
 	test("the store holds what the room unlocked, and a new match starts empty", () => {

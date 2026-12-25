@@ -149,6 +149,16 @@ export const KINDS: Readonly<
 	},
 }
 
+// Drawn twice, behind the plate and over its face, so they can leave the edge without sliding down the face.
+const Fingers = () => (
+	<g fill="#b5efc9" stroke="#0c2a1f" stroke-width="1.500">
+		<rect x="66" y="40" width="8" height="14" rx="4"></rect>
+		<rect x="75" y="40" width="8" height="15" rx="4"></rect>
+		<rect x="102" y="40" width="8" height="15" rx="4"></rect>
+		<rect x="111" y="40" width="8" height="14" rx="4"></rect>
+	</g>
+)
+
 /** What sits behind the plate. */
 export const Behind = (props: { title: Title }) => (
 	<>
@@ -169,6 +179,9 @@ export const Behind = (props: { title: Title }) => (
 					<circle cx="85" cy="32.500" r="1.800" fill="#ffffff"></circle>
 					<circle cx="104" cy="32.500" r="1.800" fill="#ffffff"></circle>
 				</g>
+			</g>
+			<g data-m="hands">
+				<Fingers />
 			</g>
 		</Show>
 		<Show when={props.title === "buto"}>
@@ -277,12 +290,12 @@ export const Trim = (props: { title: Title; edge: string }) => (
 				stroke-linecap="round"
 				stroke-dasharray="7 4"
 			></path>
-			<g data-m="peek" fill="#b5efc9" stroke="#0c2a1f" stroke-width="1.500">
-				<rect x="66" y="40" width="8" height="14" rx="4"></rect>
-				<rect x="75" y="40" width="8" height="15" rx="4"></rect>
-				<rect x="102" y="40" width="8" height="15" rx="4"></rect>
-				<rect x="111" y="40" width="8" height="14" rx="4"></rect>
-			</g>
+			{/* A frame that stays put: a finger that slides above the plate's edge is gone. */}
+			<svg x="60" y="44" width="66" height="16" viewBox="60 44 66 16">
+				<g data-m="grip">
+					<Fingers />
+				</g>
+			</svg>
 			<g fill="#ffd60a" stroke="#8a6500" stroke-width="2">
 				<circle cx="322" cy="112" r="9"></circle>
 				<circle cx="352" cy="113" r="9"></circle>

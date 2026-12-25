@@ -1,19 +1,17 @@
 import type { Api, Title } from "@damdaman/protocol"
-import { createSignal, For, Match, onSettled, Show, Switch } from "solid-js"
+import { For, Match, Show, Switch } from "solid-js"
+import { AsyncData, dataOf } from "../net/async-data"
 import { m } from "../paraglide/messages.js"
-import { fetchTitles, wearTitle } from "../titles/api"
 import { TITLE_NAMES } from "../titles/names"
 import { TITLE_HOWS } from "../titles/NewTitles"
 import { TitlePlate } from "../titles/TitlePlate"
+import { useTitles } from "../titles/use-titles"
+import type { TitlesList as Titles } from "../titles/use-titles"
 import { Button } from "../ui/Button"
 import { LockIcon } from "../ui/icons"
 import { SubHeader } from "./settings-parts"
 import "./settings.css"
 import "../titles/titles.css"
-
-export type TitlesState =
-	| { readonly kind: "loading" | "failed" }
-	| { readonly kind: "ready"; readonly titles: Api.Titles }
 
 const GROUPS: ReadonlyArray<{ name: () => string; titles: ReadonlyArray<Title> }> = [
 	{ name: m.titles_group_computer, titles: ["tuyul", "buto", "rahwana"] },
@@ -122,82 +120,68 @@ const TitlesList = (props: {
 )
 
 export const TitlesView = (props: {
-	state: TitlesState
+	list: Titles
 	saving: boolean
 	failed: boolean
 	onWear: (title: Title | null) => void
 	onRetry: () => void
 }) => (
-	<Switch
-		fallback={
-			<div class="titles-loading" aria-busy="true">
-				<p>{m.titles_loading()}</p>
-			</div>
-		}
-	>
-		<Match when={props.state.kind === "failed"}>
-			<div class="titles-failed" role="alert">
-				<p>{m.titles_failed()}</p>
+	<>
+		<Show when={AsyncData.$is("Stale")(props.list)}>
+			<div class="titles-stale" role="alert">
+				<p>{m.titles_stale()}</p>
 				<Button.Slate onClick={() => props.onRetry()}>{m.titles_retry()}</Button.Slate>
 			</div>
-		</Match>
-		<Match when={props.state.kind === "ready" && props.state.titles}>
-			{(titles) => (
-				<TitlesList
-					titles={titles()}
-					saving={props.saving}
-					failed={props.failed}
-					onWear={props.onWear}
-				/>
-			)}
-		</Match>
-	</Switch>
+		</Show>
+		<Switch
+			fallback={
+				<div class="titles-loading" aria-busy="true">
+					<p>{m.titles_loading()}</p>
+				</div>
+			}
+		>
+			<Match when={AsyncData.$is("Failure")(props.list)}>
+				<div class="titles-failed" role="alert">
+					<p>{m.titles_failed()}</p>
+					<Button.Slate onClick={() => props.onRetry()}>{m.titles_retry()}</Button.Slate>
+				</div>
+			</Match>
+			<Match when={dataOf(props.list)}>
+				{(titles) => (
+					<TitlesList
+						titles={titles()}
+						saving={props.saving}
+						failed={props.failed}
+						onWear={props.onWear}
+					/>
+				)}
+			</Match>
+		</Switch>
+	</>
 )
 
 export const SettingsTitles = () => {
-	const [state, setState] = createSignal<TitlesState>({ kind: "loading" })
-	const [saving, setSaving] = createSignal(false)
-	const [failed, setFailed] = createSignal(false)
-
-	const load = () => {
-		setState({ kind: "loading" })
-		void fetchTitles().then((titles) =>
-			setState(titles === null ? { kind: "failed" } : { kind: "ready", titles }),
-		)
-	}
-	onSettled(() => {
-		load()
-	})
+	const titles = useTitles()
 
 	let page: HTMLDivElement | undefined
 	const wear = async (title: Title | null) => {
-		setSaving(true)
-		setFailed(false)
-		if ((await wearTitle(title)) === "worn") {
-			setState((current) =>
-				current.kind === "ready"
-					? { kind: "ready", titles: { ...current.titles, wearing: title } }
-					: current,
-			)
+		if ((await titles.wear(title)) === "worn") {
 			// The pressed button is gone. No scroll, so the list stays where the player was.
 			requestAnimationFrame(() =>
 				page?.querySelector<HTMLElement>(".titles-worn")?.focus({ preventScroll: true }),
 			)
-		} else {
-			setFailed(true)
 		}
-		setSaving(false)
 	}
 
 	return (
 		<div ref={(node) => (page = node)} class="settings">
 			<SubHeader route="settingsTitles" />
 			<TitlesView
-				state={state()}
-				saving={saving()}
-				failed={failed()}
+				list={titles.state().list}
+				saving={titles.state().saving}
+				failed={titles.state().failed}
 				onWear={(title) => void wear(title)}
-				onRetry={load}
+				onRetry={titles.retry}
 			/>
 		</div>
 	)

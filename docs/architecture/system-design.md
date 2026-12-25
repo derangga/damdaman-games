@@ -954,6 +954,8 @@ The client keeps the last first page of each filter in memory (`apps/web/src/his
 
 The signed-in profile (`apps/web/src/auth/cache.ts`) and the friends list (`apps/web/src/friends/cache.ts`) are kept the same way, so coming back to the lobby shows them at once. Neither has a freshness window: every screen that reads one loads it again when it mounts, and the answer replaces what shows. A failed load keeps the old data. They are cleared with the history cache.
 
+The Titles list (`apps/web/src/titles/cache.ts`) is kept and cleared the same way. A failed refresh shows a note over the old list, and an answer to a request sent before a title change is never shown or kept.
+
 ## Error policy
 
 The flows above each say how a step fails. This table collects the decisions in one place.

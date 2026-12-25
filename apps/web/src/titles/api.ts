@@ -2,6 +2,7 @@ import type { Api, ComputerLevel, Title } from "@damdaman/protocol"
 import { Effect } from "effect"
 import { meCache } from "../auth/cache"
 import { runApi } from "../net/api"
+import { titlesCache } from "./cache"
 
 /** Null is any failure: the screen offers a retry. */
 export const fetchTitles = (): Promise<Api.Titles | null> =>
@@ -19,7 +20,12 @@ export const fetchTitles = (): Promise<Api.Titles | null> =>
 export const wearTitle = (title: Title | null): Promise<"worn" | "failed"> =>
 	runApi((client) =>
 		client.titles.wear({ payload: { title } }).pipe(
-			Effect.tap(() => Effect.sync(() => meCache.wear(title))),
+			Effect.tap(() =>
+				Effect.sync(() => {
+					meCache.wear(title)
+					titlesCache.wear(title)
+				}),
+			),
 			Effect.as("worn" as const),
 			Effect.catchTags({
 				TitleLocked: () => Effect.succeed("failed" as const),

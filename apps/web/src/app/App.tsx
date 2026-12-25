@@ -12,6 +12,7 @@ import { historyCache } from "../history/cache"
 import { useLobby } from "../lobby/store"
 import { sceneDue } from "../match/opening"
 import { nextRequeue } from "../match/start"
+import { titlesCache } from "../titles/cache"
 import { useSendPendingWins } from "../titles/new-titles"
 import { dropUnowned } from "../titles/pending"
 import { acceptingAtom } from "./accepting"
@@ -229,6 +230,7 @@ export const App = () => {
 		historyCache.clear()
 		meCache.clear()
 		friendsCache.clear()
+		titlesCache.clear()
 		dropUnowned()
 		// `fetchMe` below marks it again if the session is still alive.
 		clearSignedInHint()
